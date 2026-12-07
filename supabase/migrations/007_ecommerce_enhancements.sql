@@ -230,7 +230,9 @@ values
   ('WELCOME10', '新客专享 9 折优惠券', '全站商品享 9 折优惠，单笔最高立减 RM 20', 'percent', 10.00, 30.00, 20.00, true)
 on conflict (code) do nothing;
 
--- 5. 升级 place_order RPC 支持优惠券服务端校验与核销
+-- 5. 升级 place_order RPC 支持优惠券服务端校验与核销（先移除旧4参重载版本避免 PostgREST 歧义）
+drop function if exists public.place_order(uuid, jsonb, text, text);
+
 create or replace function public.place_order(
   p_address_id uuid default null,
   p_shipping_snapshot jsonb default null,
