@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MapPin, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
+import { MapPin, CheckCircle2, Lock, ShieldCheck, Ticket, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { fetchBuyerAddresses, saveBuyerAddress } from '../../services/buyerService.js';
 import { placeOrderViaRpc } from '../../services/orderService.js';
+import { fetchActiveVouchers, validateVoucherCode } from '../../services/voucherService.js';
 import {
   DEFAULT_PLATFORM_SETTINGS,
   MALAYSIA_STATES,
@@ -33,6 +34,14 @@ export default function CheckoutPage() {
   const [error, setError] = useState('');
   const [orderResult, setOrderResult] = useState(null);
 
+  // Vouchers
+  const [availableVouchers, setAvailableVouchers] = useState([]);
+  const [voucherInput, setVoucherInput] = useState('');
+  const [appliedVoucher, setAppliedVoucher] = useState(null);
+  const [voucherDiscountMYR, setVoucherDiscountMYR] = useState(0);
+  const [voucherError, setVoucherError] = useState('');
+  const [applyingVoucher, setApplyingVoucher] = useState(false);
+
   const [newAddress, setNewAddress] = useState({
     recipient_name: '',
     phone: '',
@@ -46,6 +55,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     fetchPlatformSettings().then(setSettings).catch(() => {});
+    fetchActiveVouchers().then(setAvailableVouchers).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -77,7 +87,37 @@ export default function CheckoutPage() {
     );
   }, [groupedByMerchant, activeShippingAddress.state, settings]);
 
-  const grandTotalMYR = subtotalMYR + totalShippingMYR;
+  const grandTotalMYR = Math.max(0, subtotalMYR - voucherDiscountMYR) + totalShippingMYR;
+
+  const handleApplyVoucher = async (codeOverride) => {
+    const code = (codeOverride ?? voucherInput).trim().toUpperCase();
+    setVoucherError('');
+    if (!code) return;
+    if (!isSupabaseConfigured) {
+      setVoucherError('连接 Supabase 后即可在线核销优惠码。');
+      return;
+    }
+    setApplyingVoucher(true);
+    try {
+      const { voucher, discountMYR } = await validateVoucherCode(code, subtotalMYR);
+      setVoucherInput(voucher.code);
+      setAppliedVoucher(voucher);
+      setVoucherDiscountMYR(discountMYR);
+    } catch (err) {
+      setAppliedVoucher(null);
+      setVoucherDiscountMYR(0);
+      setVoucherError(err.message || '优惠码校验失败');
+    } finally {
+      setApplyingVoucher(false);
+    }
+  };
+
+  const handleRemoveVoucher = () => {
+    setAppliedVoucher(null);
+    setVoucherDiscountMYR(0);
+    setVoucherInput('');
+    setVoucherError('');
+  };
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
@@ -138,6 +178,7 @@ export default function CheckoutPage() {
         },
         paymentMethod,
         notes,
+        voucherCode: appliedVoucher?.code || null,
       });
 
       await refreshCart();
@@ -186,7 +227,7 @@ export default function CheckoutPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">确认订单与结账</h1>
         <p className="text-xs text-slate-500 mt-1">
-          所有商品价格、库存与运费均在提交时由服务端数据库统一核验计算
+          所有商品价格、优惠折扣、库存与运费均在提交时由服务端数据库统一核验计算
         </p>
       </div>
 
@@ -357,6 +398,66 @@ export default function CheckoutPage() {
             )}
           </div>
 
+          {/* Vouchers */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-3">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <Ticket className="w-4 h-4 text-brand-500" />
+              平台优惠码 (Promo Code)
+            </h2>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={voucherInput}
+                onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+                placeholder="输入优惠码，例如 MY88 或 WELCOME10"
+                className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono uppercase focus:outline-none focus:border-brand-500"
+              />
+              {appliedVoucher ? (
+                <button
+                  type="button"
+                  onClick={handleRemoveVoucher}
+                  className="inline-flex items-center gap-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+                >
+                  <X className="w-3.5 h-3.5" /> 取消使用
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={applyingVoucher || !voucherInput.trim()}
+                  onClick={() => handleApplyVoucher()}
+                  className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition disabled:opacity-50"
+                >
+                  {applyingVoucher ? '校验中...' : '立即使用'}
+                </button>
+              )}
+            </div>
+
+            {voucherError && (
+              <p className="text-xs text-rose-600">{voucherError}</p>
+            )}
+            {appliedVoucher && (
+              <p className="text-xs text-emerald-700 font-medium">
+                已使用优惠券 <strong>{appliedVoucher.code}</strong>（{appliedVoucher.title}），预计立减{' '}
+                <strong>{formatMYR(voucherDiscountMYR)}</strong>
+              </p>
+            )}
+
+            {availableVouchers.length > 0 && !appliedVoucher && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {availableVouchers.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => handleApplyVoucher(v.code)}
+                    className="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-[11px] font-medium border border-brand-200 transition"
+                  >
+                    点选 {v.code} · {v.title}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Payment Method */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-3">
             <h2 className="text-base font-bold text-slate-900">支付方式</h2>
@@ -444,6 +545,12 @@ export default function CheckoutPage() {
                 <span>商品总额</span>
                 <span>{formatMYR(subtotalMYR)}</span>
               </div>
+              {voucherDiscountMYR > 0 && (
+                <div className="flex justify-between text-emerald-600 font-medium">
+                  <span>优惠券抵扣 ({appliedVoucher?.code})</span>
+                  <span>-{formatMYR(voucherDiscountMYR)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-slate-600">
                 <span>总运费</span>
                 <span>{totalShippingMYR === 0 ? 'RM 0.00 (免邮)' : formatMYR(totalShippingMYR)}</span>
@@ -464,7 +571,7 @@ export default function CheckoutPage() {
 
             <div className="flex items-center gap-2 text-[11px] text-slate-500 justify-center">
               <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>价格与库存由 Supabase PostgreSQL 事务严格校验</span>
+              <span>价格、优惠券与库存由 Supabase PostgreSQL 事务严格校验</span>
             </div>
           </div>
         </aside>

@@ -16,9 +16,12 @@ import {
   Shield,
   Headphones,
   MessageSquare,
+  Heart,
+  Ticket,
 } from 'lucide-react';
 import { AuthProvider } from './contexts/AuthContext.jsx';
 import { CartProvider } from './contexts/CartContext.jsx';
+import { WishlistProvider } from './contexts/WishlistContext.jsx';
 import { ROLES } from './lib/constants.js';
 
 import StorefrontLayout from './components/layout/StorefrontLayout.jsx';
@@ -47,6 +50,7 @@ import BuyerAddressesPage from './pages/buyer/BuyerAddressesPage.jsx';
 import BuyerOrdersPage from './pages/buyer/BuyerOrdersPage.jsx';
 import BuyerOrderDetailPage from './pages/buyer/BuyerOrderDetailPage.jsx';
 import BuyerSupportPage from './pages/buyer/BuyerSupportPage.jsx';
+import BuyerWishlistPage from './pages/buyer/BuyerWishlistPage.jsx';
 
 // Merchant Dashboard
 import MerchantOverviewPage from './pages/merchant/MerchantOverviewPage.jsx';
@@ -56,6 +60,7 @@ import ProductFormPage from './pages/merchant/ProductFormPage.jsx';
 import InventoryPage from './pages/merchant/InventoryPage.jsx';
 import MerchantOrdersPage from './pages/merchant/MerchantOrdersPage.jsx';
 import MerchantAnalyticsPage from './pages/merchant/MerchantAnalyticsPage.jsx';
+import MerchantReviewsPage from './pages/merchant/MerchantReviewsPage.jsx';
 
 // Agent Admin Dashboard
 import AgentTeamOverviewPage from './pages/agent/AgentTeamOverviewPage.jsx';
@@ -79,11 +84,13 @@ import AdminOrdersPage from './pages/admin/AdminOrdersPage.jsx';
 import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage.jsx';
 import SystemSettingsPage from './pages/admin/SystemSettingsPage.jsx';
 import AdminSupportPage from './pages/admin/AdminSupportPage.jsx';
+import AdminVouchersPage from './pages/admin/AdminVouchersPage.jsx';
 
 const BUYER_NAV = [
   { to: '/buyer', label: '我的资料', icon: User, end: true },
   { to: '/buyer/addresses', label: '收货地址', icon: MapPin },
   { to: '/buyer/orders', label: '我的订单', icon: Package },
+  { to: '/buyer/wishlist', label: '我的收藏', icon: Heart },
   { to: '/buyer/cart', label: '我的购物车', icon: ShoppingCart },
   { to: '/buyer/support', label: '联系客服', icon: Headphones },
 ];
@@ -95,6 +102,7 @@ const MERCHANT_NAV = [
   { to: '/merchant/products/new', label: '发布新商品', icon: UserPlus },
   { to: '/merchant/inventory', label: '库存管理', icon: Boxes },
   { to: '/merchant/orders', label: '订单管理', icon: ClipboardList },
+  { to: '/merchant/reviews', label: '评价回复', icon: MessageSquare },
   { to: '/merchant/analytics', label: '销售分析', icon: BarChart3 },
 ];
 
@@ -117,6 +125,7 @@ const ADMIN_NAV = [
   { to: '/admin/products', label: '商品监管', icon: Package },
   { to: '/admin/categories', label: '分类管理', icon: Layers },
   { to: '/admin/orders', label: '订单管理', icon: ClipboardList },
+  { to: '/admin/vouchers', label: '优惠券管理', icon: Ticket },
   { to: '/admin/support', label: '在线客服', icon: MessageSquare },
   { to: '/admin/analytics', label: '平台数据', icon: BarChart3 },
   { to: '/admin/settings', label: '系统设置', icon: Settings },
@@ -127,6 +136,7 @@ export default function App() {
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AuthProvider>
         <CartProvider>
+          <WishlistProvider>
           <Routes>
             {/* Public Storefront */}
             <Route element={<StorefrontLayout />}>
@@ -161,6 +171,7 @@ export default function App() {
               <Route path="addresses" element={<BuyerAddressesPage />} />
               <Route path="orders" element={<BuyerOrdersPage />} />
               <Route path="orders/:id" element={<BuyerOrderDetailPage />} />
+              <Route path="wishlist" element={<BuyerWishlistPage />} />
               <Route path="cart" element={<CartPage />} />
               <Route path="support" element={<BuyerSupportPage />} />
             </Route>
@@ -185,6 +196,7 @@ export default function App() {
               <Route path="products/:id/edit" element={<ProductFormPage />} />
               <Route path="inventory" element={<InventoryPage />} />
               <Route path="orders" element={<MerchantOrdersPage />} />
+              <Route path="reviews" element={<MerchantReviewsPage />} />
               <Route path="analytics" element={<MerchantAnalyticsPage />} />
             </Route>
 
@@ -232,6 +244,7 @@ export default function App() {
               <Route path="products" element={<AdminProductsPage />} />
               <Route path="categories" element={<AdminCategoriesPage />} />
               <Route path="orders" element={<AdminOrdersPage />} />
+              <Route path="vouchers" element={<AdminVouchersPage />} />
               <Route path="support" element={<AdminSupportPage />} />
               <Route path="analytics" element={<AdminAnalyticsPage />} />
               <Route path="settings" element={<SystemSettingsPage />} />
@@ -239,6 +252,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </WishlistProvider>
         </CartProvider>
       </AuthProvider>
     </BrowserRouter>

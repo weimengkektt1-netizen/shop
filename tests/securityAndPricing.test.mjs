@@ -109,4 +109,15 @@ test('Security check: SQL trigger forces buyer role and Edge Function binds agen
   assert.match(supportSql, /alter table public\.support_conversations enable row level security/i);
   assert.match(supportSql, /alter table public\.support_messages enable row level security/i);
   assert.match(supportSql, /handle_new_support_message/);
+
+  const enhancementsSql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/007_ecommerce_enhancements.sql'),
+    'utf8'
+  );
+  assert.match(enhancementsSql, /alter table public\.product_reviews enable row level security/i);
+  assert.match(enhancementsSql, /alter table public\.wishlists enable row level security/i);
+  assert.match(enhancementsSql, /alter table public\.vouchers enable row level security/i);
+  assert.match(enhancementsSql, /protect_review_fields/);
+  assert.match(enhancementsSql, /cancel_buyer_order/);
+  assert.match(enhancementsSql, /confirm_buyer_delivery/);
 });

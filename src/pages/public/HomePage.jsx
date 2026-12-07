@@ -8,12 +8,17 @@ import {
   Store,
   MapPin,
   CreditCard,
+  Ticket,
+  Copy,
+  Check,
 } from 'lucide-react';
 import {
   fetchActiveCategories,
   fetchFeaturedMerchants,
   fetchProducts,
 } from '../../services/catalogService.js';
+import { fetchActiveVouchers } from '../../services/voucherService.js';
+import { formatMYR } from '../../lib/formatters.js';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
@@ -21,21 +26,25 @@ export default function HomePage() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [merchants, setMerchants] = useState([]);
+  const [vouchers, setVouchers] = useState([]);
+  const [copiedCode, setCopiedCode] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     async function load() {
       try {
-        const [cats, prods, merch] = await Promise.all([
+        const [cats, prods, merch, vList] = await Promise.all([
           fetchActiveCategories(),
           fetchProducts({ sort: 'popular', limit: 8 }),
           fetchFeaturedMerchants(4),
+          fetchActiveVouchers().catch(() => []),
         ]);
         if (!active) return;
         setCategories(cats);
         setProducts(prods);
         setMerchants(merch);
+        setVouchers(vList);
       } finally {
         if (active) setLoading(false);
       }
@@ -45,6 +54,16 @@ export default function HomePage() {
       active = false;
     };
   }, []);
+
+  const handleCopyVoucher = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode(''), 1800);
+    } catch {
+      // fallback ignore
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-10">
@@ -107,6 +126,52 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Vouchers Strip */}
+      {vouchers.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+              <Ticket className="w-4 h-4 text-brand-500" />
+              限时平台优惠券 · 结账立减
+            </h2>
+            <span className="text-xs text-slate-500">点击复制优惠码，结账页输入即可使用</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {vouchers.slice(0, 3).map((v) => (
+              <div
+                key={v.id}
+                className="bg-white border border-brand-200/80 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-card"
+              >
+                <div className="min-w-0">
+                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-brand-50 text-brand-700 font-mono text-xs font-bold">
+                    {v.code}
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 mt-1.5 truncate">{v.title}</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    最低消费 {formatMYR(v.min_spend_myr)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopyVoucher(v.code)}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shrink-0 transition"
+                >
+                  {copiedCode === v.code ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" /> 已复制
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" /> 复制
+                    </>
+                  )}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Categories Strip */}
       <section className="space-y-4">

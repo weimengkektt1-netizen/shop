@@ -209,11 +209,24 @@ export async function fetchMerchantOrders(merchantId) {
   return data || [];
 }
 
-export async function updateMerchantOrderStatus(merchantId, orderId, orderStatus) {
+export async function updateMerchantOrderStatus(
+  merchantId,
+  orderId,
+  orderStatus,
+  tracking = null
+) {
   const client = assertSupabaseConfigured();
+  const payload = { order_status: orderStatus };
+  if (tracking) {
+    if (tracking.courier_name !== undefined) payload.courier_name = tracking.courier_name;
+    if (tracking.tracking_number !== undefined) payload.tracking_number = tracking.tracking_number;
+  }
+  if (orderStatus === 'shipped') {
+    payload.shipped_at = new Date().toISOString();
+  }
   const { error } = await client
     .from('orders')
-    .update({ order_status: orderStatus })
+    .update(payload)
     .eq('id', orderId)
     .eq('merchant_id', merchantId);
   if (error) throw error;
