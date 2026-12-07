@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom';
 import Navbar from './Navbar.jsx';
 import Footer from './Footer.jsx';
+import SupportChatWidget from '../support/SupportChatWidget.jsx';
 
 export default function StorefrontLayout() {
   return (
@@ -10,6 +11,7 @@ export default function StorefrontLayout() {
         <Outlet />
       </main>
       <Footer />
+      <SupportChatWidget />
     </div>
   );
 }

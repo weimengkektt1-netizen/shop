@@ -10,10 +10,12 @@ import {
   X,
   User,
   Sparkles,
+  Headphones,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { ROLE_DASHBOARD_HOME, ROLE_LABELS } from '../../lib/constants.js';
+import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
 
 export default function Navbar() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -59,6 +61,13 @@ export default function Navbar() {
             <Link to="/products" className="hover:text-white transition">
               热销严选
             </Link>
+            <button
+              type="button"
+              onClick={openSupportChatWidget}
+              className="inline-flex items-center gap-1 text-amber-300 hover:text-white transition"
+            >
+              <Headphones className="w-3.5 h-3.5" /> 联系客服
+            </button>
           </div>
         </div>
       </div>

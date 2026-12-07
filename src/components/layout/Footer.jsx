@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ShoppingBag, ShieldCheck, Truck, CreditCard } from 'lucide-react';
+import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
 
 export default function Footer() {
   return (
@@ -71,6 +72,15 @@ export default function Footer() {
                 <Link to="/buyer/addresses" className="hover:text-white transition">
                   马来西亚收货地址管理
                 </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={openSupportChatWidget}
+                  className="hover:text-white transition text-amber-300 font-medium"
+                >
+                  联系在线客服
+                </button>
               </li>
             </ul>
           </div>

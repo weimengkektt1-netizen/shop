@@ -101,4 +101,12 @@ test('Security check: SQL trigger forces buyer role and Edge Function binds agen
   );
   assert.match(createMerchantFn, /caller\.role === 'agent_admin'/);
   assert.match(createMerchantFn, /resolvedTeamId = callerTeam\.id/);
+
+  const supportSql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/006_support_chat.sql'),
+    'utf8'
+  );
+  assert.match(supportSql, /alter table public\.support_conversations enable row level security/i);
+  assert.match(supportSql, /alter table public\.support_messages enable row level security/i);
+  assert.match(supportSql, /handle_new_support_message/);
 });
