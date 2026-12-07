@@ -88,6 +88,9 @@ export function AuthProvider({ children }) {
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return;
       setSession(nextSession ?? null);
+      if (nextSession?.user) {
+        setLoading(true);
+      }
       hydrateUserContext(nextSession ?? null);
     });
 

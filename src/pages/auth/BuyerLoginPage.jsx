@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Lock, Mail, ArrowRight } from 'lucide-react';
 import { loginWithEmail } from '../../services/authService.js';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase.js';
+import { useAuth } from '../../contexts/AuthContext.jsx';
 import { ROLE_DASHBOARD_HOME } from '../../lib/constants.js';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
+
+const SAFE_RETURN_PREFIXES = ['/checkout', '/cart', '/products', '/stores', '/categories'];
 
 export default function BuyerLoginPage() {
   const [email, setEmail] = useState('');
@@ -13,6 +16,18 @@ export default function BuyerLoginPage() {
   const [error, setError] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
+  const { isAuthenticated, role, loading: authLoading } = useAuth();
+
+  // 等 AuthContext 完成 profile 与角色水合后再安全跳转，避免 RoleGuard 竞态踢回 /login
+  useEffect(() => {
+    if (authLoading || !isAuthenticated || !role) return;
+    const requestedFrom = location.state?.from;
+    const isSafeReturn =
+      typeof requestedFrom === 'string' &&
+      SAFE_RETURN_PREFIXES.some((prefix) => requestedFrom.startsWith(prefix));
+    const target = isSafeReturn ? requestedFrom : ROLE_DASHBOARD_HOME[role] || '/';
+    navigate(target, { replace: true });
+  }, [authLoading, isAuthenticated, role, location.state, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -37,10 +52,7 @@ export default function BuyerLoginPage() {
         setError('该账号已被停用，请联系管理员。');
         return;
       }
-
-      const redirectTarget =
-        location.state?.from || ROLE_DASHBOARD_HOME[profile?.role] || '/';
-      navigate(redirectTarget, { replace: true });
+      // 成功登录后由 AuthContext + useEffect 统一完成跳转
     } catch (err) {
       setError(err.message || '邮箱或密码不正确，请重试。');
     } finally {
