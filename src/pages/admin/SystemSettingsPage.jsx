@@ -80,6 +80,18 @@ export default function SystemSettingsPage() {
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
           </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              商城顶部公告条文案
+            </label>
+            <input
+              type="text"
+              value={form.announcement_text || ''}
+              onChange={(e) => setForm({ ...form, announcement_text: e.target.value })}
+              placeholder="例如：全马本地直发 · 单店满 RM 69 免运费"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
+            />
+          </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               单店免邮门槛 (RM)

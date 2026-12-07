@@ -32,34 +32,34 @@ export default function AdminOverviewPage() {
 
   const actionItems = [
     {
+      label: '待审核钱包充值',
+      count: data?.pendingTopupsCount ?? 0,
+      to: '/admin/finance',
+    },
+    {
+      label: '待打款提现申请',
+      count: data?.pendingWithdrawalsCount ?? 0,
+      to: '/admin/finance',
+    },
+    {
       label: '待平台审核订单',
       count: data?.pendingAuditOrdersCount ?? 0,
       to: '/admin/orders',
-      tone: 'amber',
     },
     {
       label: '异常挂起 / 待退款订单',
       count: (data?.flaggedOrdersCount ?? 0) + (data?.refundPendingOrdersCount ?? 0),
       to: '/admin/orders',
-      tone: 'rose',
     },
     {
       label: '待审核入驻商家',
       count: data?.pendingMerchantsCount ?? 0,
       to: '/admin/merchants',
-      tone: 'sky',
-    },
-    {
-      label: '低库存预警商品',
-      count: data?.lowStockProductsCount ?? 0,
-      to: '/admin/products',
-      tone: 'orange',
     },
     {
       label: '待处理在线客服',
       count: data?.openSupportCount ?? 0,
       to: '/admin/support',
-      tone: 'purple',
     },
   ];
 
@@ -103,7 +103,7 @@ export default function AdminOverviewPage() {
           </h3>
           <span className="text-[11px] text-slate-400">点击卡片直达处理页面</span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {actionItems.map((item) => (
             <Link
               key={item.label}
@@ -158,14 +158,14 @@ export default function AdminOverviewPage() {
         <StatCard
           title="全平台商品 / 评价"
           value={`${data?.productCount ?? 0} 件`}
-          subtitle={`强制下架 ${data?.suspendedProductsCount ?? 0} 件 · 评价 ${data?.reviewCount ?? 0} 条`}
+          subtitle={`低库存 ${data?.lowStockProductsCount ?? 0} 件 · 评价 ${data?.reviewCount ?? 0} 条`}
           icon={Package}
           accent="amber"
         />
         <StatCard
-          title="客服与订单运维"
-          value={`${data?.openSupportCount ?? 0} 待回复`}
-          subtitle={`待审订单 ${data?.pendingAuditOrdersCount ?? 0} 笔`}
+          title="全站钱包总余额"
+          value={formatMYR(data?.totalWalletBalanceMYR)}
+          subtitle={`待审充值 ${data?.pendingTopupsCount ?? 0} 笔 · 客服待回 ${data?.openSupportCount ?? 0}`}
           icon={Headphones}
           accent="brand"
         />

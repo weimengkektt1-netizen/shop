@@ -74,6 +74,7 @@ export const MY_COURIERS = [
 ];
 
 export const PAYMENT_METHODS = [
+  { id: 'wallet', label: '大马优品钱包余额支付 (MYYouPin Wallet)', tag: '秒级支付' },
   { id: 'fpx', label: 'FPX 网上银行转账 (全马银行通用)', tag: '推荐' },
   { id: 'duitnow', label: 'DuitNow QR / 实时转账', tag: '秒到账' },
   { id: 'tng', label: "Touch 'n Go eWallet", tag: '热门' },
@@ -114,6 +115,7 @@ export const EAST_MALAYSIA_STATES = new Set(['Sabah', 'Sarawak', 'W.P. Labuan'])
 
 export const DEFAULT_PLATFORM_SETTINGS = {
   platform_name: '大马优品 MYYouPin',
+  announcement_text: '全马本地直发 · 单店满 RM 69 免运费',
   default_currency: 'MYR',
   free_shipping_threshold_myr: 69,
   west_my_shipping_fee_myr: 8,

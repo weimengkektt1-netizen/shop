@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ShoppingBag,
@@ -14,15 +14,21 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
-import { ROLE_DASHBOARD_HOME, ROLE_LABELS } from '../../lib/constants.js';
+import { DEFAULT_PLATFORM_SETTINGS, ROLE_DASHBOARD_HOME, ROLE_LABELS } from '../../lib/constants.js';
+import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
 
 export default function Navbar() {
   const [searchTerm, setSearchTerm] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
   const { isAuthenticated, profile, role, signOut } = useAuth();
   const { totalCount } = useCart();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchPlatformSettings().then(setSettings).catch(() => {});
+  }, []);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -47,11 +53,11 @@ export default function Navbar() {
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
               <Sparkles className="w-3.5 h-3.5" />
-              全马本地直发 · 单店满 RM 69 免运费
+              {settings?.announcement_text || '全马本地直发 · 单店满 RM 69 免运费'}
             </span>
             <span className="hidden sm:inline text-slate-600">|</span>
             <span className="hidden sm:inline text-slate-300">
-              支持 FPX · Touch &apos;n Go eWallet · GrabPay · 货到付款
+              支持 优品钱包 · FPX · Touch &apos;n Go · GrabPay · 货到付款
             </span>
           </div>
           <div className="hidden md:flex items-center gap-4 text-slate-300">
@@ -71,6 +77,12 @@ export default function Navbar() {
           </div>
         </div>
       </div>
+
+      {settings?.maintenance_mode && (
+        <div className="bg-amber-500 text-white text-center text-xs font-semibold py-1.5 px-4">
+          系统当前处于维护模式（Maintenance Mode），部分交易功能可能暂停，感谢理解！
+        </div>
+      )}
 
       {/* Main Nav */}
       <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">

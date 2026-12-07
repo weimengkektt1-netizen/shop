@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Edit3, Plus, Search, Store, X } from 'lucide-react';
+import { Edit3, Plus, Search, Store, Wallet, X } from 'lucide-react';
 import {
   fetchAllAgentTeams,
   updateAgentTeamAdmin,
@@ -8,6 +8,7 @@ import {
 import { toggleScopedAccountStatus } from '../../services/agentService.js';
 import { formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
+import AdminWalletAdjustModal from '../../components/admin/AdminWalletAdjustModal.jsx';
 
 export default function AgentAdminManagementPage() {
   const [teams, setTeams] = useState([]);
@@ -27,6 +28,7 @@ export default function AgentAdminManagementPage() {
     phone: '',
   });
   const [saving, setSaving] = useState(false);
+  const [walletTarget, setWalletTarget] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -210,12 +212,32 @@ export default function AgentAdminManagementPage() {
                       <div className="text-[11px] text-slate-500">
                         {t.orderCount} 笔订单 · <span className="font-bold text-brand-600">{formatMYR(t.gmvMYR)}</span>
                       </div>
+                      <div className="text-[11px] text-emerald-700 font-semibold">
+                        钱包余额 {formatMYR(t.wallet?.balance_myr)}
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge value={t.status} type="account" />
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setWalletTarget({
+                              id: t.agent_admin_id,
+                              full_name: t.profiles?.full_name,
+                              email: t.profiles?.email,
+                              phone: t.profiles?.phone,
+                              role: 'agent_admin',
+                              store_name: `${t.name} (${t.code})`,
+                              wallet: t.wallet,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700 hover:bg-brand-100 font-semibold"
+                        >
+                          <Wallet className="w-3.5 h-3.5" /> 佣金/调账
+                        </button>
                         <Link
                           to={`/admin/merchants?team=${t.id}`}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 font-semibold"
@@ -350,6 +372,17 @@ export default function AgentAdminManagementPage() {
             </div>
           </form>
         </div>
+      )}
+
+      {walletTarget && (
+        <AdminWalletAdjustModal
+          targetUser={walletTarget}
+          onClose={() => setWalletTarget(null)}
+          onSuccess={async () => {
+            setNotice('代理管理员钱包调整成功。');
+            await load();
+          }}
+        />
       )}
     </div>
   );

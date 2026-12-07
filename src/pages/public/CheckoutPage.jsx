@@ -7,6 +7,7 @@ import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { fetchBuyerAddresses, saveBuyerAddress } from '../../services/buyerService.js';
 import { placeOrderViaRpc } from '../../services/orderService.js';
 import { fetchActiveVouchers, validateVoucherCode } from '../../services/voucherService.js';
+import { fetchMyWallet } from '../../services/walletService.js';
 import {
   DEFAULT_PLATFORM_SETTINGS,
   MALAYSIA_STATES,
@@ -34,6 +35,7 @@ export default function CheckoutPage() {
   const [useNewAddress, setUseNewAddress] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('fpx');
   const [notes, setNotes] = useState('');
+  const [walletBalance, setWalletBalance] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [orderResult, setOrderResult] = useState(null);
@@ -64,6 +66,9 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (isSupabaseConfigured && isAuthenticated && user) {
+      fetchMyWallet(user.id)
+        .then((w) => setWalletBalance(Number(w?.balance_myr || 0)))
+        .catch(() => {});
       fetchBuyerAddresses(user.id)
         .then((list) => {
           setAddresses(list);
@@ -491,9 +496,24 @@ export default function CheckoutPage() {
                         className="text-brand-500 focus:ring-brand-500 shrink-0"
                       />
                       {badge && <BadgeTile badge={badge} size="sm" />}
-                      <span className="text-xs font-medium text-slate-800 truncate">
-                        {pm.label}
-                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-slate-800 truncate">
+                          {pm.label}
+                        </div>
+                        {pm.id === 'wallet' && isAuthenticated && (
+                          <div className="text-[11px] text-slate-500 flex items-center gap-2">
+                            <span>可用余额：{formatMYR(walletBalance)}</span>
+                            {walletBalance < grandTotalMYR && (
+                              <Link
+                                to="/buyer/wallet"
+                                className="text-brand-600 font-semibold underline"
+                              >
+                                去充值
+                              </Link>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                     {pm.tag && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 font-semibold shrink-0">

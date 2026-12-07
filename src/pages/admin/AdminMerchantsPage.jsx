@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Edit3, ExternalLink, Plus, Search, X } from 'lucide-react';
+import { CheckCircle2, Edit3, ExternalLink, Plus, Search, Wallet, X } from 'lucide-react';
 import {
   fetchAllAgentTeams,
   fetchAllMerchants,
@@ -11,6 +11,7 @@ import { toggleScopedAccountStatus } from '../../services/agentService.js';
 import { MALAYSIA_STATES } from '../../lib/constants.js';
 import { formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
+import AdminWalletAdjustModal from '../../components/admin/AdminWalletAdjustModal.jsx';
 
 export default function AdminMerchantsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -39,6 +40,7 @@ export default function AdminMerchantsPage() {
     owner_phone: '',
   });
   const [saving, setSaving] = useState(false);
+  const [walletTarget, setWalletTarget] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -236,6 +238,7 @@ export default function AdminMerchantsPage() {
                   <th className="px-4 py-3">负责人</th>
                   <th className="px-4 py-3">归属团队</th>
                   <th className="px-4 py-3">地区</th>
+                  <th className="px-4 py-3">钱包余额</th>
                   <th className="px-4 py-3">经营数据</th>
                   <th className="px-4 py-3">状态</th>
                   <th className="px-4 py-3 text-right">操作</th>
@@ -282,6 +285,16 @@ export default function AdminMerchantsPage() {
                       {m.city}, {m.state}
                     </td>
                     <td className="px-4 py-3">
+                      <div className="font-extrabold text-brand-600">
+                        {formatMYR(m.wallet?.balance_myr)}
+                      </div>
+                      {Number(m.wallet?.frozen_myr || 0) > 0 && (
+                        <div className="text-[11px] text-amber-600">
+                          冻结 {formatMYR(m.wallet?.frozen_myr)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
                       <div className="font-semibold text-slate-800">
                         {m.activeProductCount} / {m.productCount} 件上架商品
                       </div>
@@ -303,6 +316,23 @@ export default function AdminMerchantsPage() {
                             <CheckCircle2 className="w-3.5 h-3.5" /> 审核通过
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setWalletTarget({
+                              id: m.owner_id,
+                              full_name: m.profiles?.full_name,
+                              email: m.profiles?.email,
+                              phone: m.profiles?.phone,
+                              role: 'merchant',
+                              store_name: m.store_name,
+                              wallet: m.wallet,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700 hover:bg-brand-100 font-semibold"
+                        >
+                          <Wallet className="w-3.5 h-3.5" /> 调账
+                        </button>
                         <button
                           type="button"
                           onClick={() => openEditModal(m)}
@@ -473,6 +503,17 @@ export default function AdminMerchantsPage() {
             </div>
           </form>
         </div>
+      )}
+
+      {walletTarget && (
+        <AdminWalletAdjustModal
+          targetUser={walletTarget}
+          onClose={() => setWalletTarget(null)}
+          onSuccess={async () => {
+            setNotice('商家资金钱包调整成功。');
+            await load();
+          }}
+        />
       )}
     </div>
   );

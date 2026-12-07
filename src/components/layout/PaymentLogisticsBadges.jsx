@@ -753,9 +753,44 @@ export const LOGISTICS_BADGES = [
   },
 ];
 
-export const PAYMENT_BADGE_MAP = Object.fromEntries(
-  PAYMENT_BADGES.map((b) => [b.id, b])
-);
+export const WALLET_BADGE = {
+  id: 'wallet',
+  name: 'MYYouPin Wallet',
+  renderSvg: () => (
+    <svg viewBox="0 0 120 56" className="w-full h-full" aria-label="MYYouPin Wallet">
+      <rect width="120" height="56" fill="#EE4D2D" rx="4" />
+      <rect x="16" y="15" width="28" height="26" rx="4" fill="#ffffff" fillOpacity="0.2" stroke="#ffffff" strokeWidth="2" />
+      <circle cx="37" cy="28" r="2.5" fill="#ffffff" />
+      <text
+        x="79"
+        y="27"
+        textAnchor="middle"
+        fontFamily="Arial, Helvetica, sans-serif"
+        fontWeight="900"
+        fontSize="12"
+        fill="#ffffff"
+      >
+        优品钱包
+      </text>
+      <text
+        x="79"
+        y="39"
+        textAnchor="middle"
+        fontFamily="Arial, Helvetica, sans-serif"
+        fontWeight="700"
+        fontSize="8.5"
+        fill="#FEF08A"
+      >
+        MY WALLET
+      </text>
+    </svg>
+  ),
+};
+
+export const PAYMENT_BADGE_MAP = {
+  wallet: WALLET_BADGE,
+  ...Object.fromEntries(PAYMENT_BADGES.map((b) => [b.id, b])),
+};
 
 export function BadgeTile({ badge, size = 'md' }) {
   const sizeClass =

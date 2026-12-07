@@ -12,6 +12,9 @@ export async function fetchAdminOverview() {
     { data: orders },
     { data: supportConvs },
     { data: reviews },
+    { data: wallets },
+    { data: topups },
+    { data: withdrawals },
   ] = await Promise.all([
     client.from('profiles').select('id, role, account_status'),
     client.from('agent_teams').select('id, name, code, region, status'),
@@ -25,6 +28,9 @@ export async function fetchAdminOverview() {
       .order('created_at', { ascending: false }),
     client.from('support_conversations').select('id, status'),
     client.from('product_reviews').select('id, is_visible'),
+    client.from('wallets').select('user_id, balance_myr, frozen_myr'),
+    client.from('wallet_topups').select('id, status, amount_myr'),
+    client.from('wallet_withdrawals').select('id, status, amount_myr'),
   ]);
 
   const orderList = orders || [];
@@ -42,6 +48,12 @@ export async function fetchAdminOverview() {
     };
   });
 
+  const walletList = wallets || [];
+  const totalWalletBalanceMYR = walletList.reduce(
+    (s, w) => s + Number(w.balance_myr || 0),
+    0
+  );
+
   return {
     buyerCount: (profiles || []).filter((p) => p.role === 'buyer').length,
     agentCount: (teams || []).length,
@@ -54,12 +66,17 @@ export async function fetchAdminOverview() {
     suspendedProductsCount: (products || []).filter((p) => p.status === 'suspended').length,
     orderCount: orderList.length,
     pendingAuditOrdersCount: orderList.filter(
-      (o) => (o.admin_audit_status || 'pending_review') === 'pending_review' && o.order_status !== 'cancelled'
+      (o) =>
+        (o.admin_audit_status || 'pending_review') === 'pending_review' &&
+        o.order_status !== 'cancelled'
     ).length,
     flaggedOrdersCount: orderList.filter((o) => o.admin_audit_status === 'flagged').length,
     refundPendingOrdersCount: orderList.filter((o) => o.payment_status === 'refund_pending').length,
     openSupportCount: (supportConvs || []).filter((c) => c.status === 'open').length,
     reviewCount: (reviews || []).length,
+    pendingTopupsCount: (topups || []).filter((t) => t.status === 'pending').length,
+    pendingWithdrawalsCount: (withdrawals || []).filter((w) => w.status === 'pending').length,
+    totalWalletBalanceMYR,
     gmvMYR,
     recentOrders: orderList.slice(0, 8),
     allOrders: orderList,
@@ -69,23 +86,26 @@ export async function fetchAdminOverview() {
 
 export async function fetchAllAgentTeams() {
   const client = assertSupabaseConfigured();
-  const [{ data, error }, { data: merchants }, { data: orders }] = await Promise.all([
-    client
-      .from('agent_teams')
-      .select(
+  const [{ data, error }, { data: merchants }, { data: orders }, { data: wallets }] =
+    await Promise.all([
+      client
+        .from('agent_teams')
+        .select(
+          `
+          *,
+          profiles:agent_admin_id ( id, full_name, email, phone, account_status )
         `
-        *,
-        profiles:agent_admin_id ( id, full_name, email, phone, account_status )
-      `
-      )
-      .order('created_at', { ascending: false }),
-    client.from('merchants').select('id, agent_team_id, status'),
-    client.from('orders').select('id, agent_team_id, total_myr, order_status'),
-  ]);
+        )
+        .order('created_at', { ascending: false }),
+      client.from('merchants').select('id, agent_team_id, status'),
+      client.from('orders').select('id, agent_team_id, total_myr, order_status'),
+      client.from('wallets').select('*'),
+    ]);
   if (error) throw error;
 
   const merchantList = merchants || [];
   const orderList = orders || [];
+  const walletMap = Object.fromEntries((wallets || []).map((w) => [w.user_id, w]));
 
   return (data || []).map((t) => {
     const tMerchants = merchantList.filter((m) => m.agent_team_id === t.id);
@@ -94,6 +114,7 @@ export async function fetchAllAgentTeams() {
     );
     return {
       ...t,
+      wallet: walletMap[t.agent_admin_id] || { balance_myr: 0, frozen_myr: 0 },
       merchantCount: tMerchants.length,
       activeMerchantCount: tMerchants.filter((m) => m.status === 'active').length,
       orderCount: tOrders.length,
@@ -133,30 +154,36 @@ export async function createAgentAdminAccount(payload) {
 
 export async function fetchAllMerchants() {
   const client = assertSupabaseConfigured();
-  const [{ data, error }, { data: products }, { data: orders }] = await Promise.all([
-    client
-      .from('merchants')
-      .select(
+  const [{ data, error }, { data: products }, { data: orders }, { data: wallets }] =
+    await Promise.all([
+      client
+        .from('merchants')
+        .select(
+          `
+          *,
+          profiles:owner_id ( id, full_name, email, phone, account_status ),
+          agent_teams ( id, name, code )
         `
-        *,
-        profiles:owner_id ( id, full_name, email, phone, account_status ),
-        agent_teams ( id, name, code )
-      `
-      )
-      .order('created_at', { ascending: false }),
-    client.from('products').select('id, merchant_id, status'),
-    client.from('orders').select('id, merchant_id, total_myr, order_status'),
-  ]);
+        )
+        .order('created_at', { ascending: false }),
+      client.from('products').select('id, merchant_id, status'),
+      client.from('orders').select('id, merchant_id, total_myr, order_status'),
+      client.from('wallets').select('*'),
+    ]);
   if (error) throw error;
 
   const prodList = products || [];
   const ordList = orders || [];
+  const walletMap = Object.fromEntries((wallets || []).map((w) => [w.user_id, w]));
 
   return (data || []).map((m) => {
     const mProducts = prodList.filter((p) => p.merchant_id === m.id);
-    const mOrders = ordList.filter((o) => o.merchant_id === m.id && o.order_status !== 'cancelled');
+    const mOrders = ordList.filter(
+      (o) => o.merchant_id === m.id && o.order_status !== 'cancelled'
+    );
     return {
       ...m,
+      wallet: walletMap[m.owner_id] || { balance_myr: 0, frozen_myr: 0 },
       productCount: mProducts.length,
       activeProductCount: mProducts.filter((p) => p.status === 'active').length,
       orderCount: mOrders.length,
@@ -188,36 +215,45 @@ export async function updateMerchantAdmin(merchantId, payload) {
   }
 }
 
-export async function updateProfileBasicAdmin(profileId, { full_name, phone }) {
+export async function updateProfileBasicAdmin(profileId, { full_name, phone, avatar_url }) {
   const client = assertSupabaseConfigured();
-  const { error } = await client
-    .from('profiles')
-    .update({
-      full_name: full_name.trim(),
-      phone: phone.trim(),
-    })
-    .eq('id', profileId);
+  const patch = {
+    full_name: full_name.trim(),
+    phone: phone.trim(),
+  };
+  if (avatar_url !== undefined) {
+    patch.avatar_url = avatar_url?.trim() || null;
+  }
+  const { error } = await client.from('profiles').update(patch).eq('id', profileId);
   if (error) throw error;
 }
 
 export async function fetchAllBuyers() {
   const client = assertSupabaseConfigured();
-  const [{ data, error }, { data: orders }] = await Promise.all([
+  const [{ data, error }, { data: orders }, { data: wallets }] = await Promise.all([
     client
       .from('profiles')
       .select('*')
       .eq('role', 'buyer')
       .order('created_at', { ascending: false }),
     client.from('orders').select('id, buyer_id, total_myr, order_status, created_at'),
+    client.from('wallets').select('*'),
   ]);
   if (error) throw error;
 
   const orderList = orders || [];
+  const walletMap = Object.fromEntries((wallets || []).map((w) => [w.user_id, w]));
+
   return (data || []).map((b) => {
     const bOrders = orderList.filter((o) => o.buyer_id === b.id);
     const validOrders = bOrders.filter((o) => o.order_status !== 'cancelled');
     return {
       ...b,
+      wallet: walletMap[b.id] || {
+        balance_myr: 0,
+        frozen_myr: 0,
+        total_recharged_myr: 0,
+      },
       orderCount: bOrders.length,
       totalSpentMYR: validOrders.reduce((s, o) => s + Number(o.total_myr || 0), 0),
     };
@@ -238,6 +274,58 @@ export async function fetchBuyerOrdersAdmin(buyerId) {
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data || [];
+}
+
+export async function fetchBuyerAddressesAdmin(buyerId) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('shipping_addresses')
+    .select('*')
+    .eq('buyer_id', buyerId)
+    .order('is_default', { ascending: false })
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function saveBuyerAddressAdmin(buyerId, address) {
+  const client = assertSupabaseConfigured();
+  const payload = {
+    buyer_id: buyerId,
+    recipient_name: address.recipient_name.trim(),
+    phone: address.phone.trim(),
+    address_line_1: address.address_line_1.trim(),
+    address_line_2: address.address_line_2?.trim() || '',
+    postcode: address.postcode.trim(),
+    city: address.city.trim(),
+    state: address.state,
+    is_default: Boolean(address.is_default),
+  };
+
+  if (address.id) {
+    const { data, error } = await client
+      .from('shipping_addresses')
+      .update(payload)
+      .eq('id', address.id)
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  const { data, error } = await client
+    .from('shipping_addresses')
+    .insert(payload)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteBuyerAddressAdmin(addressId) {
+  const client = assertSupabaseConfigured();
+  const { error } = await client.from('shipping_addresses').delete().eq('id', addressId);
+  if (error) throw error;
 }
 
 export async function fetchAllProductsAdmin() {
@@ -394,12 +482,167 @@ export async function updateOrderStatusAdmin(orderId, orderStatus) {
   });
 }
 
+// ============================================================================
+// 钱包、充值提现审核与资金流水（Super Admin）
+// ============================================================================
+
+export async function fetchAllWalletsAdmin() {
+  const client = assertSupabaseConfigured();
+  const [{ data: profiles, error }, { data: wallets }, { data: merchants }] = await Promise.all([
+    client
+      .from('profiles')
+      .select('id, full_name, email, phone, role, account_status, created_at')
+      .order('created_at', { ascending: false }),
+    client.from('wallets').select('*'),
+    client.from('merchants').select('owner_id, store_name'),
+  ]);
+  if (error) throw error;
+
+  const walletMap = Object.fromEntries((wallets || []).map((w) => [w.user_id, w]));
+  const storeMap = Object.fromEntries((merchants || []).map((m) => [m.owner_id, m.store_name]));
+
+  return (profiles || []).map((p) => ({
+    ...p,
+    store_name: storeMap[p.id] || '',
+    wallet: walletMap[p.id] || {
+      user_id: p.id,
+      balance_myr: 0,
+      frozen_myr: 0,
+      total_recharged_myr: 0,
+      total_spent_myr: 0,
+      total_withdrawn_myr: 0,
+    },
+  }));
+}
+
+export async function fetchAllTopupsAdmin() {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('wallet_topups')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+
+  const rows = data || [];
+  const userIds = [...new Set(rows.map((r) => r.user_id).filter(Boolean))];
+  let profileMap = {};
+  if (userIds.length > 0) {
+    const { data: profs } = await client
+      .from('profiles')
+      .select('id, full_name, email, phone, role')
+      .in('id', userIds);
+    profileMap = Object.fromEntries((profs || []).map((p) => [p.id, p]));
+  }
+  return rows.map((r) => ({ ...r, userProfile: profileMap[r.user_id] || null }));
+}
+
+export async function reviewTopupAdmin(topupId, decision, adminNote = '') {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('admin_review_wallet_topup', {
+    p_topup_id: topupId,
+    p_decision: decision,
+    p_admin_note: adminNote,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchAllWithdrawalsAdmin() {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('wallet_withdrawals')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+
+  const rows = data || [];
+  const userIds = [...new Set(rows.map((r) => r.user_id).filter(Boolean))];
+  let profileMap = {};
+  if (userIds.length > 0) {
+    const { data: profs } = await client
+      .from('profiles')
+      .select('id, full_name, email, phone, role')
+      .in('id', userIds);
+    profileMap = Object.fromEntries((profs || []).map((p) => [p.id, p]));
+  }
+  return rows.map((r) => ({ ...r, userProfile: profileMap[r.user_id] || null }));
+}
+
+export async function reviewWithdrawalAdmin(withdrawalId, decision, adminNote = '') {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('admin_review_wallet_withdrawal', {
+    p_withdrawal_id: withdrawalId,
+    p_decision: decision,
+    p_admin_note: adminNote,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchAllWalletTransactionsAdmin(limit = 120) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('wallet_transactions')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+
+  const rows = data || [];
+  const userIds = [...new Set(rows.map((r) => r.user_id).filter(Boolean))];
+  let profileMap = {};
+  if (userIds.length > 0) {
+    const { data: profs } = await client
+      .from('profiles')
+      .select('id, full_name, email, role')
+      .in('id', userIds);
+    profileMap = Object.fromEntries((profs || []).map((p) => [p.id, p]));
+  }
+  return rows.map((r) => ({ ...r, userProfile: profileMap[r.user_id] || null }));
+}
+
+export async function adjustUserWalletAdmin({ targetUserId, mode, amountMYR, note = '' }) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('admin_adjust_wallet', {
+    p_target_user_id: targetUserId,
+    p_mode: mode,
+    p_amount_myr: Number(amountMYR),
+    p_note: note,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchAdminAuditLogs(limit = 100) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('admin_audit_logs')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+
+  const rows = data || [];
+  const adminIds = [...new Set(rows.map((r) => r.admin_id).filter(Boolean))];
+  let adminMap = {};
+  if (adminIds.length > 0) {
+    const { data: admins } = await client
+      .from('profiles')
+      .select('id, full_name, email')
+      .in('id', adminIds);
+    adminMap = Object.fromEntries((admins || []).map((a) => [a.id, a]));
+  }
+  return rows.map((r) => ({ ...r, adminProfile: adminMap[r.admin_id] || null }));
+}
+
 export async function updatePlatformSettingsAdmin(payload, userId) {
   const client = assertSupabaseConfigured();
   const { data, error } = await client
     .from('platform_settings')
     .update({
       platform_name: payload.platform_name.trim(),
+      announcement_text:
+        payload.announcement_text?.trim() || '全马本地直发 · 单店满 RM 69 免运费',
       free_shipping_threshold_myr: Number(payload.free_shipping_threshold_myr),
       west_my_shipping_fee_myr: Number(payload.west_my_shipping_fee_myr),
       east_my_shipping_fee_myr: Number(payload.east_my_shipping_fee_myr),

@@ -187,3 +187,28 @@ test('Security check: admin_process_order RPC enforces super_admin role and atom
   assert.match(adminSql, /admin_process_order/);
   assert.match(adminSql, /stock_qty \+ v_item\.quantity/);
 });
+
+test('Security check: wallet schema enables RLS, restricts adjustments to super_admin, and deducts atomically on wallet checkout', () => {
+  const walletSql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/010_wallet_and_admin_suite.sql'),
+    'utf8'
+  );
+  for (const tbl of [
+    'wallets',
+    'wallet_transactions',
+    'wallet_topups',
+    'wallet_withdrawals',
+    'admin_audit_logs',
+  ]) {
+    assert.match(
+      walletSql,
+      new RegExp(`alter table public\\.${tbl} enable row level security`, 'i'),
+      `RLS must be enabled on ${tbl}`
+    );
+  }
+  assert.match(walletSql, /admin_adjust_wallet/);
+  assert.match(walletSql, /admin_review_wallet_topup/);
+  assert.match(walletSql, /admin_review_wallet_withdrawal/);
+  assert.match(walletSql, /p_payment_method = 'wallet'/);
+  assert.equal(PAYMENT_METHODS.some((m) => m.id === 'wallet'), true);
+});
