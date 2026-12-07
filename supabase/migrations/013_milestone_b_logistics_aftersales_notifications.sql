@@ -3,6 +3,8 @@
 -- 增量非破坏迁移：保留既有表数据与 Milestone A 安全机制
 -- ============================================================================
 
+alter type public.order_status add value if not exists 'refunded';
+
 -- 1. 物流承运商与计重运费规则表
 create table if not exists public.shipping_carriers (
   id uuid primary key default gen_random_uuid(),
@@ -495,7 +497,9 @@ set search_path = public
 as $$
 declare
   v_order public.orders%rowtype;
-  v_fin public.order_financials%rowtype;
+  v_fin_id uuid := null;
+  v_fin_status text := null;
+  v_fin_net numeric(12,2) := 0;
   v_wallet public.wallets%rowtype;
   v_amount numeric(12,2);
   v_merch_owner_id uuid;
@@ -515,8 +519,13 @@ begin
     raise exception '退款金额必须大于 RM 0.00';
   end if;
 
-  select * into v_fin from public.order_financials where order_id = v_order.id for update;
-  if found and v_fin.settlement_status = 'settled' then
+  select id, settlement_status, merchant_net_myr
+  into v_fin_id, v_fin_status, v_fin_net
+  from public.order_financials
+  where order_id = v_order.id
+  for update;
+
+  if v_fin_id is not null and v_fin_status = 'settled' then
     if not p_allow_settled_override then
       raise exception '该订单已完成商家结算打款，请联系网站管理员发起仲裁扣回退款';
     end if;
@@ -525,9 +534,9 @@ begin
     if v_merch_owner_id is not null then
       insert into public.wallets (user_id) values (v_merch_owner_id) on conflict (user_id) do nothing;
       select * into v_merch_wallet from public.wallets where user_id = v_merch_owner_id for update;
-      if v_merch_wallet.balance_myr >= v_fin.merchant_net_myr then
+      if v_merch_wallet.balance_myr >= v_fin_net then
         update public.wallets
-        set balance_myr = balance_myr - v_fin.merchant_net_myr
+        set balance_myr = balance_myr - v_fin_net
         where id = v_merch_wallet.id
         returning * into v_merch_wallet;
 
@@ -535,7 +544,7 @@ begin
           user_id, tx_type, amount_myr, balance_after_myr, reference_type, reference_id, note, created_by
         )
         values (
-          v_merch_owner_id, 'admin_debit', -v_fin.merchant_net_myr, v_merch_wallet.balance_myr, 'after_sales', v_order.id,
+          v_merch_owner_id, 'admin_debit', -v_fin_net, v_merch_wallet.balance_myr, 'after_sales', v_order.id,
           '售后仲裁退款冲销已结算货款 (' || p_rma_number || ')', p_actor_id
         );
       end if;
@@ -563,11 +572,11 @@ begin
       payment_status = 'refunded'
   where id = v_order.id;
 
-  if found then
+  if v_fin_id is not null then
     update public.order_financials
     set settlement_status = 'reversed',
-        notes = coalesce(notes, '') || ' | 售后退款冲销 ' || p_rma_number
-    where order_id = v_order.id;
+        updated_at = now()
+    where id = v_fin_id;
   end if;
 
   return v_amount;

@@ -31,6 +31,7 @@ export const ORDER_STATUS_FLOW = [
   'processing',
   'shipped',
   'delivered',
+  'refunded',
   'cancelled',
 ];
 
@@ -40,6 +41,7 @@ export const ORDER_STATUS_LABELS = {
   processing: '备货中',
   shipped: '已发货',
   delivered: '已送达',
+  refunded: '已退款',
   cancelled: '已取消',
 };
 
