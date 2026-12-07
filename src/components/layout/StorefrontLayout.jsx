@@ -5,7 +5,7 @@ import SupportChatWidget from '../support/SupportChatWidget.jsx';
 
 export default function StorefrontLayout() {
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50/50">
+    <div className="min-h-screen flex flex-col bg-white">
       <Navbar />
       <main className="flex-1">
         <Outlet />
