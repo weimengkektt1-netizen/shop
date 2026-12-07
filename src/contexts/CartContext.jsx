@@ -92,6 +92,7 @@ export function CartProvider({ children }) {
             price_myr,
             stock_qty,
             status,
+            weight_grams,
             merchant_id,
             merchants ( id, store_name, slug, state, status ),
             product_images ( id, image_url, is_primary, sort_order )

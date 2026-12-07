@@ -1,4 +1,5 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
+import { validateMediaUpload } from '../lib/uploadValidation.js';
 
 export const SUPPORT_TOPICS = [
   '订单与物流咨询',
@@ -14,29 +15,52 @@ export const SUPPORT_STATUS_LABELS = {
   closed: '已关闭',
 };
 
-export async function fetchMyConversations(buyerId) {
+export const CONVERSATION_TYPE_LABELS = {
+  buyer_admin: '买家 ↔ 平台官方客服',
+  buyer_merchant: '买家 ↔ 店铺客服',
+  merchant_agent: '商家 ↔ 代理团队负责人',
+  agent_admin: '代理团队 ↔ 平台总部',
+};
+
+export async function fetchMyConversations(userId, viewerRole = 'buyer', extraScope = {}) {
   const client = assertSupabaseConfigured();
-  const { data, error } = await client
+  let query = client
     .from('support_conversations')
     .select(
       `
       *,
+      merchants:merchant_id ( id, store_name, slug ),
+      agent_teams:agent_team_id ( id, team_name ),
+      profiles:buyer_id ( id, full_name, email, role ),
       support_messages ( id, sender_id, sender_role, is_read )
     `
     )
-    .eq('buyer_id', buyerId)
     .order('last_message_at', { ascending: false });
 
+  if (viewerRole === 'buyer') {
+    query = query.or(`buyer_id.eq.${userId},initiator_id.eq.${userId}`);
+  } else if (viewerRole === 'merchant' && extraScope?.merchantId) {
+    query = query.or(`initiator_id.eq.${userId},merchant_id.eq.${extraScope.merchantId}`);
+  } else if (viewerRole === 'agent_admin' && extraScope?.agentTeamId) {
+    query = query.or(`initiator_id.eq.${userId},agent_team_id.eq.${extraScope.agentTeamId}`);
+  }
+
+  const { data, error } = await query;
   if (error) throw error;
   return (data || []).map((c) => ({
     ...c,
     unreadCount: (c.support_messages || []).filter(
-      (m) => m.sender_role === 'super_admin' && !m.is_read
+      (m) => m.sender_id !== userId && !m.is_read
     ).length,
   }));
 }
 
-export async function createSupportConversation(buyerId, subject, firstMessage) {
+export async function createSupportConversation(
+  buyerId,
+  subject,
+  firstMessage,
+  options = {}
+) {
   const client = assertSupabaseConfigured();
   const cleanSubject = subject?.trim() || '在线客服咨询';
   const cleanBody = firstMessage.trim();
@@ -44,10 +68,20 @@ export async function createSupportConversation(buyerId, subject, firstMessage) 
     throw new Error('请输入您想咨询的内容');
   }
 
+  const {
+    conversationType = 'buyer_admin',
+    merchantId = null,
+    agentTeamId = null,
+  } = options;
+
   const { data: conv, error: convErr } = await client
     .from('support_conversations')
     .insert({
       buyer_id: buyerId,
+      initiator_id: buyerId,
+      conversation_type: conversationType,
+      merchant_id: merchantId,
+      agent_team_id: agentTeamId,
       subject: cleanSubject,
       status: 'open',
       last_message_preview: cleanBody.slice(0, 120),
@@ -74,6 +108,8 @@ export async function fetchAllSupportConversationsAdmin() {
     .select(
       `
       *,
+      merchants:merchant_id ( id, store_name, slug ),
+      agent_teams:agent_team_id ( id, team_name ),
       profiles:buyer_id ( id, full_name, email, phone, role ),
       support_messages ( id, sender_role, is_read )
     `
@@ -101,17 +137,36 @@ export async function fetchConversationMessages(conversationId) {
   return data || [];
 }
 
-export async function sendSupportMessage(conversationId, senderId, body) {
+export async function uploadSupportAttachment(userId, file) {
   const client = assertSupabaseConfigured();
-  const cleanBody = body.trim();
-  if (!cleanBody) return null;
+  const { ext, isVideo } = validateMediaUpload(file);
+  if (isVideo) throw new Error('客服聊天暂仅支持发送图片附件（JPG/PNG/WebP/GIF）');
+  const path = `${userId}/chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await client.storage
+    .from('merchant-assets')
+    .upload(path, file, { upsert: true, contentType: file.type });
+  if (error) throw error;
+  const { data } = client.storage.from('merchant-assets').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+export async function sendSupportMessage(
+  conversationId,
+  senderId,
+  body,
+  attachmentUrl = null
+) {
+  const client = assertSupabaseConfigured();
+  const cleanBody = String(body || '').trim();
+  if (!cleanBody && !attachmentUrl) return null;
 
   const { data, error } = await client
     .from('support_messages')
     .insert({
       conversation_id: conversationId,
       sender_id: senderId,
-      body: cleanBody,
+      body: cleanBody || '[图片消息]',
+      attachment_url: attachmentUrl || null,
     })
     .select()
     .single();
@@ -129,7 +184,11 @@ export async function updateConversationStatus(conversationId, status) {
   if (error) throw error;
 }
 
-export async function markIncomingMessagesRead(conversationId, viewerIsAdmin) {
+export async function markIncomingMessagesRead(
+  conversationId,
+  viewerIsAdmin = false,
+  viewerUserId = null
+) {
   const client = assertSupabaseConfigured();
   let query = client
     .from('support_messages')
@@ -137,7 +196,9 @@ export async function markIncomingMessagesRead(conversationId, viewerIsAdmin) {
     .eq('conversation_id', conversationId)
     .eq('is_read', false);
 
-  if (viewerIsAdmin) {
+  if (viewerUserId) {
+    query = query.neq('sender_id', viewerUserId);
+  } else if (viewerIsAdmin) {
     query = query.neq('sender_role', 'super_admin');
   } else {
     query = query.eq('sender_role', 'super_admin');

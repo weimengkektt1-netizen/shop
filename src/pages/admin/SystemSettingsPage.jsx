@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Settings } from 'lucide-react';
+import { CheckCircle2, Settings, Truck, Megaphone } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { updatePlatformSettingsAdmin } from '../../services/adminService.js';
 import { DEFAULT_PLATFORM_SETTINGS } from '../../lib/constants.js';
+import AdminShippingCarriersTab from '../../components/admin/AdminShippingCarriersTab.jsx';
+import NotificationCenterPanel from '../../components/notifications/NotificationCenterPanel.jsx';
 
 export default function SystemSettingsPage() {
   const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState('general');
   const [form, setForm] = useState(DEFAULT_PLATFORM_SETTINGS);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -33,18 +36,48 @@ export default function SystemSettingsPage() {
   };
 
   return (
-    <div className="max-w-2xl bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-5">
-      <div className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center">
-          <Settings className="w-5 h-5" />
-        </div>
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">平台系统设置</h2>
-          <p className="text-xs text-slate-500">
-            配置马来西亚全站运费标准、免邮门槛与平台抽佣比例
-          </p>
-        </div>
+    <div className="space-y-5">
+      <div className="inline-flex flex-wrap gap-1.5 bg-white border border-slate-200 p-1.5 rounded-2xl shadow-card text-xs font-semibold">
+        {[
+          { key: 'general', label: '基础参数与默认费率', icon: Settings },
+          { key: 'logistics', label: '物流承运商与按重运费规则', icon: Truck },
+          { key: 'broadcast', label: '全站公告与通知推送', icon: Megaphone },
+        ].map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setActiveTab(t.key)}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl transition ${
+                activeTab === t.key
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" /> {t.label}
+            </button>
+          );
+        })}
       </div>
+
+      {activeTab === 'logistics' ? (
+        <AdminShippingCarriersTab />
+      ) : activeTab === 'broadcast' ? (
+        <NotificationCenterPanel />
+      ) : (
+        <div className="max-w-2xl bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-5">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center">
+              <Settings className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">平台系统设置</h2>
+              <p className="text-xs text-slate-500">
+                配置马来西亚全站运费标准、免邮门槛与平台抽佣比例
+              </p>
+            </div>
+          </div>
 
       {saved && (
         <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex items-center gap-2">
@@ -175,6 +208,8 @@ export default function SystemSettingsPage() {
           </button>
         </div>
       </form>
+    </div>
+      )}
     </div>
   );
 }

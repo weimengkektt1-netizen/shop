@@ -1,18 +1,41 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Package, ChevronRight, CreditCard } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  Package,
+  ChevronRight,
+  CreditCard,
+  Search,
+  RotateCcw,
+  ShieldAlert,
+} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useCart } from '../../contexts/CartContext.jsx';
 import { fetchBuyerOrders } from '../../services/orderService.js';
 import { supabase } from '../../lib/supabase.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 
+const ORDER_TABS = [
+  { key: 'all', label: '全部订单' },
+  { key: 'pending', label: '待付款' },
+  { key: 'paid_prep', label: '已付款/备货' },
+  { key: 'shipped', label: '已发货' },
+  { key: 'delivered', label: '已完成' },
+  { key: 'refunded', label: '退款/售后' },
+  { key: 'cancelled', label: '已取消' },
+];
+
 export default function BuyerOrdersPage() {
   const { user } = useAuth();
+  const { addToCart } = useCart();
+  const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [paymentRefByOrderId, setPaymentRefByOrderId] = useState({});
   const [loading, setLoading] = useState(true);
+  const [statusTab, setStatusTab] = useState('all');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [reorderingId, setReorderingId] = useState(null);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -38,20 +61,98 @@ export default function BuyerOrdersPage() {
       .finally(() => setLoading(false));
   }, [user?.id]);
 
+  const filteredOrders = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (statusTab === 'paid_prep') {
+        if (!['paid', 'processing'].includes(o.order_status)) return false;
+      } else if (statusTab !== 'all' && o.order_status !== statusTab) {
+        return false;
+      }
+      if (!q) return true;
+      const inOrder = o.order_number?.toLowerCase().includes(q);
+      const inStore = o.merchants?.store_name?.toLowerCase().includes(q);
+      const inItems = (o.order_items || []).some((it) =>
+        it.product_name_snapshot?.toLowerCase().includes(q)
+      );
+      return inOrder || inStore || inItems;
+    });
+  }, [orders, statusTab, searchTerm]);
+
+  const handleReorder = async (order) => {
+    setReorderingId(order.id);
+    try {
+      for (const item of order.order_items || []) {
+        if (!item.product_id) continue;
+        await addToCart(
+          {
+            id: item.product_id,
+            name: item.product_name_snapshot,
+            price_myr: item.unit_price_myr,
+            merchant_id: order.merchant_id,
+            merchants: order.merchants,
+          },
+          item.quantity
+        );
+      }
+      navigate('/cart');
+    } finally {
+      setReorderingId(null);
+    }
+  };
+
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-bold text-slate-900">我的订单记录</h2>
-        <p className="text-xs text-slate-500">查看历史下单记录、运费与商家发货进度</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">我的订单记录</h2>
+          <p className="text-xs text-slate-500">查看历史下单记录、物流追踪、一键再次购买或申请售后</p>
+        </div>
+        <Link
+          to="/buyer/after-sales"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+        >
+          <ShieldAlert className="w-3.5 h-3.5 text-brand-500" /> 售后维权进度
+        </Link>
+      </div>
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {ORDER_TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setStatusTab(t.key)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                statusTab === t.key
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative min-w-[230px]">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="搜索订单号 / 店铺 / 商品名..."
+            className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-brand-500"
+          />
+        </div>
       </div>
 
       {loading ? (
         <div className="h-48 rounded-2xl bg-white border border-slate-200 animate-pulse" />
-      ) : orders.length === 0 ? (
+      ) : filteredOrders.length === 0 ? (
         <EmptyState
           icon={Package}
-          title="还没有购买记录"
-          description="前往商城选购心仪好物吧。"
+          title={orders.length === 0 ? '还没有购买记录' : '当前筛选下没有匹配的订单'}
+          description="前往商城选购心仪好物，或切换筛选条件查看其他订单。"
           action={
             <Link
               to="/products"
@@ -63,7 +164,7 @@ export default function BuyerOrdersPage() {
         />
       ) : (
         <div className="space-y-4">
-          {orders.map((order) => (
+          {filteredOrders.map((order) => (
             <div
               key={order.id}
               className="bg-white border border-slate-200 rounded-2xl p-5 shadow-card space-y-3"
@@ -76,6 +177,7 @@ export default function BuyerOrdersPage() {
                   <div className="text-xs text-slate-500">
                     店铺：{order.merchants?.store_name || '-'} · 下单时间：
                     {formatDateTimeMY(order.created_at)}
+                    {order.courier_name ? ` · 物流：${order.courier_name}` : ''}
                   </div>
                 </div>
                 <StatusBadge value={order.order_status} type="order" />
@@ -92,14 +194,14 @@ export default function BuyerOrdersPage() {
                 ))}
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                 <div className="text-xs text-slate-500">
                   含运费 {formatMYR(order.shipping_fee_myr)} · 实付总额：
                   <strong className="text-sm text-brand-600 ml-1">
                     {formatMYR(order.total_myr)}
                   </strong>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                   {order.order_status === 'pending' &&
                     order.payment_status === 'unpaid' &&
                     paymentRefByOrderId[order.id] && (
@@ -110,6 +212,15 @@ export default function BuyerOrdersPage() {
                         <CreditCard className="w-3.5 h-3.5" /> 前往付款
                       </Link>
                     )}
+                  <button
+                    type="button"
+                    disabled={reorderingId === order.id}
+                    onClick={() => handleReorder(order)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    {reorderingId === order.id ? '加入中...' : '重新购买'}
+                  </button>
                   <Link
                     to={`/buyer/orders/${order.id}`}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700"

@@ -7,11 +7,13 @@ import {
   formatMYR,
   calcDiscountPercent,
   calcShippingFeeMYR,
+  calcCarrierShippingFeeMYR,
   isValidMalaysiaPostcode,
 } from '../src/lib/formatters.js';
 import { MY_COURIERS, PAYMENT_METHODS } from '../src/lib/constants.js';
 import { getSalesDisplayInfo } from '../src/lib/salesCounter.js';
 import { validateMediaUpload } from '../src/lib/uploadValidation.js';
+import { exportMerchantProductsToCSV, parseCsvLine } from '../src/lib/csvUtils.js';
 
 const ROOT = process.cwd();
 
@@ -295,4 +297,50 @@ test('Milestone A security: upload MIME validation, order column trigger, extern
   );
   assert.match(webhookFn, /PAYMENT_WEBHOOK_SECRET/);
   assert.match(webhookFn, /verifyHmacSha256/);
+});
+
+test('Milestone B: weight-based carrier shipping math, CSV helpers, after-sales RMA & notifications RLS', () => {
+  const westCarrier = {
+    code: 'jnt',
+    west_base_myr: 7.5,
+    west_per_kg_myr: 2.2,
+    east_base_myr: 15,
+    east_per_kg_myr: 5.8,
+    free_threshold_myr: 69,
+  };
+  assert.equal(
+    calcCarrierShippingFeeMYR({ subtotal: 40, weightGrams: 800, state: 'Selangor', carrier: westCarrier }),
+    7.5
+  );
+  assert.equal(
+    calcCarrierShippingFeeMYR({ subtotal: 40, weightGrams: 2400, state: 'Selangor', carrier: westCarrier }),
+    11.9
+  );
+  assert.equal(
+    calcCarrierShippingFeeMYR({ subtotal: 40, weightGrams: 1500, state: 'Sabah', carrier: westCarrier }),
+    20.8
+  );
+  assert.equal(
+    calcCarrierShippingFeeMYR({ subtotal: 80, weightGrams: 3000, state: 'Sabah', carrier: westCarrier }),
+    0
+  );
+
+  const csvOut = exportMerchantProductsToCSV([
+    { name: '白咖啡, 礼盒', sku: 'WC-01', categories: { name: '美食' }, price_myr: 29.9, stock_qty: 20, weight_grams: 600 },
+  ]);
+  const dataRow = csvOut.split('\n')[1];
+  const parsed = parseCsvLine(dataRow);
+  assert.equal(parsed[0], '白咖啡, 礼盒');
+  assert.equal(parsed[1], 'WC-01');
+
+  const m13Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/013_milestone_b_logistics_aftersales_notifications.sql'),
+    'utf8'
+  );
+  for (const tbl of ['shipping_carriers', 'after_sales_requests', 'notifications']) {
+    assert.match(m13Sql, new RegExp(`alter table public\\.${tbl} enable row level security`, 'i'));
+  }
+  assert.match(m13Sql, /execute_after_sales_refund/);
+  assert.match(m13Sql, /can_access_support_conversation/);
+  assert.match(m13Sql, /merchant_batch_ship_orders/);
 });

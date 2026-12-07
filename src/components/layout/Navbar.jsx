@@ -11,24 +11,35 @@ import {
   User,
   Sparkles,
   Headphones,
+  Bell,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { DEFAULT_PLATFORM_SETTINGS, ROLE_DASHBOARD_HOME, ROLE_LABELS } from '../../lib/constants.js';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
+import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
 import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
 
 export default function Navbar() {
   const [searchTerm, setSearchTerm] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
-  const { isAuthenticated, profile, role, signOut } = useAuth();
+  const [unreadNotif, setUnreadNotif] = useState(0);
+  const { isAuthenticated, user, profile, role, signOut } = useAuth();
   const { totalCount } = useCart();
   const navigate = useNavigate();
 
   useEffect(() => {
     fetchPlatformSettings().then(setSettings).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) {
+      setUnreadNotif(0);
+      return;
+    }
+    fetchUnreadNotificationCount(user.id).then(setUnreadNotif).catch(() => {});
+  }, [isAuthenticated, user?.id]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -135,6 +146,20 @@ export default function Navbar() {
             </Link>
           </nav>
 
+          {isAuthenticated && (
+            <Link
+              to="/notifications"
+              aria-label="消息通知"
+              className="relative p-2.5 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-600 transition"
+            >
+              <Bell className="w-5 h-5" />
+              {unreadNotif > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center shadow">
+                  {unreadNotif > 99 ? '99+' : unreadNotif}
+                </span>
+              )}
+            </Link>
+          )}
           <Link
             to="/cart"
             aria-label="购物车"

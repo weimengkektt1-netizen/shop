@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MapPin, CheckCircle2, Lock, ShieldCheck, Ticket, X } from 'lucide-react';
+import { MapPin, CheckCircle2, Lock, ShieldCheck, Ticket, X, Truck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
@@ -9,13 +9,14 @@ import { placeOrderViaRpc } from '../../services/orderService.js';
 import { fetchActiveVouchers, validateVoucherCode } from '../../services/voucherService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
 import { fetchPaymentGatewayConfigs } from '../../services/financeService.js';
+import { fetchEnabledShippingCarriers } from '../../services/logisticsService.js';
 import {
   DEFAULT_PLATFORM_SETTINGS,
   MALAYSIA_STATES,
   PAYMENT_METHODS,
 } from '../../lib/constants.js';
 import {
-  calcShippingFeeMYR,
+  calcCarrierShippingFeeMYR,
   formatMYR,
   isValidMalaysiaPostcode,
 } from '../../lib/formatters.js';
@@ -38,6 +39,8 @@ export default function CheckoutPage() {
   const [notes, setNotes] = useState('');
   const [walletBalance, setWalletBalance] = useState(0);
   const [disabledMethods, setDisabledMethods] = useState(new Set());
+  const [carriers, setCarriers] = useState([]);
+  const [courierCode, setCourierCode] = useState('poslaju');
   const [idempotencyKey] = useState(() =>
     typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()
@@ -69,6 +72,14 @@ export default function CheckoutPage() {
   useEffect(() => {
     fetchPlatformSettings().then(setSettings).catch(() => {});
     fetchActiveVouchers().then(setAvailableVouchers).catch(() => {});
+    fetchEnabledShippingCarriers()
+      .then((list) => {
+        setCarriers(list);
+        if (list.length > 0 && !list.some((c) => c.code === 'poslaju')) {
+          setCourierCode(list[0].code);
+        }
+      })
+      .catch(() => {});
     fetchPaymentGatewayConfigs()
       .then((rows) => {
         const disabled = new Set(rows.filter((r) => !r.is_enabled).map((r) => r.code));
@@ -102,12 +113,28 @@ export default function CheckoutPage() {
     return addresses.find((a) => a.id === selectedAddressId) || newAddress;
   }, [useNewAddress, addresses, selectedAddressId, newAddress]);
 
-  const totalShippingMYR = useMemo(() => {
-    return groupedByMerchant.reduce(
-      (sum, g) => sum + calcShippingFeeMYR(g.subtotal, activeShippingAddress.state, settings),
+  const selectedCarrier = useMemo(
+    () => carriers.find((c) => c.code === courierCode) || carriers[0] || null,
+    [carriers, courierCode]
+  );
+
+  const calcGroupShipping = (group) => {
+    const groupWeight = (group.items || []).reduce(
+      (w, it) => w + Math.max(1, Number(it.product?.weight_grams || 500)) * it.quantity,
       0
     );
-  }, [groupedByMerchant, activeShippingAddress.state, settings]);
+    return calcCarrierShippingFeeMYR({
+      subtotal: group.subtotal,
+      weightGrams: groupWeight,
+      state: activeShippingAddress.state,
+      carrier: selectedCarrier,
+      settings,
+    });
+  };
+
+  const totalShippingMYR = useMemo(() => {
+    return groupedByMerchant.reduce((sum, g) => sum + calcGroupShipping(g), 0);
+  }, [groupedByMerchant, activeShippingAddress.state, selectedCarrier, settings]);
 
   const grandTotalMYR = Math.max(0, subtotalMYR - voucherDiscountMYR) + totalShippingMYR;
 
@@ -202,6 +229,7 @@ export default function CheckoutPage() {
         notes,
         voucherCode: appliedVoucher?.code || null,
         idempotencyKey,
+        courierCode: selectedCarrier?.code || courierCode,
       });
 
       await refreshCart();
@@ -425,6 +453,44 @@ export default function CheckoutPage() {
             )}
           </div>
 
+          {/* Courier Selection */}
+          {carriers.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-brand-500" /> 配送物流渠道（按总重量与东/西马区域核算）
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {carriers.map((c) => (
+                  <label
+                    key={c.code}
+                    className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer text-xs transition ${
+                      (selectedCarrier?.code || courierCode) === c.code
+                        ? 'border-brand-500 bg-brand-50/40 ring-1 ring-brand-500/20'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="courierCode"
+                      checked={(selectedCarrier?.code || courierCode) === c.code}
+                      onChange={() => setCourierCode(c.code)}
+                      className="mt-0.5 text-brand-500"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900">{c.name}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {c.estimated_days} · 西马首重 {formatMYR(c.west_base_myr)} / 东马{' '}
+                        {formatMYR(c.east_base_myr)}
+                      </div>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Vouchers */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-3">
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -563,11 +629,7 @@ export default function CheckoutPage() {
             <h2 className="text-base font-bold text-slate-900">结账清单</h2>
             <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
               {groupedByMerchant.map((group) => {
-                const shipFee = calcShippingFeeMYR(
-                  group.subtotal,
-                  activeShippingAddress.state,
-                  settings
-                );
+                const shipFee = calcGroupShipping(group);
                 return (
                   <div
                     key={group.merchantId}

@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Edit3, Trash2, Package, TrendingUp } from 'lucide-react';
+import { Plus, Edit3, Trash2, Package, TrendingUp, Download, Upload } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
   deleteMerchantProduct,
   fetchMerchantProducts,
 } from '../../services/merchantService.js';
-import { getPrimaryProductImage } from '../../services/catalogService.js';
+import {
+  fetchActiveCategories,
+  getPrimaryProductImage,
+} from '../../services/catalogService.js';
+import {
+  downloadCSVFile,
+  exportMerchantProductsToCSV,
+  importMerchantProductsFromCSV,
+} from '../../services/csvProductService.js';
 import { SALES_DISPLAY_MODES, getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
@@ -16,15 +24,22 @@ import SalesCounterModal from '../../components/dashboard/SalesCounterModal.jsx'
 export default function MerchantProductsPage() {
   const { merchantInfo } = useAuth();
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [counterTarget, setCounterTarget] = useState(null);
+  const [csvStatus, setCsvStatus] = useState('');
+  const [csvError, setCsvError] = useState('');
 
   const load = async () => {
     if (!merchantInfo?.id) return;
     setLoading(true);
     try {
-      const list = await fetchMerchantProducts(merchantInfo.id);
+      const [list, cats] = await Promise.all([
+        fetchMerchantProducts(merchantInfo.id),
+        fetchActiveCategories().catch(() => []),
+      ]);
       setProducts(list);
+      setCategories(cats);
     } finally {
       setLoading(false);
     }
@@ -33,6 +48,31 @@ export default function MerchantProductsPage() {
   useEffect(() => {
     load();
   }, [merchantInfo?.id]);
+
+  const handleExportCSV = () => {
+    const csv = exportMerchantProductsToCSV(products);
+    downloadCSVFile(
+      `${merchantInfo?.slug || 'store'}-products-${new Date().toISOString().slice(0, 10)}.csv`,
+      csv
+    );
+  };
+
+  const handleImportCSV = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !merchantInfo?.id) return;
+    setCsvError('');
+    setCsvStatus('');
+    try {
+      const text = await file.text();
+      const res = await importMerchantProductsFromCSV(merchantInfo.id, text, categories);
+      setCsvStatus(`成功批量导入 ${res.importedCount} 件商品，已同步至商品列表。`);
+      await load();
+    } catch (err) {
+      setCsvError(err.message || 'CSV 批量导入失败');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleDelete = async (id, name) => {
     if (!window.confirm(`确定要删除商品“${name}”吗？`)) return;
@@ -45,15 +85,45 @@ export default function MerchantProductsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900">店铺商品管理</h2>
-          <p className="text-xs text-slate-500">管理您发布的全部商品、定价与上架状态</p>
+          <p className="text-xs text-slate-500">管理您发布的全部商品、定价、CSV 批量导入导出与上架状态</p>
         </div>
-        <Link
-          to="/merchant/products/new"
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition"
-        >
-          <Plus className="w-4 h-4" /> 添加新商品
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            disabled={products.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" /> 导出 CSV
+          </button>
+          <label className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer transition">
+            <Upload className="w-3.5 h-3.5" /> 导入 CSV 批量上架
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImportCSV}
+              className="hidden"
+            />
+          </label>
+          <Link
+            to="/merchant/products/new"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition"
+          >
+            <Plus className="w-4 h-4" /> 添加新商品
+          </Link>
+        </div>
       </div>
+
+      {csvStatus && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+          {csvStatus}
+        </div>
+      )}
+      {csvError && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+          {csvError}
+        </div>
+      )}
 
       {loading ? (
         <div className="h-52 rounded-2xl bg-white border border-slate-200 animate-pulse" />

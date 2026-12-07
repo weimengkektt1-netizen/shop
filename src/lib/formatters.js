@@ -36,6 +36,34 @@ export function calcShippingFeeMYR(subtotal, state, settings = DEFAULT_PLATFORM_
 }
 
 /**
+ * Calculate weight- and carrier-based Malaysia shipping fee (matches SQL place_order logic).
+ */
+export function calcCarrierShippingFeeMYR({
+  subtotal = 0,
+  weightGrams = 500,
+  state = 'W.P. Kuala Lumpur',
+  carrier = null,
+  settings = DEFAULT_PLATFORM_SETTINGS,
+}) {
+  if (carrier?.code === 'self_pickup') return 0;
+  const sub = Number(subtotal ?? 0);
+  const threshold = Number(
+    carrier?.free_threshold_myr ?? settings?.free_shipping_threshold_myr ?? 69
+  );
+  if (threshold > 0 && sub >= threshold) return 0;
+  const totalGrams = Math.max(1, Number(weightGrams || 500));
+  const extraKg = Math.max(0, Math.ceil(Math.max(0, totalGrams - 1000) / 1000));
+  const isEast = EAST_MALAYSIA_STATES.has(state);
+  const base = isEast
+    ? Number(carrier?.east_base_myr ?? settings?.east_my_shipping_fee_myr ?? 15)
+    : Number(carrier?.west_base_myr ?? settings?.west_my_shipping_fee_myr ?? 8);
+  const perKg = isEast
+    ? Number(carrier?.east_per_kg_myr ?? 6)
+    : Number(carrier?.west_per_kg_myr ?? 2.5);
+  return Number((base + extraKg * perKg).toFixed(2));
+}
+
+/**
  * Validate Malaysian 5-digit postcode.
  */
 export function isValidMalaysiaPostcode(postcode) {
