@@ -1,0 +1,238 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import {
+  User,
+  MapPin,
+  Package,
+  ShoppingCart,
+  LayoutDashboard,
+  Store,
+  Boxes,
+  ClipboardList,
+  BarChart3,
+  Users,
+  UserPlus,
+  Layers,
+  Settings,
+  Shield,
+} from 'lucide-react';
+import { AuthProvider } from './contexts/AuthContext.jsx';
+import { CartProvider } from './contexts/CartContext.jsx';
+import { ROLES } from './lib/constants.js';
+
+import StorefrontLayout from './components/layout/StorefrontLayout.jsx';
+import DashboardLayout from './components/layout/DashboardLayout.jsx';
+import RoleGuard from './components/guards/RoleGuard.jsx';
+
+// Public Pages
+import HomePage from './pages/public/HomePage.jsx';
+import ProductListPage from './pages/public/ProductListPage.jsx';
+import CategoriesPage from './pages/public/CategoriesPage.jsx';
+import ProductDetailPage from './pages/public/ProductDetailPage.jsx';
+import StoreDetailPage from './pages/public/StoreDetailPage.jsx';
+import SearchResultsPage from './pages/public/SearchResultsPage.jsx';
+import CartPage from './pages/public/CartPage.jsx';
+import CheckoutPage from './pages/public/CheckoutPage.jsx';
+
+// Auth Pages
+import BuyerLoginPage from './pages/auth/BuyerLoginPage.jsx';
+import BuyerRegisterPage from './pages/auth/BuyerRegisterPage.jsx';
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx';
+import ResetPasswordPage from './pages/auth/ResetPasswordPage.jsx';
+
+// Buyer Dashboard
+import BuyerProfilePage from './pages/buyer/BuyerProfilePage.jsx';
+import BuyerAddressesPage from './pages/buyer/BuyerAddressesPage.jsx';
+import BuyerOrdersPage from './pages/buyer/BuyerOrdersPage.jsx';
+import BuyerOrderDetailPage from './pages/buyer/BuyerOrderDetailPage.jsx';
+
+// Merchant Dashboard
+import MerchantOverviewPage from './pages/merchant/MerchantOverviewPage.jsx';
+import StoreProfilePage from './pages/merchant/StoreProfilePage.jsx';
+import MerchantProductsPage from './pages/merchant/MerchantProductsPage.jsx';
+import ProductFormPage from './pages/merchant/ProductFormPage.jsx';
+import InventoryPage from './pages/merchant/InventoryPage.jsx';
+import MerchantOrdersPage from './pages/merchant/MerchantOrdersPage.jsx';
+import MerchantAnalyticsPage from './pages/merchant/MerchantAnalyticsPage.jsx';
+
+// Agent Admin Dashboard
+import AgentTeamOverviewPage from './pages/agent/AgentTeamOverviewPage.jsx';
+import AgentMerchantsPage from './pages/agent/AgentMerchantsPage.jsx';
+import CreateMerchantPage from './pages/agent/CreateMerchantPage.jsx';
+import AgentMerchantDetailPage from './pages/agent/AgentMerchantDetailPage.jsx';
+import AgentProductsPage from './pages/agent/AgentProductsPage.jsx';
+import AgentOrdersPage from './pages/agent/AgentOrdersPage.jsx';
+import AgentAnalyticsPage from './pages/agent/AgentAnalyticsPage.jsx';
+
+// Super Admin Dashboard
+import AdminOverviewPage from './pages/admin/AdminOverviewPage.jsx';
+import AgentAdminManagementPage from './pages/admin/AgentAdminManagementPage.jsx';
+import CreateAgentAdminPage from './pages/admin/CreateAgentAdminPage.jsx';
+import AdminMerchantsPage from './pages/admin/AdminMerchantsPage.jsx';
+import AdminCreateMerchantPage from './pages/admin/AdminCreateMerchantPage.jsx';
+import AdminBuyersPage from './pages/admin/AdminBuyersPage.jsx';
+import AdminProductsPage from './pages/admin/AdminProductsPage.jsx';
+import AdminCategoriesPage from './pages/admin/AdminCategoriesPage.jsx';
+import AdminOrdersPage from './pages/admin/AdminOrdersPage.jsx';
+import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage.jsx';
+import SystemSettingsPage from './pages/admin/SystemSettingsPage.jsx';
+
+const BUYER_NAV = [
+  { to: '/buyer', label: '我的资料', icon: User, end: true },
+  { to: '/buyer/addresses', label: '收货地址', icon: MapPin },
+  { to: '/buyer/orders', label: '我的订单', icon: Package },
+  { to: '/buyer/cart', label: '我的购物车', icon: ShoppingCart },
+];
+
+const MERCHANT_NAV = [
+  { to: '/merchant', label: '经营概览', icon: LayoutDashboard, end: true },
+  { to: '/merchant/store', label: '店铺资料', icon: Store },
+  { to: '/merchant/products', label: '商品管理', icon: Package },
+  { to: '/merchant/products/new', label: '发布新商品', icon: UserPlus },
+  { to: '/merchant/inventory', label: '库存管理', icon: Boxes },
+  { to: '/merchant/orders', label: '订单管理', icon: ClipboardList },
+  { to: '/merchant/analytics', label: '销售分析', icon: BarChart3 },
+];
+
+const AGENT_NAV = [
+  { to: '/agent', label: '团队概览', icon: LayoutDashboard, end: true },
+  { to: '/agent/merchants', label: '团队商家', icon: Store },
+  { to: '/agent/merchants/new', label: '开通商家账号', icon: UserPlus },
+  { to: '/agent/products', label: '团队商品', icon: Package },
+  { to: '/agent/orders', label: '团队订单', icon: ClipboardList },
+  { to: '/agent/analytics', label: '团队销售分析', icon: BarChart3 },
+];
+
+const ADMIN_NAV = [
+  { to: '/admin', label: '平台总览', icon: LayoutDashboard, end: true },
+  { to: '/admin/agents', label: '代理管理员', icon: Shield },
+  { to: '/admin/agents/new', label: '创建代理账号', icon: UserPlus },
+  { to: '/admin/merchants', label: '商家管理', icon: Store },
+  { to: '/admin/merchants/new', label: '创建商家账号', icon: UserPlus },
+  { to: '/admin/buyers', label: '买家管理', icon: Users },
+  { to: '/admin/products', label: '商品监管', icon: Package },
+  { to: '/admin/categories', label: '分类管理', icon: Layers },
+  { to: '/admin/orders', label: '订单管理', icon: ClipboardList },
+  { to: '/admin/analytics', label: '平台数据', icon: BarChart3 },
+  { to: '/admin/settings', label: '系统设置', icon: Settings },
+];
+
+export default function App() {
+  return (
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <AuthProvider>
+        <CartProvider>
+          <Routes>
+            {/* Public Storefront */}
+            <Route element={<StorefrontLayout />}>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/products" element={<ProductListPage />} />
+              <Route path="/products/:slug" element={<ProductDetailPage />} />
+              <Route path="/categories" element={<CategoriesPage />} />
+              <Route path="/stores/:slug" element={<StoreDetailPage />} />
+              <Route path="/search" element={<SearchResultsPage />} />
+              <Route path="/cart" element={<CartPage />} />
+              <Route path="/checkout" element={<CheckoutPage />} />
+              <Route path="/login" element={<BuyerLoginPage />} />
+              <Route path="/register" element={<BuyerRegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+            </Route>
+
+            {/* Buyer Dashboard */}
+            <Route
+              path="/buyer"
+              element={
+                <RoleGuard allowedRoles={[ROLES.BUYER, ROLES.SUPER_ADMIN]}>
+                  <DashboardLayout
+                    title="买家中心"
+                    subtitle="管理个人资料、马来西亚收货地址与订单"
+                    navItems={BUYER_NAV}
+                  />
+                </RoleGuard>
+              }
+            >
+              <Route index element={<BuyerProfilePage />} />
+              <Route path="addresses" element={<BuyerAddressesPage />} />
+              <Route path="orders" element={<BuyerOrdersPage />} />
+              <Route path="orders/:id" element={<BuyerOrderDetailPage />} />
+              <Route path="cart" element={<CartPage />} />
+            </Route>
+
+            {/* Merchant Dashboard */}
+            <Route
+              path="/merchant"
+              element={
+                <RoleGuard allowedRoles={[ROLES.MERCHANT]}>
+                  <DashboardLayout
+                    title="商家工作台"
+                    subtitle="仅访问和管理本店商品、库存与订单"
+                    navItems={MERCHANT_NAV}
+                  />
+                </RoleGuard>
+              }
+            >
+              <Route index element={<MerchantOverviewPage />} />
+              <Route path="store" element={<StoreProfilePage />} />
+              <Route path="products" element={<MerchantProductsPage />} />
+              <Route path="products/new" element={<ProductFormPage />} />
+              <Route path="products/:id/edit" element={<ProductFormPage />} />
+              <Route path="inventory" element={<InventoryPage />} />
+              <Route path="orders" element={<MerchantOrdersPage />} />
+              <Route path="analytics" element={<MerchantAnalyticsPage />} />
+            </Route>
+
+            {/* Agent Admin Dashboard */}
+            <Route
+              path="/agent"
+              element={
+                <RoleGuard allowedRoles={[ROLES.AGENT_ADMIN]}>
+                  <DashboardLayout
+                    title="代理团队管理台"
+                    subtitle="仅管理本团队商家、商品与销售数据"
+                    navItems={AGENT_NAV}
+                  />
+                </RoleGuard>
+              }
+            >
+              <Route index element={<AgentTeamOverviewPage />} />
+              <Route path="merchants" element={<AgentMerchantsPage />} />
+              <Route path="merchants/new" element={<CreateMerchantPage />} />
+              <Route path="merchants/:id" element={<AgentMerchantDetailPage />} />
+              <Route path="products" element={<AgentProductsPage />} />
+              <Route path="orders" element={<AgentOrdersPage />} />
+              <Route path="analytics" element={<AgentAnalyticsPage />} />
+            </Route>
+
+            {/* Super Admin Dashboard */}
+            <Route
+              path="/admin"
+              element={
+                <RoleGuard allowedRoles={[ROLES.SUPER_ADMIN]}>
+                  <DashboardLayout
+                    title="超级管理员控制台"
+                    subtitle="全平台最高权限 · 管理代理、商家、买家、类目与设置"
+                    navItems={ADMIN_NAV}
+                  />
+                </RoleGuard>
+              }
+            >
+              <Route index element={<AdminOverviewPage />} />
+              <Route path="agents" element={<AgentAdminManagementPage />} />
+              <Route path="agents/new" element={<CreateAgentAdminPage />} />
+              <Route path="merchants" element={<AdminMerchantsPage />} />
+              <Route path="merchants/new" element={<AdminCreateMerchantPage />} />
+              <Route path="buyers" element={<AdminBuyersPage />} />
+              <Route path="products" element={<AdminProductsPage />} />
+              <Route path="categories" element={<AdminCategoriesPage />} />
+              <Route path="orders" element={<AdminOrdersPage />} />
+              <Route path="analytics" element={<AdminAnalyticsPage />} />
+              <Route path="settings" element={<SystemSettingsPage />} />
+            </Route>
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </CartProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}

@@ -1,0 +1,142 @@
+import { assertSupabaseConfigured } from '../lib/supabase.js';
+
+export async function invokeEdgeFunction(functionName, payload) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.functions.invoke(functionName, {
+    body: payload,
+  });
+  if (error) {
+    throw new Error(error.message || `调用服务端函数 ${functionName} 失败`);
+  }
+  if (data?.error) {
+    throw new Error(data.error);
+  }
+  return data;
+}
+
+export async function fetchAgentTeamOverview(teamId) {
+  const client = assertSupabaseConfigured();
+  const [{ data: merchants, error: mErr }, { data: orders, error: oErr }] = await Promise.all([
+    client
+      .from('merchants')
+      .select('id, store_name, status, state, city, created_at, owner_id')
+      .eq('agent_team_id', teamId)
+      .order('created_at', { ascending: false }),
+    client
+      .from('orders')
+      .select('id, order_number, total_myr, order_status, merchant_id, created_at')
+      .eq('agent_team_id', teamId)
+      .order('created_at', { ascending: false }),
+  ]);
+
+  if (mErr) throw mErr;
+  if (oErr) throw oErr;
+
+  const merchantList = merchants || [];
+  const orderList = orders || [];
+  const validOrders = orderList.filter((o) => o.order_status !== 'cancelled');
+  const totalSalesMYR = validOrders.reduce((s, o) => s + Number(o.total_myr || 0), 0);
+
+  return {
+    merchantCount: merchantList.length,
+    activeMerchantCount: merchantList.filter((m) => m.status === 'active').length,
+    totalOrders: orderList.length,
+    totalSalesMYR,
+    merchants: merchantList,
+    orders: orderList,
+  };
+}
+
+export async function fetchTeamMerchants(teamId) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('merchants')
+    .select(
+      `
+      *,
+      profiles:owner_id ( id, full_name, email, phone, account_status )
+    `
+    )
+    .eq('agent_team_id', teamId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchTeamMerchantDetail(teamId, merchantId) {
+  const client = assertSupabaseConfigured();
+  const [{ data: merchant, error: mErr }, { data: products, error: pErr }, { data: orders, error: oErr }] =
+    await Promise.all([
+      client
+        .from('merchants')
+        .select('*, profiles:owner_id ( id, full_name, email, phone, account_status )')
+        .eq('id', merchantId)
+        .eq('agent_team_id', teamId)
+        .maybeSingle(),
+      client
+        .from('products')
+        .select('id, name, price_myr, stock_qty, sold_count, status')
+        .eq('merchant_id', merchantId)
+        .order('created_at', { ascending: false }),
+      client
+        .from('orders')
+        .select('id, order_number, total_myr, order_status, created_at')
+        .eq('merchant_id', merchantId)
+        .eq('agent_team_id', teamId)
+        .order('created_at', { ascending: false }),
+    ]);
+
+  if (mErr) throw mErr;
+  if (pErr) throw pErr;
+  if (oErr) throw oErr;
+
+  return {
+    merchant,
+    products: products || [],
+    orders: orders || [],
+  };
+}
+
+export async function fetchTeamProducts(teamId) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('products')
+    .select(
+      `
+      *,
+      merchants!inner ( id, store_name, agent_team_id ),
+      categories ( id, name )
+    `
+    )
+    .eq('merchants.agent_team_id', teamId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchTeamOrders(teamId) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('orders')
+    .select(
+      `
+      *,
+      merchants ( id, store_name )
+    `
+    )
+    .eq('agent_team_id', teamId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function createMerchantAccount(payload) {
+  return invokeEdgeFunction('create-merchant', payload);
+}
+
+export async function toggleScopedAccountStatus(targetUserId, nextStatus) {
+  return invokeEdgeFunction('manage-account-status', {
+    target_user_id: targetUserId,
+    next_status: nextStatus,
+  });
+}

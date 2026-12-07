@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {
+  formatMYR,
+  calcDiscountPercent,
+  calcShippingFeeMYR,
+  isValidMalaysiaPostcode,
+} from '../src/lib/formatters.js';
+
+const ROOT = process.cwd();
+
+test('MYR currency formatting and discount math', () => {
+  assert.equal(formatMYR(69), 'RM 69.00');
+  assert.equal(formatMYR(1299.5), 'RM 1,299.50');
+  assert.equal(calcDiscountPercent(75, 100), 25);
+  assert.equal(calcDiscountPercent(100, 80), 0);
+});
+
+test('Malaysia shipping fees for West vs East Malaysia and free threshold', () => {
+  assert.equal(calcShippingFeeMYR(40, 'Selangor'), 8);
+  assert.equal(calcShippingFeeMYR(40, 'Sabah'), 15);
+  assert.equal(calcShippingFeeMYR(40, 'Sarawak'), 15);
+  assert.equal(calcShippingFeeMYR(40, 'W.P. Labuan'), 15);
+  assert.equal(calcShippingFeeMYR(69, 'Sabah'), 0);
+  assert.equal(calcShippingFeeMYR(85, 'W.P. Kuala Lumpur'), 0);
+});
+
+test('Malaysia 5-digit postcode validation', () => {
+  assert.equal(isValidMalaysiaPostcode('50450'), true);
+  assert.equal(isValidMalaysiaPostcode('88000'), true);
+  assert.equal(isValidMalaysiaPostcode('5045'), false);
+  assert.equal(isValidMalaysiaPostcode('ABCDE'), false);
+});
+
+test('Security check: frontend contains no service_role secret and public signup sends no role', () => {
+  const srcFiles = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(js|jsx|ts|tsx)$/.test(entry.name)) srcFiles.push(full);
+    }
+  }
+  walk(path.join(ROOT, 'src'));
+
+  for (const file of srcFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.equal(
+      content.includes('SUPABASE_SERVICE_ROLE_KEY'),
+      false,
+      `Frontend file ${file} must never reference SUPABASE_SERVICE_ROLE_KEY`
+    );
+  }
+
+  const authService = fs.readFileSync(
+    path.join(ROOT, 'src/services/authService.js'),
+    'utf8'
+  );
+  assert.equal(authService.includes('role:'), false);
+});
+
+test('Security check: SQL trigger forces buyer role and Edge Function binds agent team server-side', () => {
+  const triggerSql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/003_auth_triggers.sql'),
+    'utf8'
+  );
+  assert.match(triggerSql, /'buyer'/);
+  assert.match(triggerSql, /protect_profile_privileged_columns/);
+
+  const rlsSql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/002_rls_policies.sql'),
+    'utf8'
+  );
+  for (const table of [
+    'profiles',
+    'agent_teams',
+    'merchants',
+    'categories',
+    'products',
+    'product_images',
+    'carts',
+    'cart_items',
+    'shipping_addresses',
+    'orders',
+    'order_items',
+    'platform_settings',
+  ]) {
+    assert.match(
+      rlsSql,
+      new RegExp(`alter table public\\.${table} enable row level security`, 'i'),
+      `RLS must be enabled on ${table}`
+    );
+  }
+
+  const createMerchantFn = fs.readFileSync(
+    path.join(ROOT, 'supabase/functions/create-merchant/index.ts'),
+    'utf8'
+  );
+  assert.match(createMerchantFn, /caller\.role === 'agent_admin'/);
+  assert.match(createMerchantFn, /resolvedTeamId = callerTeam\.id/);
+});

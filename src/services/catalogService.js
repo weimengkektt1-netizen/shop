@@ -1,0 +1,209 @@
+import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
+import { DEFAULT_PLATFORM_SETTINGS } from '../lib/constants.js';
+import {
+  PREVIEW_CATEGORIES,
+  PREVIEW_MERCHANTS,
+  PREVIEW_PRODUCTS,
+} from '../data/previewCatalog.js';
+
+export function getPrimaryProductImage(product) {
+  const images = product?.product_images || [];
+  if (images.length === 0) {
+    return 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80';
+  }
+  const sorted = [...images].sort((a, b) => {
+    if (a.is_primary && !b.is_primary) return -1;
+    if (!a.is_primary && b.is_primary) return 1;
+    return (a.sort_order ?? 99) - (b.sort_order ?? 99);
+  });
+  return sorted[0].image_url;
+}
+
+export async function fetchPlatformSettings() {
+  if (!isSupabaseConfigured || !supabase) {
+    return DEFAULT_PLATFORM_SETTINGS;
+  }
+  const { data, error } = await supabase
+    .from('platform_settings')
+    .select('*')
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return DEFAULT_PLATFORM_SETTINGS;
+  return data;
+}
+
+export async function fetchActiveCategories() {
+  if (!isSupabaseConfigured || !supabase) {
+    return PREVIEW_CATEGORIES;
+  }
+  const { data, error } = await supabase
+    .from('categories')
+    .select('*')
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchProducts({
+  search = '',
+  categorySlug = '',
+  merchantSlug = '',
+  sort = 'popular',
+  minPrice = '',
+  maxPrice = '',
+  limit = 60,
+} = {}) {
+  if (!isSupabaseConfigured || !supabase) {
+    let list = [...PREVIEW_PRODUCTS];
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          p.merchant?.store_name.toLowerCase().includes(q)
+      );
+    }
+    if (categorySlug) {
+      list = list.filter((p) => p.category?.slug === categorySlug);
+    }
+    if (merchantSlug) {
+      list = list.filter((p) => p.merchant?.slug === merchantSlug);
+    }
+    if (minPrice !== '' && !Number.isNaN(Number(minPrice))) {
+      list = list.filter((p) => p.price_myr >= Number(minPrice));
+    }
+    if (maxPrice !== '' && !Number.isNaN(Number(maxPrice))) {
+      list = list.filter((p) => p.price_myr <= Number(maxPrice));
+    }
+    if (sort === 'price_asc') list.sort((a, b) => a.price_myr - b.price_myr);
+    else if (sort === 'price_desc') list.sort((a, b) => b.price_myr - a.price_myr);
+    else if (sort === 'newest') list.reverse();
+    else list.sort((a, b) => b.sold_count - a.sold_count);
+    return list.slice(0, limit);
+  }
+
+  let query = supabase
+    .from('products')
+    .select(
+      `
+      *,
+      merchants!inner ( id, store_name, slug, logo_url, state, city, status ),
+      categories ( id, name, slug ),
+      product_images ( id, image_url, alt_text, is_primary, sort_order )
+    `
+    )
+    .eq('status', 'active')
+    .eq('merchants.status', 'active')
+    .limit(limit);
+
+  if (search.trim()) {
+    query = query.ilike('name', `%${search.trim()}%`);
+  }
+  if (minPrice !== '' && !Number.isNaN(Number(minPrice))) {
+    query = query.gte('price_myr', Number(minPrice));
+  }
+  if (maxPrice !== '' && !Number.isNaN(Number(maxPrice))) {
+    query = query.lte('price_myr', Number(maxPrice));
+  }
+  if (categorySlug) {
+    const { data: cat } = await supabase
+      .from('categories')
+      .select('id')
+      .eq('slug', categorySlug)
+      .maybeSingle();
+    if (!cat) return [];
+    query = query.eq('category_id', cat.id);
+  }
+  if (merchantSlug) {
+    query = query.eq('merchants.slug', merchantSlug);
+  }
+
+  if (sort === 'price_asc') query = query.order('price_myr', { ascending: true });
+  else if (sort === 'price_desc') query = query.order('price_myr', { ascending: false });
+  else if (sort === 'newest') query = query.order('created_at', { ascending: false });
+  else query = query.order('sold_count', { ascending: false });
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchProductBySlugOrId(slugOrId) {
+  if (!isSupabaseConfigured || !supabase) {
+    return (
+      PREVIEW_PRODUCTS.find((p) => p.slug === slugOrId || p.id === slugOrId) || null
+    );
+  }
+
+  const isUuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slugOrId);
+
+  const { data, error } = await supabase
+    .from('products')
+    .select(
+      `
+      *,
+      merchants ( id, store_name, slug, description, logo_url, banner_url, state, city, status ),
+      categories ( id, name, slug ),
+      product_images ( id, image_url, alt_text, is_primary, sort_order )
+    `
+    )
+    .eq(isUuid ? 'id' : 'slug', slugOrId)
+    .eq('status', 'active')
+    .maybeSingle();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchFeaturedMerchants(limit = 8) {
+  if (!isSupabaseConfigured || !supabase) {
+    return PREVIEW_MERCHANTS.slice(0, limit);
+  }
+  const { data, error } = await supabase
+    .from('merchants')
+    .select('id, store_name, slug, description, logo_url, banner_url, state, city, status')
+    .eq('status', 'active')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchStoreBySlug(slug) {
+  if (!isSupabaseConfigured || !supabase) {
+    const merchant = PREVIEW_MERCHANTS.find((m) => m.slug === slug || m.id === slug) || null;
+    if (!merchant) return null;
+    const products = PREVIEW_PRODUCTS.filter((p) => p.merchant_id === merchant.id);
+    return { merchant, products };
+  }
+
+  const { data: merchant, error: mErr } = await supabase
+    .from('merchants')
+    .select('*')
+    .eq('slug', slug)
+    .eq('status', 'active')
+    .maybeSingle();
+
+  if (mErr) throw mErr;
+  if (!merchant) return null;
+
+  const { data: products, error: pErr } = await supabase
+    .from('products')
+    .select(
+      `
+      *,
+      merchants ( id, store_name, slug, state, city, status ),
+      categories ( id, name, slug ),
+      product_images ( id, image_url, alt_text, is_primary, sort_order )
+    `
+    )
+    .eq('merchant_id', merchant.id)
+    .eq('status', 'active')
+    .order('sold_count', { ascending: false });
+
+  if (pErr) throw pErr;
+  return { merchant, products: products || [] };
+}

@@ -1,0 +1,474 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { MapPin, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useCart } from '../../contexts/CartContext.jsx';
+import { fetchPlatformSettings } from '../../services/catalogService.js';
+import { fetchBuyerAddresses, saveBuyerAddress } from '../../services/buyerService.js';
+import { placeOrderViaRpc } from '../../services/orderService.js';
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  MALAYSIA_STATES,
+  PAYMENT_METHODS,
+} from '../../lib/constants.js';
+import {
+  calcShippingFeeMYR,
+  formatMYR,
+  isValidMalaysiaPostcode,
+} from '../../lib/formatters.js';
+import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
+
+export default function CheckoutPage() {
+  const { user, isAuthenticated, isSupabaseConfigured } = useAuth();
+  const { items, groupedByMerchant, subtotalMYR, refreshCart } = useCart();
+  const navigate = useNavigate();
+
+  const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
+  const [addresses, setAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [useNewAddress, setUseNewAddress] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('fpx');
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [orderResult, setOrderResult] = useState(null);
+
+  const [newAddress, setNewAddress] = useState({
+    recipient_name: '',
+    phone: '',
+    address_line_1: '',
+    address_line_2: '',
+    postcode: '',
+    city: '',
+    state: 'W.P. Kuala Lumpur',
+    is_default: true,
+  });
+
+  useEffect(() => {
+    fetchPlatformSettings().then(setSettings).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (isSupabaseConfigured && isAuthenticated && user) {
+      fetchBuyerAddresses(user.id)
+        .then((list) => {
+          setAddresses(list);
+          if (list.length > 0) {
+            const def = list.find((a) => a.is_default) || list[0];
+            setSelectedAddressId(def.id);
+            setUseNewAddress(false);
+          } else {
+            setUseNewAddress(true);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isSupabaseConfigured, isAuthenticated, user]);
+
+  const activeShippingAddress = useMemo(() => {
+    if (useNewAddress) return newAddress;
+    return addresses.find((a) => a.id === selectedAddressId) || newAddress;
+  }, [useNewAddress, addresses, selectedAddressId, newAddress]);
+
+  const totalShippingMYR = useMemo(() => {
+    return groupedByMerchant.reduce(
+      (sum, g) => sum + calcShippingFeeMYR(g.subtotal, activeShippingAddress.state, settings),
+      0
+    );
+  }, [groupedByMerchant, activeShippingAddress.state, settings]);
+
+  const grandTotalMYR = subtotalMYR + totalShippingMYR;
+
+  const handlePlaceOrder = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!isSupabaseConfigured) {
+      setError('尚未连接 Supabase 后端，无法提交真实订单。请先配置 .env 并执行数据库迁移脚本。');
+      return;
+    }
+
+    if (!isAuthenticated || !user) {
+      navigate('/login', { state: { from: '/checkout' } });
+      return;
+    }
+
+    if (items.length === 0) {
+      setError('购物车为空，请先选择商品。');
+      return;
+    }
+
+    let finalAddress = activeShippingAddress;
+    if (useNewAddress) {
+      if (
+        !newAddress.recipient_name.trim() ||
+        !newAddress.phone.trim() ||
+        !newAddress.address_line_1.trim() ||
+        !newAddress.city.trim() ||
+        !isValidMalaysiaPostcode(newAddress.postcode)
+      ) {
+        setError('请完整填写收货信息，马来西亚邮编必须为 5 位数字（例如 50450）。');
+        return;
+      }
+    } else if (!selectedAddressId) {
+      setError('请选择或新增一个马来西亚收货地址。');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      let savedAddressId = selectedAddressId;
+      if (useNewAddress) {
+        const saved = await saveBuyerAddress(user.id, newAddress);
+        savedAddressId = saved.id;
+        finalAddress = saved;
+      }
+
+      const result = await placeOrderViaRpc({
+        addressId: savedAddressId,
+        shippingSnapshot: {
+          recipient_name: finalAddress.recipient_name,
+          phone: finalAddress.phone,
+          address_line_1: finalAddress.address_line_1,
+          address_line_2: finalAddress.address_line_2 || '',
+          postcode: finalAddress.postcode,
+          city: finalAddress.city,
+          state: finalAddress.state,
+          country: 'Malaysia',
+        },
+        paymentMethod,
+        notes,
+      });
+
+      await refreshCart();
+      setOrderResult(result);
+    } catch (err) {
+      setError(err.message || '下单失败，请检查商品库存或收货信息后重试。');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (orderResult) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-12">
+        <div className="bg-white border border-slate-200 rounded-3xl p-8 text-center shadow-card space-y-4">
+          <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-9 h-9" />
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">订单提交成功！</h1>
+          <p className="text-sm text-slate-600">
+            您的订单已由数据库事务安全创建并锁定库存，可前往买家中心查看实时物流与订单状态。
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Link
+              to="/buyer/orders"
+              className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold transition"
+            >
+              查看我的订单
+            </Link>
+            <Link
+              to="/products"
+              className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
+            >
+              继续逛商城
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+      <SupabaseNoticeBanner />
+
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">确认订单与结账</h1>
+        <p className="text-xs text-slate-500 mt-1">
+          所有商品价格、库存与运费均在提交时由服务端数据库统一核验计算
+        </p>
+      </div>
+
+      {!isAuthenticated && isSupabaseConfigured && (
+        <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-sm text-sky-900">
+            <Lock className="w-4 h-4 text-sky-600 shrink-0" />
+            <span>请先登录买家账号后再提交订单（登录后购物车商品会自动保留）。</span>
+          </div>
+          <Link
+            to="/login"
+            state={{ from: '/checkout' }}
+            className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold text-center shrink-0"
+          >
+            前往登录
+          </Link>
+        </div>
+      )}
+
+      {error && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl p-4 text-sm">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-8 space-y-6">
+          {/* Shipping Address */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-brand-500" />
+                马来西亚收货地址
+              </h2>
+              {addresses.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setUseNewAddress((v) => !v)}
+                  className="text-xs font-semibold text-brand-600 hover:text-brand-700"
+                >
+                  {useNewAddress ? '选择已保存地址' : '+ 使用新地址'}
+                </button>
+              )}
+            </div>
+
+            {!useNewAddress && addresses.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {addresses.map((addr) => (
+                  <label
+                    key={addr.id}
+                    className={`p-4 rounded-xl border cursor-pointer transition ${
+                      selectedAddressId === addr.id
+                        ? 'border-brand-500 bg-brand-50/40'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="radio"
+                        name="addressId"
+                        checked={selectedAddressId === addr.id}
+                        onChange={() => setSelectedAddressId(addr.id)}
+                        className="mt-1 text-brand-500 focus:ring-brand-500"
+                      />
+                      <div className="text-xs space-y-1">
+                        <div className="font-bold text-slate-900">
+                          {addr.recipient_name} · {addr.phone}
+                        </div>
+                        <div className="text-slate-600">
+                          {addr.address_line_1}
+                          {addr.address_line_2 ? `, ${addr.address_line_2}` : ''}
+                        </div>
+                        <div className="text-slate-500">
+                          {addr.postcode} {addr.city}, {addr.state}, Malaysia
+                        </div>
+                      </div>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    收件人姓名 *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newAddress.recipient_name}
+                    onChange={(e) =>
+                      setNewAddress({ ...newAddress, recipient_name: e.target.value })
+                    }
+                    placeholder="例如：Tan Wei Ming"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    联系电话 *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={newAddress.phone}
+                    onChange={(e) => setNewAddress({ ...newAddress, phone: e.target.value })}
+                    placeholder="例如：012-3456789"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    详细地址（门牌/街道/花园）*
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newAddress.address_line_1}
+                    onChange={(e) =>
+                      setNewAddress({ ...newAddress, address_line_1: e.target.value })
+                    }
+                    placeholder="例如：No. 18, Jalan Bukit Bintang"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    邮编 (Postcode, 5位) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={5}
+                    value={newAddress.postcode}
+                    onChange={(e) => setNewAddress({ ...newAddress, postcode: e.target.value })}
+                    placeholder="例如：50200"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">城市 *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newAddress.city}
+                    onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
+                    placeholder="例如：Kuala Lumpur"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    州属 (State / Federal Territory) *
+                  </label>
+                  <select
+                    value={newAddress.state}
+                    onChange={(e) => setNewAddress({ ...newAddress, state: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500"
+                  >
+                    {MALAYSIA_STATES.map((s) => (
+                      <option key={s.name} value={s.name}>
+                        {s.label} ({s.region === 'east' ? '东马' : '西马'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Payment Method */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-3">
+            <h2 className="text-base font-bold text-slate-900">支付方式</h2>
+            <div className="space-y-2.5">
+              {PAYMENT_METHODS.map((pm) => (
+                <label
+                  key={pm.id}
+                  className={`flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition ${
+                    paymentMethod === pm.id
+                      ? 'border-brand-500 bg-brand-50/40'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      checked={paymentMethod === pm.id}
+                      onChange={() => setPaymentMethod(pm.id)}
+                      className="text-brand-500 focus:ring-brand-500"
+                    />
+                    <span className="text-sm font-medium text-slate-800">{pm.label}</span>
+                  </div>
+                  {pm.tag && (
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 font-semibold">
+                      {pm.tag}
+                    </span>
+                  )}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-2">
+            <label className="block text-sm font-bold text-slate-900">买家留言（选填）</label>
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="如需指定配送时间或包装备注，请在此留言..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+
+        {/* Summary */}
+        <aside className="lg:col-span-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card sticky top-24 space-y-4">
+            <h2 className="text-base font-bold text-slate-900">结账清单</h2>
+            <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+              {groupedByMerchant.map((group) => {
+                const shipFee = calcShippingFeeMYR(
+                  group.subtotal,
+                  activeShippingAddress.state,
+                  settings
+                );
+                return (
+                  <div
+                    key={group.merchantId}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1.5 text-xs"
+                  >
+                    <div className="font-bold text-slate-900">{group.merchantName}</div>
+                    {group.items.map((item) => (
+                      <div key={item.product_id} className="flex justify-between text-slate-600">
+                        <span className="truncate pr-2">
+                          {item.product?.name} × {item.quantity}
+                        </span>
+                        <span className="shrink-0 font-medium">
+                          {formatMYR(Number(item.product?.price_myr || 0) * item.quantity)}
+                        </span>
+                      </div>
+                    ))}
+                    <div className="flex justify-between text-slate-500 pt-1 border-t border-slate-200">
+                      <span>店铺运费</span>
+                      <span>{shipFee === 0 ? '免运费' : formatMYR(shipFee)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="space-y-2 pt-3 border-t border-slate-200 text-sm">
+              <div className="flex justify-between text-slate-600">
+                <span>商品总额</span>
+                <span>{formatMYR(subtotalMYR)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>总运费</span>
+                <span>{totalShippingMYR === 0 ? 'RM 0.00 (免邮)' : formatMYR(totalShippingMYR)}</span>
+              </div>
+              <div className="flex justify-between text-base font-extrabold text-slate-900 pt-2 border-t border-slate-200">
+                <span>应付总额</span>
+                <span className="text-brand-600">{formatMYR(grandTotalMYR)}</span>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting || items.length === 0}
+              className="w-full py-3.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition disabled:opacity-50"
+            >
+              {submitting ? '正在安全提交订单...' : `提交订单 (${formatMYR(grandTotalMYR)})`}
+            </button>
+
+            <div className="flex items-center gap-2 text-[11px] text-slate-500 justify-center">
+              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>价格与库存由 Supabase PostgreSQL 事务严格校验</span>
+            </div>
+          </div>
+        </aside>
+      </form>
+    </div>
+  );
+}

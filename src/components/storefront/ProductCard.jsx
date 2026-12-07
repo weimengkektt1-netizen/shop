@@ -1,0 +1,112 @@
+import { Link } from 'react-router-dom';
+import { ShoppingCart, Store, MapPin } from 'lucide-react';
+import { formatMYR, calcDiscountPercent } from '../../lib/formatters.js';
+import { getPrimaryProductImage } from '../../services/catalogService.js';
+import { useCart } from '../../contexts/CartContext.jsx';
+import { useState } from 'react';
+
+export default function ProductCard({ product }) {
+  const { addToCart } = useCart();
+  const [added, setAdded] = useState(false);
+
+  const merchant = product.merchants || product.merchant;
+  const imageUrl = getPrimaryProductImage(product);
+  const discount = calcDiscountPercent(product.price_myr, product.compare_at_price_myr);
+  const outOfStock = (product.stock_qty ?? 0) <= 0;
+
+  const handleQuickAdd = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (outOfStock) return;
+    try {
+      await addToCart(product, 1);
+      setAdded(true);
+      setTimeout(() => setAdded(false), 1200);
+    } catch {
+      // handled silently or in toast
+    }
+  };
+
+  return (
+    <Link
+      to={`/products/${product.slug || product.id}`}
+      className="group bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover hover:-translate-y-0.5 transition-all duration-200 flex flex-col"
+    >
+      <div className="relative aspect-square bg-slate-100 overflow-hidden">
+        <img
+          src={imageUrl}
+          alt={product.name}
+          loading="lazy"
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        />
+        {discount > 0 && (
+          <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg bg-brand-500 text-white text-[11px] font-bold shadow-sm">
+            -{discount}%
+          </span>
+        )}
+        {outOfStock && (
+          <div className="absolute inset-0 bg-slate-900/45 flex items-center justify-center">
+            <span className="px-3 py-1 rounded-full bg-white text-slate-900 text-xs font-bold">
+              暂时缺货
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+        <div>
+          <h3 className="text-sm font-medium text-slate-900 line-clamp-2 leading-snug group-hover:text-brand-600 transition-colors min-h-[2.5rem]">
+            {product.name}
+          </h3>
+          {merchant && (
+            <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+              <Store className="w-3 h-3 shrink-0 text-slate-400" />
+              <span className="truncate">{merchant.store_name}</span>
+              {merchant.state && (
+                <>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-0.5 shrink-0">
+                    <MapPin className="w-2.5 h-2.5" />
+                    {merchant.state.replace('W.P. ', '')}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="pt-1 flex items-end justify-between gap-2">
+          <div>
+            <div className="text-base font-bold text-brand-600 leading-none">
+              {formatMYR(product.price_myr)}
+            </div>
+            <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
+              {Number(product.compare_at_price_myr) > Number(product.price_myr) && (
+                <span className="line-through">
+                  {formatMYR(product.compare_at_price_myr)}
+                </span>
+              )}
+              <span>已售 {product.sold_count ?? 0}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={outOfStock}
+            onClick={handleQuickAdd}
+            title="加入购物车"
+            className={`p-2 rounded-xl border transition-all ${
+              outOfStock
+                ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
+                : added
+                ? 'bg-emerald-500 text-white border-emerald-500'
+                : 'bg-brand-50 text-brand-600 border-brand-100 hover:bg-brand-500 hover:text-white'
+            }`}
+          >
+            <ShoppingCart className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </Link>
+  );
+}
