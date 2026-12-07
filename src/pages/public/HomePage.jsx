@@ -16,6 +16,7 @@ import {
   Headphones,
   Flame,
   Star,
+  HeartHandshake,
 } from 'lucide-react';
 import {
   fetchActiveCategories,
@@ -24,6 +25,7 @@ import {
   getPrimaryProductImage,
 } from '../../services/catalogService.js';
 import { fetchActiveVouchers } from '../../services/voucherService.js';
+import { fetchActivePublicCampaigns } from '../../services/campaignService.js';
 import { formatMYR } from '../../lib/formatters.js';
 import { openSupportChatWidget } from '../../components/support/SupportChatWidget.jsx';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
@@ -85,6 +87,7 @@ export default function HomePage() {
   const [products, setProducts] = useState([]);
   const [merchants, setMerchants] = useState([]);
   const [vouchers, setVouchers] = useState([]);
+  const [campaigns, setCampaigns] = useState([]);
   const [copiedCode, setCopiedCode] = useState('');
   const [loading, setLoading] = useState(true);
   const [slideIdx, setSlideIdx] = useState(0);
@@ -95,17 +98,19 @@ export default function HomePage() {
     let active = true;
     async function load() {
       try {
-        const [cats, prods, merch, vList] = await Promise.all([
+        const [cats, prods, merch, vList, cList] = await Promise.all([
           fetchActiveCategories(),
           fetchProducts({ sort: 'popular', limit: 8 }),
           fetchFeaturedMerchants(4),
           fetchActiveVouchers().catch(() => []),
+          fetchActivePublicCampaigns(4).catch(() => []),
         ]);
         if (!active) return;
         setCategories(cats);
         setProducts(prods);
         setMerchants(merch);
         setVouchers(vList);
+        setCampaigns(cList);
       } finally {
         if (active) setLoading(false);
       }
@@ -410,6 +415,81 @@ export default function HomePage() {
           </div>
         </button>
       </section>
+
+      {/* Active Charity / Promotion Campaigns */}
+      {campaigns.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                <HeartHandshake className="w-5 h-5 text-emerald-600" />
+                公益扶持与官方推广专场
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                真实订单销量与官方活动目标透明展示 · 支持马来西亚公益合作商家
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {campaigns.map((camp) => {
+              const p = camp.products;
+              if (!p) return null;
+              const realSold = p.sold_count ?? 0;
+              const target = Math.max(1, camp.target_sales_qty ?? 1);
+              const pct = Math.min(100, Math.round((realSold / target) * 100));
+
+              return (
+                <Link
+                  key={camp.id}
+                  to={`/products/${p.slug || p.id}`}
+                  className="group bg-white border border-emerald-200/80 rounded-2xl p-4 shadow-card hover:shadow-card-hover transition flex gap-4 items-center"
+                >
+                  <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200">
+                    <img
+                      src={getPrimaryProductImage(p)}
+                      alt={p.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                        {camp.campaign_badge}
+                      </span>
+                      {camp.charity_org_name && (
+                        <span className="text-[11px] font-medium text-emerald-800 truncate">
+                          合作：{camp.charity_org_name}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-brand-600 transition line-clamp-1">
+                      {camp.campaign_title}
+                    </h3>
+                    <p className="text-xs text-slate-500 line-clamp-1">
+                      {p.name} · {formatMYR(p.price_myr)}
+                    </p>
+                    <div className="space-y-1 pt-1">
+                      <div className="flex justify-between text-[11px] text-slate-600">
+                        <span>真实已售 {realSold} 件</span>
+                        <span>
+                          目标 {camp.target_sales_qty} 件 · 目标支持 {camp.target_participants} 人次
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          style={{ width: `${Math.max(4, pct)}%` }}
+                          className="h-full bg-emerald-500 rounded-full"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Vouchers Strip */}
       {vouchers.length > 0 && (
