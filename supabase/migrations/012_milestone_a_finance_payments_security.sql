@@ -459,7 +459,9 @@ declare
   v_existing_orders jsonb;
   v_cart_id uuid;
   v_settings record;
-  v_voucher record;
+  v_voucher public.vouchers%rowtype;
+  v_voucher_id uuid;
+  v_voucher_code text := null;
   v_has_voucher boolean := false;
   v_cart_total numeric(12,2) := 0;
   v_total_discount numeric(12,2) := 0;
@@ -481,7 +483,8 @@ declare
   v_payment_status text;
   v_pay_tx_status text;
   v_payment_ref text;
-  v_gateway record;
+  v_gateway_enabled boolean := true;
+  v_gateway_provider text := 'External Gateway';
   v_item_count integer := 0;
   v_merchant_count integer := 0;
   v_merchant_idx integer := 0;
@@ -565,15 +568,21 @@ begin
     end if;
 
     v_has_voucher := true;
+    v_voucher_id := v_voucher.id;
+    v_voucher_code := upper(v_voucher.code);
     v_remaining_discount := v_total_discount;
   end if;
 
   select * into v_settings from public.platform_settings where id = 1;
-  select * into v_gateway from public.payment_gateway_configs where code = coalesce(p_payment_method, 'fpx');
+  select is_enabled, provider_name
+  into v_gateway_enabled, v_gateway_provider
+  from public.payment_gateway_configs
+  where code = coalesce(p_payment_method, 'fpx');
 
-  if v_gateway.code is not null and v_gateway.is_enabled = false then
+  if v_gateway_enabled = false then
     raise exception '该支付方式当前已被平台停用，请选择其他渠道';
   end if;
+  v_gateway_provider := coalesce(v_gateway_provider, 'External Gateway');
 
   if p_payment_method = 'wallet' then
     v_order_status := 'paid';
@@ -652,7 +661,7 @@ begin
       v_order_number, v_buyer_id, v_merchant_rec.merchant_id, v_merchant_rec.agent_team_id, p_address_id,
       p_shipping_snapshot, coalesce(p_payment_method, 'fpx'), v_payment_status, v_order_status,
       v_subtotal, v_shipping_fee, v_order_discount,
-      case when v_has_voucher then upper(v_voucher.code) else null end,
+      v_voucher_code,
       v_total, coalesce(p_notes, ''), v_clean_idem
     )
     returning id into v_order_id;
@@ -725,11 +734,11 @@ begin
     coalesce(p_payment_method, 'fpx'),
     v_grand_total,
     v_pay_tx_status,
-    coalesce(v_gateway.provider_name, 'External Gateway')
+    v_gateway_provider
   );
 
-  if v_has_voucher then
-    update public.vouchers set used_count = used_count + 1 where id = v_voucher.id;
+  if v_has_voucher and v_voucher_id is not null then
+    update public.vouchers set used_count = used_count + 1 where id = v_voucher_id;
   end if;
 
   delete from public.cart_items where cart_id = v_cart_id;
