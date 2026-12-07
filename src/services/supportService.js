@@ -30,7 +30,7 @@ export async function fetchMyConversations(userId, viewerRole = 'buyer', extraSc
       `
       *,
       merchants:merchant_id ( id, store_name, slug ),
-      agent_teams:agent_team_id ( id, team_name ),
+      agent_teams:agent_team_id ( id, name ),
       profiles:buyer_id ( id, full_name, email, role ),
       support_messages ( id, sender_id, sender_role, is_read )
     `
@@ -109,7 +109,7 @@ export async function fetchAllSupportConversationsAdmin() {
       `
       *,
       merchants:merchant_id ( id, store_name, slug ),
-      agent_teams:agent_team_id ( id, team_name ),
+      agent_teams:agent_team_id ( id, name ),
       profiles:buyer_id ( id, full_name, email, phone, role ),
       support_messages ( id, sender_role, is_read )
     `

@@ -817,8 +817,13 @@ begin
       reviewed_by = v_uid
   where id = v_req.id;
 
-  perform public.log_admin_action(
-    'after_sales_arbitration', 'after_sales_requests', v_req.id::text,
+  insert into public.admin_audit_logs (admin_id, action, target_type, target_id, summary, metadata)
+  values (
+    v_uid,
+    'after_sales_arbitration',
+    'after_sales_requests',
+    v_req.id::text,
+    '售后仲裁 (' || p_decision || ') · ' || v_req.rma_number,
     jsonb_build_object('rma', v_req.rma_number, 'decision', p_decision, 'refunded_myr', v_refunded, 'note', p_note)
   );
 
