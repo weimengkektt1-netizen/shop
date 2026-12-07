@@ -166,3 +166,12 @@ test('Footer payment and logistics badges match supported Checkout and Merchant 
     );
   }
 });
+
+test('Desktop viewport parity on mobile: index.html configures 1280px viewport and CSS locks text-size-adjust', () => {
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(indexHtml, /width=1280/);
+  assert.match(indexHtml, /applyDesktopViewport/);
+
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  assert.match(cssSrc, /text-size-adjust:\s*100%/);
+});

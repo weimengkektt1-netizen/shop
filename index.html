@@ -2,7 +2,49 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      id="app-viewport"
+      name="viewport"
+      content="width=1280, user-scalable=yes"
+    />
+    <script>
+      (function () {
+        var DESKTOP_WIDTH = 1280;
+        var vp = document.getElementById('app-viewport');
+        function applyDesktopViewport() {
+          if (!vp) return;
+          var screenW =
+            window.screen && window.screen.width
+              ? window.screen.width
+              : window.innerWidth;
+          if (screenW > 0 && screenW < DESKTOP_WIDTH) {
+            var scale = Math.max(
+              0.2,
+              Math.min(1, +(screenW / DESKTOP_WIDTH).toFixed(4))
+            );
+            var minScale = Math.min(scale, 0.25);
+            vp.setAttribute(
+              'content',
+              'width=' +
+                DESKTOP_WIDTH +
+                ', initial-scale=' +
+                scale +
+                ', minimum-scale=' +
+                minScale +
+                ', maximum-scale=5.0, user-scalable=yes'
+            );
+            document.documentElement.style.minWidth = DESKTOP_WIDTH + 'px';
+          } else {
+            vp.setAttribute('content', 'width=device-width, initial-scale=1.0');
+            document.documentElement.style.minWidth = '';
+          }
+        }
+        applyDesktopViewport();
+        window.addEventListener('orientationchange', function () {
+          setTimeout(applyDesktopViewport, 100);
+        });
+      })();
+    </script>
     <title>大马优品 MYYouPin · 马来西亚严选多商家商城</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
