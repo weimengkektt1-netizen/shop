@@ -9,7 +9,7 @@ import {
   calcShippingFeeMYR,
   isValidMalaysiaPostcode,
 } from '../src/lib/formatters.js';
-import { PAYMENT_METHODS } from '../src/lib/constants.js';
+import { MY_COURIERS, PAYMENT_METHODS } from '../src/lib/constants.js';
 
 const ROOT = process.cwd();
 
@@ -145,6 +145,8 @@ test('Footer payment and logistics badges match supported Checkout and Merchant 
     path.join(ROOT, 'src/pages/merchant/MerchantOrdersPage.jsx'),
     'utf8'
   );
+  assert.equal(merchantOrdersSrc.includes('MY_COURIERS'), true);
+
   for (const courier of [
     'SPX Express',
     'Pos Malaysia / PosLaju',
@@ -160,9 +162,9 @@ test('Footer payment and logistics badges match supported Checkout and Merchant 
     'DHL eCommerce',
   ]) {
     assert.equal(
-      merchantOrdersSrc.includes(`'${courier}'`),
+      MY_COURIERS.includes(courier),
       true,
-      `Merchant couriers must support ${courier}`
+      `MY_COURIERS must support ${courier}`
     );
   }
 });
@@ -174,4 +176,14 @@ test('Desktop viewport parity on mobile: index.html configures 1280px viewport a
 
   const cssSrc = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
   assert.match(cssSrc, /text-size-adjust:\s*100%/);
+});
+
+test('Security check: admin_process_order RPC enforces super_admin role and atomic stock restoration', () => {
+  const adminSql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/009_admin_enhancements.sql'),
+    'utf8'
+  );
+  assert.match(adminSql, /public\.get_my_role\(\) <> 'super_admin'/);
+  assert.match(adminSql, /admin_process_order/);
+  assert.match(adminSql, /stock_qty \+ v_item\.quantity/);
 });

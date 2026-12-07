@@ -1,20 +1,40 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus } from 'lucide-react';
-import { fetchAllAgentTeams } from '../../services/adminService.js';
+import { Edit3, Plus, Search, Store, X } from 'lucide-react';
+import {
+  fetchAllAgentTeams,
+  updateAgentTeamAdmin,
+} from '../../services/adminService.js';
 import { toggleScopedAccountStatus } from '../../services/agentService.js';
+import { formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 
 export default function AgentAdminManagementPage() {
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+
+  const [editingTeam, setEditingTeam] = useState(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    code: '',
+    region: '',
+    status: 'active',
+    full_name: '',
+    phone: '',
+  });
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try {
       const list = await fetchAllAgentTeams();
       setTeams(list);
+    } catch (err) {
+      setError(err.message || '加载代理团队列表失败');
     } finally {
       setLoading(false);
     }
@@ -24,14 +44,73 @@ export default function AgentAdminManagementPage() {
     load();
   }, []);
 
+  const filteredTeams = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return teams.filter((t) => {
+      if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+      if (!q) return true;
+      const hay = [
+        t.name,
+        t.code,
+        t.region,
+        t.profiles?.full_name,
+        t.profiles?.email,
+        t.profiles?.phone,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [teams, search, statusFilter]);
+
   const handleToggle = async (team) => {
     setError('');
+    setNotice('');
     const nextStatus = team.status === 'active' ? 'suspended' : 'active';
     try {
       await toggleScopedAccountStatus(team.agent_admin_id, nextStatus);
+      setNotice(`已更新代理团队“${team.name}”状态。`);
       await load();
     } catch (err) {
       setError(err.message || '操作失败');
+    }
+  };
+
+  const openEditModal = (team) => {
+    setEditingTeam(team);
+    setEditForm({
+      name: team.name || '',
+      code: team.code || '',
+      region: team.region || '',
+      status: team.status || 'active',
+      full_name: team.profiles?.full_name || '',
+      phone: team.profiles?.phone || '',
+    });
+    setError('');
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editingTeam) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await updateAgentTeamAdmin(editingTeam.id, {
+        ...editForm,
+        agent_admin_id: editingTeam.agent_admin_id,
+      });
+      if (editingTeam.status !== editForm.status && ['active', 'suspended'].includes(editForm.status)) {
+        await toggleScopedAccountStatus(editingTeam.agent_admin_id, editForm.status);
+      }
+      setEditingTeam(null);
+      setNotice('代理团队与负责人资料已更新。');
+      await load();
+    } catch (err) {
+      setError(err.message || '保存代理团队信息失败');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -40,7 +119,9 @@ export default function AgentAdminManagementPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900">代理管理员与团队管理</h2>
-          <p className="text-xs text-slate-500">仅超级管理员可创建、激活或停用代理管理员账号</p>
+          <p className="text-xs text-slate-500">
+            创建代理团队、编辑团队代码与负责区域、查看旗下商家与团队业绩、激活或停用代理账号
+          </p>
         </div>
         <Link
           to="/admin/agents/new"
@@ -50,14 +131,49 @@ export default function AgentAdminManagementPage() {
         </Link>
       </div>
 
+      {/* Filters */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+        <div className="md:col-span-8 relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="搜索团队名称、编号、区域或代理管理员姓名/邮箱..."
+            className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
+          />
+        </div>
+        <div className="md:col-span-4">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+          >
+            <option value="all">全部团队状态 ({teams.length})</option>
+            <option value="active">正常启用</option>
+            <option value="pending">待审核</option>
+            <option value="suspended">已停用</option>
+          </select>
+        </div>
+      </div>
+
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
           {error}
         </div>
       )}
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+          {notice}
+        </div>
+      )}
 
       {loading ? (
         <div className="h-48 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+      ) : filteredTeams.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
+          暂无匹配的代理团队
+        </div>
       ) : (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-card">
           <div className="overflow-x-auto">
@@ -67,43 +183,172 @@ export default function AgentAdminManagementPage() {
                   <th className="px-4 py-3">团队名称 / 编号</th>
                   <th className="px-4 py-3">负责区域</th>
                   <th className="px-4 py-3">代理管理员</th>
+                  <th className="px-4 py-3">旗下商家与业绩</th>
                   <th className="px-4 py-3">状态</th>
                   <th className="px-4 py-3 text-right">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {teams.map((t) => (
-                  <tr key={t.id}>
+                {filteredTeams.map((t) => (
+                  <tr key={t.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3">
                       <div className="font-bold text-slate-900">{t.name}</div>
                       <div className="text-[11px] text-slate-400 font-mono">{t.code}</div>
                     </td>
                     <td className="px-4 py-3 text-slate-600">{t.region}</td>
                     <td className="px-4 py-3 text-slate-600">
-                      <div>{t.profiles?.full_name}</div>
+                      <div className="font-medium text-slate-800">{t.profiles?.full_name}</div>
                       <div className="text-[11px] text-slate-400">{t.profiles?.email}</div>
+                      {t.profiles?.phone && (
+                        <div className="text-[11px] text-slate-400">{t.profiles.phone}</div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-slate-800">
+                        {t.activeMerchantCount} / {t.merchantCount} 家商家
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {t.orderCount} 笔订单 · <span className="font-bold text-brand-600">{formatMYR(t.gmvMYR)}</span>
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge value={t.status} type="account" />
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleToggle(t)}
-                        className={`px-3 py-1.5 rounded-lg font-semibold ${
-                          t.status === 'active'
-                            ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-                            : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                        }`}
-                      >
-                        {t.status === 'active' ? '停用代理' : '激活代理'}
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <Link
+                          to={`/admin/merchants?team=${t.id}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 font-semibold"
+                        >
+                          <Store className="w-3.5 h-3.5" /> 旗下商家
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(t)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-semibold"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> 编辑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggle(t)}
+                          className={`px-2.5 py-1.5 rounded-lg font-semibold ${
+                            t.status === 'active'
+                              ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                              : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          }`}
+                        >
+                          {t.status === 'active' ? '停用' : '激活'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Edit Agent Team Modal */}
+      {editingTeam && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEdit}
+            className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-lg p-6 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="text-base font-bold text-slate-900">编辑代理团队与负责人</h3>
+              <button
+                type="button"
+                onClick={() => setEditingTeam(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">团队名称 *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">团队编号 *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.code}
+                  onChange={(e) => setEditForm({ ...editForm, code: e.target.value.toUpperCase() })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono uppercase"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">负责区域 *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.region}
+                  onChange={(e) => setEditForm({ ...editForm, region: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">团队状态</label>
+                <select
+                  value={editForm.status}
+                  onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                >
+                  <option value="active">正常启用</option>
+                  <option value="pending">待审核</option>
+                  <option value="suspended">已停用</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">负责人姓名 *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.full_name}
+                  onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">负责人电话</label>
+                <input
+                  type="text"
+                  value={editForm.phone}
+                  onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setEditingTeam(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
+              >
+                {saving ? '保存中...' : '保存修改'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Wallet, Users, Store, ShoppingBag, Package, UserCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  ClipboardCheck,
+  Headphones,
+  Package,
+  ShoppingBag,
+  Store,
+  UserCheck,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { fetchAdminOverview } from '../../services/adminService.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatCard from '../../components/common/StatCard.jsx';
@@ -20,16 +30,55 @@ export default function AdminOverviewPage() {
     return <div className="h-64 rounded-2xl bg-white border border-slate-200 animate-pulse" />;
   }
 
+  const actionItems = [
+    {
+      label: '待平台审核订单',
+      count: data?.pendingAuditOrdersCount ?? 0,
+      to: '/admin/orders',
+      tone: 'amber',
+    },
+    {
+      label: '异常挂起 / 待退款订单',
+      count: (data?.flaggedOrdersCount ?? 0) + (data?.refundPendingOrdersCount ?? 0),
+      to: '/admin/orders',
+      tone: 'rose',
+    },
+    {
+      label: '待审核入驻商家',
+      count: data?.pendingMerchantsCount ?? 0,
+      to: '/admin/merchants',
+      tone: 'sky',
+    },
+    {
+      label: '低库存预警商品',
+      count: data?.lowStockProductsCount ?? 0,
+      to: '/admin/products',
+      tone: 'orange',
+    },
+    {
+      label: '待处理在线客服',
+      count: data?.openSupportCount ?? 0,
+      to: '/admin/support',
+      tone: 'purple',
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900">全平台运营总览</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            大马优品 MYYouPin 最高权限控制台 · 实时监控全站代理、商家、商品与交易
+            大马优品 MYYouPin 最高权限控制台 · 实时监控全站代理、商家、商品与订单审核
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/admin/orders"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition"
+          >
+            <ClipboardCheck className="w-4 h-4 text-brand-500" /> 订单审核中心
+          </Link>
           <Link
             to="/admin/agents/new"
             className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
@@ -45,11 +94,43 @@ export default function AdminOverviewPage() {
         </div>
       </div>
 
+      {/* Actionable Audit & Risk Queue */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-card space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-brand-500" />
+            待办审核与平台风控提醒
+          </h3>
+          <span className="text-[11px] text-slate-400">点击卡片直达处理页面</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {actionItems.map((item) => (
+            <Link
+              key={item.label}
+              to={item.to}
+              className="p-3.5 rounded-xl border border-slate-200 hover:border-brand-300 hover:bg-brand-50/30 transition flex flex-col justify-between gap-2"
+            >
+              <span className="text-xs text-slate-600 font-medium">{item.label}</span>
+              <div className="flex items-baseline justify-between">
+                <span
+                  className={`text-2xl font-extrabold ${
+                    item.count > 0 ? 'text-brand-600' : 'text-slate-400'
+                  }`}
+                >
+                  {item.count}
+                </span>
+                <span className="text-[11px] font-semibold text-brand-600">前往处理 →</span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <StatCard
           title="全平台总交易额 (GMV)"
           value={formatMYR(data?.gmvMYR)}
-          subtitle={`总订单 ${data?.orderCount ?? 0} 笔`}
+          subtitle={`累计有效成交订单 · 共 ${data?.orderCount ?? 0} 笔`}
           icon={Wallet}
           accent="brand"
         />
@@ -63,7 +144,7 @@ export default function AdminOverviewPage() {
         <StatCard
           title="入驻商家总数"
           value={`${data?.merchantCount ?? 0} 家`}
-          subtitle="含平台直营与代理旗下商家"
+          subtitle={`待审核 ${data?.pendingMerchantsCount ?? 0} 家 · 含直营与代理商家`}
           icon={Store}
           accent="emerald"
         />
@@ -75,46 +156,106 @@ export default function AdminOverviewPage() {
           accent="sky"
         />
         <StatCard
-          title="全平台商品数"
+          title="全平台商品 / 评价"
           value={`${data?.productCount ?? 0} 件`}
-          subtitle="含全部上架及待审商品"
+          subtitle={`强制下架 ${data?.suspendedProductsCount ?? 0} 件 · 评价 ${data?.reviewCount ?? 0} 条`}
           icon={Package}
           accent="amber"
         />
         <StatCard
-          title="累计平台订单"
-          value={`${data?.orderCount ?? 0} 笔`}
-          subtitle="实时订单流水"
-          icon={ShoppingBag}
+          title="客服与订单运维"
+          value={`${data?.openSupportCount ?? 0} 待回复`}
+          subtitle={`待审订单 ${data?.pendingAuditOrdersCount ?? 0} 笔`}
+          icon={Headphones}
           accent="brand"
         />
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-card space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">最新全平台订单</h3>
-          <Link to="/admin/orders" className="text-xs font-semibold text-brand-600">
-            查看全部订单
-          </Link>
-        </div>
-        {data?.recentOrders?.length === 0 ? (
-          <p className="text-xs text-slate-500 py-4">暂无订单流水</p>
-        ) : (
-          <div className="divide-y divide-slate-100 text-xs">
-            {data?.recentOrders?.map((o) => (
-              <div key={o.id} className="py-3 flex items-center justify-between">
-                <div>
-                  <span className="font-semibold text-slate-900">{o.order_number}</span>
-                  <span className="text-slate-400 ml-3">{formatDateTimeMY(o.created_at)}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-bold text-brand-600">{formatMYR(o.total_myr)}</span>
-                  <StatusBadge value={o.order_status} type="order" />
-                </div>
-              </div>
-            ))}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Recent Orders */}
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 shadow-card space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <ShoppingBag className="w-4 h-4 text-brand-500" />
+              最新全平台订单
+            </h3>
+            <Link to="/admin/orders" className="text-xs font-semibold text-brand-600">
+              进入订单审核中心 →
+            </Link>
           </div>
-        )}
+          {data?.recentOrders?.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4">暂无订单流水</p>
+          ) : (
+            <div className="divide-y divide-slate-100 text-xs">
+              {data?.recentOrders?.map((o) => (
+                <div key={o.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-slate-900">
+                      {o.order_number}{' '}
+                      <span className="font-normal text-slate-500">
+                        · {o.merchants?.store_name || ''}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {formatDateTimeMY(o.created_at)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-brand-600">{formatMYR(o.total_myr)}</span>
+                    <StatusBadge value={o.order_status} type="order" />
+                    <StatusBadge
+                      value={o.admin_audit_status || 'pending_review'}
+                      type="audit"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Agent Team Performance */}
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 shadow-card space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-purple-600" />
+              代理团队业绩排行
+            </h3>
+            <Link to="/admin/agents" className="text-xs font-semibold text-brand-600">
+              管理全部代理 →
+            </Link>
+          </div>
+          {!data?.teamStats?.length ? (
+            <p className="text-xs text-slate-500 py-4">暂无代理团队数据</p>
+          ) : (
+            <div className="divide-y divide-slate-100 text-xs">
+              {data.teamStats.map((t, idx) => (
+                <div key={t.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 font-bold flex items-center justify-center shrink-0">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 truncate">
+                        {t.name}{' '}
+                        <span className="font-mono text-[11px] font-normal text-slate-400">
+                          ({t.code})
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {t.region} · {t.merchantCount} 家商家 · {t.orderCount} 单
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-bold text-brand-600">{formatMYR(t.gmvMYR)}</div>
+                    <StatusBadge value={t.status} type="account" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

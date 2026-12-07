@@ -5,24 +5,13 @@ import {
   fetchMerchantOrders,
   updateMerchantOrderStatus,
 } from '../../services/merchantService.js';
-import { ORDER_STATUS_FLOW, ORDER_STATUS_LABELS } from '../../lib/constants.js';
+import {
+  MY_COURIERS,
+  ORDER_STATUS_FLOW,
+  ORDER_STATUS_LABELS,
+} from '../../lib/constants.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
-
-const MY_COURIERS = [
-  'SPX Express',
-  'Pos Malaysia / PosLaju',
-  'BEST Express',
-  'BEST Cargo',
-  'KEX Express',
-  'GDEX',
-  'City-Link Express',
-  'remobie',
-  'Instant Delivery (当日达)',
-  'J&T Express',
-  'Ninja Van Malaysia',
-  'DHL eCommerce',
-];
 
 export default function MerchantOrdersPage() {
   const { merchantInfo } = useAuth();

@@ -43,6 +43,36 @@ export const ORDER_STATUS_LABELS = {
   cancelled: '已取消',
 };
 
+export const ADMIN_AUDIT_STATUS_LABELS = {
+  pending_review: '待平台审核',
+  approved: '审核通过',
+  flagged: '异常挂起',
+  rejected: '已驳回取消',
+};
+
+export const PAYMENT_STATUS_LABELS = {
+  paid: '已付款',
+  unpaid: '未付款 / 货到付',
+  refund_pending: '待退款',
+  refunded: '已退款',
+  cancelled: '已取消',
+};
+
+export const MY_COURIERS = [
+  'SPX Express',
+  'Pos Malaysia / PosLaju',
+  'BEST Express',
+  'BEST Cargo',
+  'KEX Express',
+  'GDEX',
+  'City-Link Express',
+  'remobie',
+  'Instant Delivery (当日达)',
+  'J&T Express',
+  'Ninja Van Malaysia',
+  'DHL eCommerce',
+];
+
 export const PAYMENT_METHODS = [
   { id: 'fpx', label: 'FPX 网上银行转账 (全马银行通用)', tag: '推荐' },
   { id: 'duitnow', label: 'DuitNow QR / 实时转账', tag: '秒到账' },
