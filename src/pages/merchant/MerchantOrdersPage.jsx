@@ -17,6 +17,7 @@ export default function MerchantOrdersPage() {
   const { merchantInfo } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [trackingDraft, setTrackingDraft] = useState({});
 
   const load = async () => {
@@ -43,15 +44,25 @@ export default function MerchantOrdersPage() {
   }, [merchantInfo?.id]);
 
   const handleStatusChange = async (orderId, nextStatus) => {
-    const draft = trackingDraft[orderId];
-    await updateMerchantOrderStatus(merchantInfo.id, orderId, nextStatus, draft);
-    await load();
+    setError('');
+    try {
+      const draft = trackingDraft[orderId];
+      await updateMerchantOrderStatus(merchantInfo.id, orderId, nextStatus, draft);
+      await load();
+    } catch (err) {
+      setError(err.message || '更新订单状态失败');
+    }
   };
 
   const handleShipWithTracking = async (orderId) => {
-    const draft = trackingDraft[orderId];
-    await updateMerchantOrderStatus(merchantInfo.id, orderId, 'shipped', draft);
-    await load();
+    setError('');
+    try {
+      const draft = trackingDraft[orderId];
+      await updateMerchantOrderStatus(merchantInfo.id, orderId, 'shipped', draft);
+      await load();
+    } catch (err) {
+      setError(err.message || '发货保存失败');
+    }
   };
 
   return (
@@ -59,9 +70,15 @@ export default function MerchantOrdersPage() {
       <div>
         <h2 className="text-lg font-bold text-slate-900">店铺订单与物流发货管理</h2>
         <p className="text-xs text-slate-500">
-          仅显示归属于本店的订单，支持填写马来西亚快递公司与运单号发货
+          仅显示归属于本店的订单，支持按受控流转规则备货、填写物流运单号发货或合规取消退库存
         </p>
       </div>
+
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+          {error}
+        </div>
+      )}
 
       {loading ? (
         <div className="h-48 rounded-2xl bg-white border border-slate-200 animate-pulse" />
@@ -94,10 +111,13 @@ export default function MerchantOrdersPage() {
                     <StatusBadge value={order.order_status} type="order" />
                     <select
                       value={order.order_status}
+                      disabled={order.order_status === 'cancelled' || order.order_status === 'delivered'}
                       onChange={(e) => handleStatusChange(order.id, e.target.value)}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white disabled:opacity-60"
                     >
-                      {ORDER_STATUS_FLOW.map((st) => (
+                      {ORDER_STATUS_FLOW.filter(
+                        (st) => st === order.order_status || ['processing', 'shipped', 'cancelled'].includes(st)
+                      ).map((st) => (
                         <option key={st} value={st}>
                           设为：{ORDER_STATUS_LABELS[st]}
                         </option>

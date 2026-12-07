@@ -10,8 +10,8 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
   const navigate = useNavigate();
 
   const handleLogout = async () => {
-    navigate('/', { replace: true });
     await signOut();
+    navigate('/', { replace: true });
   };
 
   const SidebarContent = () => (

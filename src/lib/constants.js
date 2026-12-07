@@ -79,6 +79,7 @@ export const PAYMENT_METHODS = [
   { id: 'duitnow', label: 'DuitNow QR / 实时转账', tag: '秒到账' },
   { id: 'tng', label: "Touch 'n Go eWallet", tag: '热门' },
   { id: 'grabpay', label: 'GrabPay 电子钱包', tag: '' },
+  { id: 'boost', label: 'Boost eWallet 电子钱包', tag: '' },
   { id: 'maybank', label: 'Maybank2u / MAE 在线支付', tag: '' },
   { id: 'cimb', label: 'CIMB Clicks / OCTO 在线银行', tag: '' },
   { id: 'visa', label: 'VISA 信用卡 / 扣账卡', tag: '' },
@@ -89,6 +90,7 @@ export const PAYMENT_METHODS = [
   { id: 'applepay', label: 'Apple Pay 快捷支付', tag: '' },
   { id: '7eleven', label: '7-Eleven 便利店现金代收 (7-Eleven Cash)', tag: '线下代收' },
   { id: 'kkmart', label: 'KK Super Mart 门店现金代收', tag: '线下代收' },
+  { id: 'bank_transfer', label: '银行对公转账 (Bank Transfer)', tag: '人工核验' },
   { id: 'cod', label: '货到付款 (Cash on Delivery)', tag: '部分地区支持' },
 ];
 

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Package, ChevronRight } from 'lucide-react';
+import { Package, ChevronRight, CreditCard } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { fetchBuyerOrders } from '../../services/orderService.js';
+import { supabase } from '../../lib/supabase.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
@@ -10,12 +11,30 @@ import EmptyState from '../../components/common/EmptyState.jsx';
 export default function BuyerOrdersPage() {
   const { user } = useAuth();
   const [orders, setOrders] = useState([]);
+  const [paymentRefByOrderId, setPaymentRefByOrderId] = useState({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!user?.id) return;
-    fetchBuyerOrders(user.id)
-      .then(setOrders)
+    Promise.all([
+      fetchBuyerOrders(user.id),
+      supabase
+        ? supabase
+            .from('payment_transactions')
+            .select('payment_ref, order_ids, status')
+            .eq('buyer_id', user.id)
+        : Promise.resolve({ data: [] }),
+    ])
+      .then(([orderList, txRes]) => {
+        setOrders(orderList);
+        const map = {};
+        (txRes.data || []).forEach((tx) => {
+          (tx.order_ids || []).forEach((oid) => {
+            map[oid] = tx.payment_ref;
+          });
+        });
+        setPaymentRefByOrderId(map);
+      })
       .finally(() => setLoading(false));
   }, [user?.id]);
 
@@ -80,12 +99,24 @@ export default function BuyerOrdersPage() {
                     {formatMYR(order.total_myr)}
                   </strong>
                 </div>
-                <Link
-                  to={`/buyer/orders/${order.id}`}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700"
-                >
-                  订单详情 <ChevronRight className="w-4 h-4" />
-                </Link>
+                <div className="flex items-center gap-3">
+                  {order.order_status === 'pending' &&
+                    order.payment_status === 'unpaid' &&
+                    paymentRefByOrderId[order.id] && (
+                      <Link
+                        to={`/payment/${paymentRefByOrderId[order.id]}`}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" /> 前往付款
+                      </Link>
+                    )}
+                  <Link
+                    to={`/buyer/orders/${order.id}`}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700"
+                  >
+                    订单详情 <ChevronRight className="w-4 h-4" />
+                  </Link>
+                </div>
               </div>
             </div>
           ))}

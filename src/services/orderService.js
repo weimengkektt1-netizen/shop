@@ -14,6 +14,7 @@ export async function placeOrderViaRpc({
   paymentMethod,
   notes,
   voucherCode,
+  idempotencyKey = null,
 }) {
   const client = assertSupabaseConfigured();
   const { data, error } = await client.rpc('place_order', {
@@ -22,6 +23,7 @@ export async function placeOrderViaRpc({
     p_payment_method: paymentMethod,
     p_notes: notes || '',
     p_voucher_code: voucherCode?.trim() || null,
+    p_idempotency_key: idempotencyKey || null,
   });
   if (error) throw error;
   return data;

@@ -22,6 +22,10 @@ import { TOPUP_STATUS_LABELS, WALLET_TX_LABELS } from '../../services/walletServ
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import AdminWalletAdjustModal from '../../components/admin/AdminWalletAdjustModal.jsx';
+import AdminPaymentsReviewTab from '../../components/finance/AdminPaymentsReviewTab.jsx';
+import OrderFinancialsPanel from '../../components/finance/OrderFinancialsPanel.jsx';
+import AdminCommissionRulesTab from '../../components/finance/AdminCommissionRulesTab.jsx';
+import AdminPaymentGatewaysTab from '../../components/finance/AdminPaymentGatewaysTab.jsx';
 
 export default function AdminFinancePage() {
   const [tab, setTab] = useState('topups');
@@ -235,6 +239,10 @@ export default function AdminFinancePage() {
         {[
           { id: 'topups', label: `充值审核 (${stats.pendingTopupsCount} 待审)` },
           { id: 'withdrawals', label: `提现审核 (${stats.pendingWithdrawalsCount} 待审)` },
+          { id: 'payments', label: '订单收款核验' },
+          { id: 'settlements', label: '分账与结算总账' },
+          { id: 'commissions', label: '佣金比例规则' },
+          { id: 'gateways', label: '支付网关配置' },
           { id: 'wallets', label: `全站用户钱包管理 (${wallets.length})` },
           { id: 'ledger', label: `全站资金流水总账 (${transactions.length})` },
         ].map((item) => (
@@ -257,7 +265,8 @@ export default function AdminFinancePage() {
       </div>
 
       {/* Search & Filter Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+      {['topups', 'withdrawals', 'wallets', 'ledger'].includes(tab) && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
         <div className={tab === 'ledger' ? 'md:col-span-12 relative' : 'md:col-span-8 relative'}>
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -297,7 +306,8 @@ export default function AdminFinancePage() {
             </select>
           </div>
         )}
-      </div>
+        </div>
+      )}
 
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
@@ -312,6 +322,14 @@ export default function AdminFinancePage() {
 
       {loading ? (
         <div className="h-48 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+      ) : tab === 'payments' ? (
+        <AdminPaymentsReviewTab onVerified={loadAll} />
+      ) : tab === 'settlements' ? (
+        <OrderFinancialsPanel role="super_admin" onSettled={loadAll} />
+      ) : tab === 'commissions' ? (
+        <AdminCommissionRulesTab />
+      ) : tab === 'gateways' ? (
+        <AdminPaymentGatewaysTab />
       ) : tab === 'topups' ? (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-card">
           <div className="overflow-x-auto text-xs">

@@ -8,6 +8,7 @@ import { fetchBuyerAddresses, saveBuyerAddress } from '../../services/buyerServi
 import { placeOrderViaRpc } from '../../services/orderService.js';
 import { fetchActiveVouchers, validateVoucherCode } from '../../services/voucherService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
+import { fetchPaymentGatewayConfigs } from '../../services/financeService.js';
 import {
   DEFAULT_PLATFORM_SETTINGS,
   MALAYSIA_STATES,
@@ -36,6 +37,12 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState('fpx');
   const [notes, setNotes] = useState('');
   const [walletBalance, setWalletBalance] = useState(0);
+  const [disabledMethods, setDisabledMethods] = useState(new Set());
+  const [idempotencyKey] = useState(() =>
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [orderResult, setOrderResult] = useState(null);
@@ -62,6 +69,12 @@ export default function CheckoutPage() {
   useEffect(() => {
     fetchPlatformSettings().then(setSettings).catch(() => {});
     fetchActiveVouchers().then(setAvailableVouchers).catch(() => {});
+    fetchPaymentGatewayConfigs()
+      .then((rows) => {
+        const disabled = new Set(rows.filter((r) => !r.is_enabled).map((r) => r.code));
+        setDisabledMethods(disabled);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -188,9 +201,14 @@ export default function CheckoutPage() {
         paymentMethod,
         notes,
         voucherCode: appliedVoucher?.code || null,
+        idempotencyKey,
       });
 
       await refreshCart();
+      if (result?.requires_payment_step && result?.payment_ref) {
+        navigate(`/payment/${result.payment_ref}`, { replace: true });
+        return;
+      }
       setOrderResult(result);
     } catch (err) {
       setError(err.message || '下单失败，请检查商品库存或收货信息后重试。');
@@ -476,7 +494,7 @@ export default function CheckoutPage() {
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {PAYMENT_METHODS.map((pm) => {
+              {PAYMENT_METHODS.filter((pm) => !disabledMethods.has(pm.id)).map((pm) => {
                 const badge = PAYMENT_BADGE_MAP[pm.id];
                 return (
                   <label

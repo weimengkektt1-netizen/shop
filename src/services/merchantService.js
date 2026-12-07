@@ -1,5 +1,6 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
 import { slugify } from '../lib/formatters.js';
+import { validateMediaUpload } from '../lib/uploadValidation.js';
 
 export async function fetchMerchantDashboardStats(merchantId) {
   const client = assertSupabaseConfigured();
@@ -163,7 +164,7 @@ export async function saveMerchantProduct(merchantId, productPayload, imageUrls 
 
 export async function uploadProductMediaFile(userId, file) {
   const client = assertSupabaseConfigured();
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+  const { ext } = validateMediaUpload(file, { allowVideo: false });
   const filePath = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error: uploadErr } = await client.storage
     .from('marketplace-media')
@@ -211,24 +212,17 @@ export async function fetchMerchantOrders(merchantId) {
 }
 
 export async function updateMerchantOrderStatus(
-  merchantId,
+  _merchantId,
   orderId,
   orderStatus,
   tracking = null
 ) {
   const client = assertSupabaseConfigured();
-  const payload = { order_status: orderStatus };
-  if (tracking) {
-    if (tracking.courier_name !== undefined) payload.courier_name = tracking.courier_name;
-    if (tracking.tracking_number !== undefined) payload.tracking_number = tracking.tracking_number;
-  }
-  if (orderStatus === 'shipped') {
-    payload.shipped_at = new Date().toISOString();
-  }
-  const { error } = await client
-    .from('orders')
-    .update(payload)
-    .eq('id', orderId)
-    .eq('merchant_id', merchantId);
+  const { error } = await client.rpc('merchant_update_order_status', {
+    p_order_id: orderId,
+    p_next_status: orderStatus,
+    p_courier_name: tracking?.courier_name ?? null,
+    p_tracking_number: tracking?.tracking_number ?? null,
+  });
   if (error) throw error;
 }

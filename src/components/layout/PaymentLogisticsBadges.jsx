@@ -787,8 +787,53 @@ export const WALLET_BADGE = {
   ),
 };
 
+export const BOOST_BADGE = {
+  id: 'boost',
+  name: 'Boost eWallet',
+  renderSvg: () => (
+    <svg viewBox="0 0 120 56" className="w-full h-full" aria-label="Boost eWallet">
+      <rect width="120" height="56" fill="#EE2E24" rx="4" />
+      <text
+        x="60"
+        y="36"
+        textAnchor="middle"
+        fontFamily="Arial, Helvetica, sans-serif"
+        fontWeight="900"
+        fontSize="22"
+        fill="#ffffff"
+      >
+        Boost
+      </text>
+    </svg>
+  ),
+};
+
+export const BANK_TRANSFER_BADGE = {
+  id: 'bank_transfer',
+  name: 'Bank Transfer',
+  renderSvg: () => (
+    <svg viewBox="0 0 120 56" className="w-full h-full" aria-label="Bank Transfer">
+      <rect width="120" height="56" fill="#ffffff" />
+      <rect x="14" y="12" width="92" height="32" rx="6" fill="#1E293B" />
+      <text
+        x="60"
+        y="32"
+        textAnchor="middle"
+        fontFamily="Arial, Helvetica, sans-serif"
+        fontWeight="800"
+        fontSize="12"
+        fill="#F8FAFC"
+      >
+        银行转账
+      </text>
+    </svg>
+  ),
+};
+
 export const PAYMENT_BADGE_MAP = {
   wallet: WALLET_BADGE,
+  boost: BOOST_BADGE,
+  bank_transfer: BANK_TRANSFER_BADGE,
   ...Object.fromEntries(PAYMENT_BADGES.map((b) => [b.id, b])),
 };
 

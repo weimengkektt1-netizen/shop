@@ -11,6 +11,7 @@ import {
 } from '../src/lib/formatters.js';
 import { MY_COURIERS, PAYMENT_METHODS } from '../src/lib/constants.js';
 import { getSalesDisplayInfo } from '../src/lib/salesCounter.js';
+import { validateMediaUpload } from '../src/lib/uploadValidation.js';
 
 const ROOT = process.cwd();
 
@@ -263,4 +264,35 @@ test('Custom Sales Counter: display modes, separation from actual_sold_count, an
   assert.match(counterSql, /protect_product_actual_sold_count/);
   assert.match(counterSql, /save_product_sales_counter/);
   assert.match(counterSql, /sync_due_sales_counters/);
+});
+
+test('Milestone A security: upload MIME validation, order column trigger, external payment not auto-paid, and commission ledger RLS', () => {
+  assert.throws(() =>
+    validateMediaUpload({ name: 'evil.html', type: 'text/html', size: 1024 })
+  );
+  assert.throws(() =>
+    validateMediaUpload({ name: 'huge.jpg', type: 'image/jpeg', size: 10 * 1024 * 1024 })
+  );
+  assert.deepEqual(
+    validateMediaUpload({ name: 'photo.webp', type: 'image/webp', size: 500000 }),
+    { ext: 'webp', isVideo: false }
+  );
+
+  const m12Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/012_milestone_a_finance_payments_security.sql'),
+    'utf8'
+  );
+  assert.match(m12Sql, /protect_order_privileged_columns/);
+  assert.match(m12Sql, /alter table public\.payment_transactions enable row level security/i);
+  assert.match(m12Sql, /alter table public\.commission_rules enable row level security/i);
+  assert.match(m12Sql, /alter table public\.order_financials enable row level security/i);
+  assert.match(m12Sql, /v_order_status := 'pending';[\s\S]*v_payment_status := 'unpaid';/);
+  assert.match(m12Sql, /settle_order_financials/);
+
+  const webhookFn = fs.readFileSync(
+    path.join(ROOT, 'supabase/functions/payment-webhook/index.ts'),
+    'utf8'
+  );
+  assert.match(webhookFn, /PAYMENT_WEBHOOK_SECRET/);
+  assert.match(webhookFn, /verifyHmacSha256/);
 });

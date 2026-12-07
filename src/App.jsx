@@ -39,6 +39,7 @@ import StoreDetailPage from './pages/public/StoreDetailPage.jsx';
 import SearchResultsPage from './pages/public/SearchResultsPage.jsx';
 import CartPage from './pages/public/CartPage.jsx';
 import CheckoutPage from './pages/public/CheckoutPage.jsx';
+import PaymentPage from './pages/public/PaymentPage.jsx';
 
 // Auth Pages
 import BuyerLoginPage from './pages/auth/BuyerLoginPage.jsx';
@@ -74,6 +75,7 @@ import AgentMerchantDetailPage from './pages/agent/AgentMerchantDetailPage.jsx';
 import AgentProductsPage from './pages/agent/AgentProductsPage.jsx';
 import AgentOrdersPage from './pages/agent/AgentOrdersPage.jsx';
 import AgentAnalyticsPage from './pages/agent/AgentAnalyticsPage.jsx';
+import AgentFinancePage from './pages/agent/AgentFinancePage.jsx';
 
 // Super Admin Dashboard
 import AdminOverviewPage from './pages/admin/AdminOverviewPage.jsx';
@@ -120,6 +122,7 @@ const AGENT_NAV = [
   { to: '/agent/merchants/new', label: '开通商家账号', icon: UserPlus },
   { to: '/agent/products', label: '团队商品', icon: Package },
   { to: '/agent/orders', label: '团队订单', icon: ClipboardList },
+  { to: '/agent/finance', label: '团队佣金钱包', icon: Wallet },
   { to: '/agent/analytics', label: '团队销售分析', icon: BarChart3 },
 ];
 
@@ -158,6 +161,7 @@ export default function App() {
               <Route path="/search" element={<SearchResultsPage />} />
               <Route path="/cart" element={<CartPage />} />
               <Route path="/checkout" element={<CheckoutPage />} />
+              <Route path="/payment/:paymentRef" element={<PaymentPage />} />
               <Route path="/login" element={<BuyerLoginPage />} />
               <Route path="/register" element={<BuyerRegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -231,6 +235,7 @@ export default function App() {
               <Route path="merchants/:id" element={<AgentMerchantDetailPage />} />
               <Route path="products" element={<AgentProductsPage />} />
               <Route path="orders" element={<AgentOrdersPage />} />
+              <Route path="finance" element={<AgentFinancePage />} />
               <Route path="analytics" element={<AgentAnalyticsPage />} />
             </Route>
 
