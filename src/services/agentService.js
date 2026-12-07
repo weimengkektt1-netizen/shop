@@ -6,7 +6,16 @@ export async function invokeEdgeFunction(functionName, payload) {
     body: payload,
   });
   if (error) {
-    throw new Error(error.message || `调用服务端函数 ${functionName} 失败`);
+    let detailedMessage = '';
+    try {
+      if (error.context && typeof error.context.json === 'function') {
+        const body = await error.context.json();
+        detailedMessage = body?.error || '';
+      }
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new Error(detailedMessage || error.message || `调用服务端函数 ${functionName} 失败`);
   }
   if (data?.error) {
     throw new Error(data.error);

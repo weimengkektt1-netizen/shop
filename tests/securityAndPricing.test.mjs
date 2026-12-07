@@ -69,6 +69,11 @@ test('Security check: SQL trigger forces buyer role and Edge Function binds agen
   );
   assert.match(triggerSql, /'buyer'/);
   assert.match(triggerSql, /protect_profile_privileged_columns/);
+  assert.equal(
+    /current_user\s+in\s*\(/i.test(triggerSql),
+    false,
+    'SECURITY DEFINER trigger must never trust current_user'
+  );
 
   const rlsSql = fs.readFileSync(
     path.join(ROOT, 'supabase/migrations/002_rls_policies.sql'),

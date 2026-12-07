@@ -43,8 +43,14 @@ declare
   v_caller_role public.user_role;
   v_jwt_role text;
 begin
-  v_jwt_role := current_setting('request.jwt.claim.role', true);
-  if current_user in ('postgres', 'supabase_admin') or v_jwt_role = 'service_role' then
+  v_jwt_role := coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'role'
+  );
+  if v_jwt_role = 'service_role' then
+    return new;
+  end if;
+  if auth.uid() is null and v_jwt_role is null then
     return new;
   end if;
 
