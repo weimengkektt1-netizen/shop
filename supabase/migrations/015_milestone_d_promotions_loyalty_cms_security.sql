@@ -84,10 +84,14 @@ create policy "promotion_items_scoped_write"
 
 -- 2. 定向优惠券扩展 (商家专属 / 代理团队 / 免运费 / 首单专属)
 alter table public.vouchers
+  drop constraint if exists vouchers_discount_value_check,
   add column if not exists scope_type text not null default 'platform' check (scope_type in ('platform', 'agent_team', 'merchant')),
   add column if not exists merchant_id uuid references public.merchants(id) on delete cascade,
   add column if not exists agent_team_id uuid references public.agent_teams(id) on delete cascade,
   add column if not exists voucher_category text not null default 'discount' check (voucher_category in ('discount', 'free_shipping', 'first_order'));
+
+alter table public.vouchers
+  add constraint vouchers_discount_value_check check (discount_value >= 0);
 
 drop policy if exists "vouchers_admin_manage" on public.vouchers;
 drop policy if exists "vouchers_scoped_manage" on public.vouchers;
