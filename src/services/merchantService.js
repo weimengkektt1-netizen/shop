@@ -69,7 +69,8 @@ export async function fetchMerchantProducts(merchantId) {
       `
       *,
       categories ( id, name ),
-      product_images ( id, image_url, is_primary, sort_order )
+      product_images ( id, image_url, is_primary, sort_order ),
+      product_sales_counters ( * )
     `
     )
     .eq('merchant_id', merchantId)
@@ -82,7 +83,7 @@ export async function fetchMerchantProductById(merchantId, productId) {
   const client = assertSupabaseConfigured();
   const { data, error } = await client
     .from('products')
-    .select('*, product_images ( id, image_url, alt_text, is_primary, sort_order )')
+    .select('*, product_images ( id, image_url, alt_text, is_primary, sort_order ), product_sales_counters ( * )')
     .eq('id', productId)
     .eq('merchant_id', merchantId)
     .maybeSingle();

@@ -91,7 +91,8 @@ export async function fetchProducts({
       *,
       merchants!inner ( id, store_name, slug, logo_url, state, city, status ),
       categories ( id, name, slug ),
-      product_images ( id, image_url, alt_text, is_primary, sort_order )
+      product_images ( id, image_url, alt_text, is_primary, sort_order ),
+      product_sales_counters ( * )
     `
     )
     .eq('status', 'active')
@@ -147,7 +148,8 @@ export async function fetchProductBySlugOrId(slugOrId) {
       *,
       merchants ( id, store_name, slug, description, logo_url, banner_url, state, city, status ),
       categories ( id, name, slug ),
-      product_images ( id, image_url, alt_text, is_primary, sort_order )
+      product_images ( id, image_url, alt_text, is_primary, sort_order ),
+      product_sales_counters ( * )
     `
     )
     .eq(isUuid ? 'id' : 'slug', slugOrId)
@@ -155,6 +157,28 @@ export async function fetchProductBySlugOrId(slugOrId) {
     .maybeSingle();
 
   if (error) throw error;
+  if (data?.id) {
+    const rawCounter = Array.isArray(data.product_sales_counters)
+      ? data.product_sales_counters[0]
+      : data.product_sales_counters;
+    if (
+      rawCounter?.auto_increment &&
+      rawCounter?.enable_sales_counter &&
+      rawCounter?.sales_display_mode !== 'actual'
+    ) {
+      const { data: ticked } = await supabase
+        .rpc('sync_due_sales_counters', { p_product_id: data.id })
+        .catch(() => ({ data: 0 }));
+      if (Number(ticked || 0) > 0) {
+        const { data: refreshed } = await supabase
+          .from('product_sales_counters')
+          .select('*')
+          .eq('product_id', data.id)
+          .maybeSingle();
+        if (refreshed) data.product_sales_counters = refreshed;
+      }
+    }
+  }
   return data;
 }
 
@@ -197,7 +221,8 @@ export async function fetchStoreBySlug(slug) {
       *,
       merchants ( id, store_name, slug, state, city, status ),
       categories ( id, name, slug ),
-      product_images ( id, image_url, alt_text, is_primary, sort_order )
+      product_images ( id, image_url, alt_text, is_primary, sort_order ),
+      product_sales_counters ( * )
     `
     )
     .eq('merchant_id', merchant.id)

@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Edit3, Trash2, Package } from 'lucide-react';
+import { Plus, Edit3, Trash2, Package, TrendingUp } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
   deleteMerchantProduct,
   fetchMerchantProducts,
 } from '../../services/merchantService.js';
 import { getPrimaryProductImage } from '../../services/catalogService.js';
+import { SALES_DISPLAY_MODES, getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import SalesCounterModal from '../../components/dashboard/SalesCounterModal.jsx';
 
 export default function MerchantProductsPage() {
   const { merchantInfo } = useAuth();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [counterTarget, setCounterTarget] = useState(null);
 
   const load = async () => {
     if (!merchantInfo?.id) return;
@@ -70,7 +73,7 @@ export default function MerchantProductsPage() {
                   <th className="px-4 py-3">分类</th>
                   <th className="px-4 py-3">售价 (MYR)</th>
                   <th className="px-4 py-3">库存</th>
-                  <th className="px-4 py-3">销量</th>
+                  <th className="px-4 py-3">真实 / 展示销量</th>
                   <th className="px-4 py-3">状态</th>
                   <th className="px-4 py-3 text-right">操作</th>
                 </tr>
@@ -98,12 +101,36 @@ export default function MerchantProductsPage() {
                       {formatMYR(p.price_myr)}
                     </td>
                     <td className="px-4 py-3 text-slate-700">{p.stock_qty}</td>
-                    <td className="px-4 py-3 text-slate-700">{p.sold_count}</td>
+                    <td className="px-4 py-3">
+                      {(() => {
+                        const info = getSalesDisplayInfo(p);
+                        return (
+                          <div className="space-y-0.5">
+                            <div className="text-[11px] text-emerald-700 font-medium">
+                              真实：{info.actualCount}
+                            </div>
+                            <div className="font-semibold text-slate-800">
+                              {info.enabled ? `展示：${info.count}` : '已隐藏'}{' '}
+                              <span className="text-[10px] text-slate-400">
+                                ({SALES_DISPLAY_MODES[info.mode]?.label})
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </td>
                     <td className="px-4 py-3">
                       <StatusBadge value={p.status} type="product" />
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setCounterTarget(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-semibold"
+                        >
+                          <TrendingUp className="w-3.5 h-3.5" /> 销量设置
+                        </button>
                         <Link
                           to={`/merchant/products/${p.id}/edit`}
                           className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100"
@@ -127,6 +154,14 @@ export default function MerchantProductsPage() {
             </table>
           </div>
         </div>
+      )}
+
+      {counterTarget && (
+        <SalesCounterModal
+          product={counterTarget}
+          onClose={() => setCounterTarget(null)}
+          onSaved={load}
+        />
       )}
     </div>
   );

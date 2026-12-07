@@ -9,6 +9,7 @@ import {
   Package,
   Search,
   Star,
+  TrendingUp,
 } from 'lucide-react';
 import {
   fetchAllProductsAdmin,
@@ -16,8 +17,10 @@ import {
   updateProductStatusAdmin,
   toggleReviewVisibilityAdmin,
 } from '../../services/adminService.js';
+import { SALES_DISPLAY_MODES, getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
+import SalesCounterModal from '../../components/dashboard/SalesCounterModal.jsx';
 
 export default function AdminProductsPage() {
   const [tab, setTab] = useState('products');
@@ -30,6 +33,7 @@ export default function AdminProductsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [counterTarget, setCounterTarget] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -214,7 +218,8 @@ export default function AdminProductsPage() {
                     <th className="px-4 py-3">商品名称 / SKU</th>
                     <th className="px-4 py-3">所属商家</th>
                     <th className="px-4 py-3">分类</th>
-                    <th className="px-4 py-3">售价 / 已售</th>
+                    <th className="px-4 py-3">售价 / 真实成交</th>
+                    <th className="px-4 py-3">前台销量设置</th>
                     <th className="px-4 py-3">库存</th>
                     <th className="px-4 py-3">状态</th>
                     <th className="px-4 py-3 text-right">审核操作</th>
@@ -246,7 +251,30 @@ export default function AdminProductsPage() {
                         <td className="px-4 py-3 text-slate-500">{p.categories?.name || '-'}</td>
                         <td className="px-4 py-3">
                           <div className="font-bold text-brand-600">{formatMYR(p.price_myr)}</div>
-                          <div className="text-[11px] text-slate-400">已售 {p.sold_count ?? 0}</div>
+                          <div className="text-[11px] text-emerald-700 font-medium">
+                            真实成交 {p.actual_sold_count ?? p.sold_count ?? 0}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {(() => {
+                            const info = getSalesDisplayInfo(p);
+                            return (
+                              <div className="space-y-0.5">
+                                <div className="font-semibold text-slate-800">
+                                  {info.enabled ? `展示 ${info.count}` : '前台已隐藏'}
+                                </div>
+                                <span
+                                  className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                                    info.isSimulated
+                                      ? 'bg-amber-50 text-amber-700'
+                                      : 'bg-emerald-50 text-emerald-700'
+                                  }`}
+                                >
+                                  {SALES_DISPLAY_MODES[info.mode]?.label || info.mode}
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -267,6 +295,13 @@ export default function AdminProductsPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setCounterTarget(p)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-semibold"
+                            >
+                              <TrendingUp className="w-3.5 h-3.5" /> 销量设置
+                            </button>
                             {p.status !== 'suspended' ? (
                               <button
                                 type="button"
@@ -391,6 +426,14 @@ export default function AdminProductsPage() {
             </table>
           </div>
         </div>
+      )}
+
+      {counterTarget && (
+        <SalesCounterModal
+          product={counterTarget}
+          onClose={() => setCounterTarget(null)}
+          onSaved={load}
+        />
       )}
     </div>
   );

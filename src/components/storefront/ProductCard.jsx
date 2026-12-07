@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingCart, Store, MapPin, Heart, Star } from 'lucide-react';
 import { formatMYR, calcDiscountPercent } from '../../lib/formatters.js';
 import { getPrimaryProductImage } from '../../services/catalogService.js';
+import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useWishlist } from '../../contexts/WishlistContext.jsx';
 
@@ -17,6 +18,7 @@ export default function ProductCard({ product }) {
   const discount = calcDiscountPercent(product.price_myr, product.compare_at_price_myr);
   const outOfStock = (product.stock_qty ?? 0) <= 0;
   const wishlisted = isWishlisted(product.id);
+  const salesInfo = getSalesDisplayInfo(product);
 
   const handleQuickAdd = async (e) => {
     e.preventDefault();
@@ -124,7 +126,16 @@ export default function ProductCard({ product }) {
                   {formatMYR(product.compare_at_price_myr)}
                 </span>
               )}
-              <span>已售 {product.sold_count ?? 0}</span>
+              {salesInfo.enabled && (
+                <span>
+                  已售 {salesInfo.count}
+                  {salesInfo.isSimulated && (
+                    <span className="ml-1 text-[10px] text-amber-600 font-medium">
+                      ({salesInfo.shortTag})
+                    </span>
+                  )}
+                </span>
+              )}
             </div>
           </div>
 

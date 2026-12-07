@@ -336,7 +336,8 @@ export async function fetchAllProductsAdmin() {
       `
       *,
       merchants ( id, store_name, slug ),
-      categories ( id, name )
+      categories ( id, name ),
+      product_sales_counters ( * )
     `
     )
     .order('created_at', { ascending: false });

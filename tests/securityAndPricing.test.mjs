@@ -10,6 +10,7 @@ import {
   isValidMalaysiaPostcode,
 } from '../src/lib/formatters.js';
 import { MY_COURIERS, PAYMENT_METHODS } from '../src/lib/constants.js';
+import { getSalesDisplayInfo } from '../src/lib/salesCounter.js';
 
 const ROOT = process.cwd();
 
@@ -211,4 +212,55 @@ test('Security check: wallet schema enables RLS, restricts adjustments to super_
   assert.match(walletSql, /admin_review_wallet_withdrawal/);
   assert.match(walletSql, /p_payment_method = 'wallet'/);
   assert.equal(PAYMENT_METHODS.some((m) => m.id === 'wallet'), true);
+});
+
+test('Custom Sales Counter: display modes, separation from actual_sold_count, and RLS protection', () => {
+  const actualMode = getSalesDisplayInfo({
+    actual_sold_count: 14,
+    sold_count: 14,
+    product_sales_counters: {
+      sales_display_mode: 'actual',
+      display_sold_count: 999,
+      enable_sales_counter: true,
+    },
+  });
+  assert.equal(actualMode.enabled, true);
+  assert.equal(actualMode.count, 14);
+  assert.equal(actualMode.isSimulated, false);
+  assert.equal(actualMode.badgeLabel, '真实成交');
+
+  const simMode = getSalesDisplayInfo({
+    actual_sold_count: 5,
+    product_sales_counters: {
+      sales_display_mode: 'simulation',
+      display_sold_count: 320,
+      enable_sales_counter: true,
+      auto_increment: false,
+    },
+  });
+  assert.equal(simMode.enabled, true);
+  assert.equal(simMode.count, 320);
+  assert.equal(simMode.actualCount, 5);
+  assert.equal(simMode.isSimulated, true);
+  assert.equal(simMode.badgeLabel, '模拟展示数据');
+
+  const testHidden = getSalesDisplayInfo({
+    actual_sold_count: 9,
+    product_sales_counters: {
+      sales_display_mode: 'test',
+      display_sold_count: 88,
+      enable_sales_counter: false,
+    },
+  });
+  assert.equal(testHidden.enabled, false);
+
+  const counterSql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/011_custom_sales_counter.sql'),
+    'utf8'
+  );
+  assert.match(counterSql, /alter table public\.product_sales_counters enable row level security/i);
+  assert.match(counterSql, /alter table public\.product_sales_counter_logs enable row level security/i);
+  assert.match(counterSql, /protect_product_actual_sold_count/);
+  assert.match(counterSql, /save_product_sales_counter/);
+  assert.match(counterSql, /sync_due_sales_counters/);
 });

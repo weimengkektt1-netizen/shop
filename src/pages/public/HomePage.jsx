@@ -25,6 +25,7 @@ import {
 } from '../../services/catalogService.js';
 import { fetchActiveVouchers } from '../../services/voucherService.js';
 import { formatMYR } from '../../lib/formatters.js';
+import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { openSupportChatWidget } from '../../components/support/SupportChatWidget.jsx';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
@@ -349,8 +350,19 @@ export default function HomePage() {
                         ? Number(spotlightProduct.rating_avg).toFixed(1)
                         : '5.0'}
                     </span>
-                    <span>·</span>
-                    <span>已售 {spotlightProduct.sold_count ?? 0}</span>
+                    {(() => {
+                      const salesInfo = getSalesDisplayInfo(spotlightProduct);
+                      if (!salesInfo.enabled) return null;
+                      return (
+                        <>
+                          <span>·</span>
+                          <span>
+                            已售 {salesInfo.count}
+                            {salesInfo.isSimulated ? ` (${salesInfo.shortTag})` : ''}
+                          </span>
+                        </>
+                      );
+                    })()}
                   </div>
                   <div className="text-base font-extrabold text-brand-600">
                     {formatMYR(spotlightProduct.price_myr)}

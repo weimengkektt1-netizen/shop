@@ -14,6 +14,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { fetchProductBySlugOrId } from '../../services/catalogService.js';
+import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import {
   fetchBuyerReviewableOrdersForProduct,
   fetchProductReviews,
@@ -139,6 +140,7 @@ export default function ProductDetailPage() {
   const discount = calcDiscountPercent(product.price_myr, product.compare_at_price_myr);
   const outOfStock = (product.stock_qty ?? 0) <= 0;
   const wishlisted = isWishlisted(product.id);
+  const salesInfo = getSalesDisplayInfo(product);
 
   const handleAdd = async () => {
     if (outOfStock) return;
@@ -269,9 +271,35 @@ export default function ProductDetailPage() {
               </div>
               <span className="text-slate-300">|</span>
               <span>{ratingStats.total} 条买家评价</span>
-              <span className="text-slate-300">|</span>
-              <span>已售 {product.sold_count ?? 0} 件</span>
+              {salesInfo.enabled && (
+                <>
+                  <span className="text-slate-300">|</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>已售 {salesInfo.count} 件</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        salesInfo.isSimulated
+                          ? 'bg-amber-50 text-amber-700 border-amber-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      {salesInfo.badgeLabel}
+                    </span>
+                  </span>
+                </>
+              )}
             </div>
+
+            {salesInfo.enabled && salesInfo.isSimulated && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-800 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  销量展示说明：当前展示为 <strong>{salesInfo.badgeLabel}</strong>（非真实订单成交数据，仅供演示参考）。
+                </span>
+                <span className="text-amber-700 font-medium">
+                  真实成交：{salesInfo.actualCount} 件
+                </span>
+              </div>
+            )}
 
             <div className="bg-slate-50 border border-slate-200/70 rounded-2xl p-4 flex flex-wrap items-baseline gap-3">
               <span className="text-3xl font-extrabold text-brand-600">

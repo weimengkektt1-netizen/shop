@@ -114,7 +114,8 @@ export async function fetchTeamProducts(teamId) {
       `
       *,
       merchants!inner ( id, store_name, agent_team_id ),
-      categories ( id, name )
+      categories ( id, name ),
+      product_sales_counters ( * )
     `
     )
     .eq('merchants.agent_team_id', teamId)
