@@ -727,11 +727,17 @@ begin
     raise exception '无权执行历史销量导入';
   end if;
 
+  perform set_config(
+    'app.sales_counter_note',
+    '历史销量基数安全导入（独立于真实订单）: ' || coalesce(trim(p_source_note), ''),
+    true
+  );
+
   insert into public.product_sales_counters (
-    product_id, display_sold_count, sales_display_mode, enable_sales_counter, updated_by
+    product_id, merchant_id, display_sold_count, sales_display_mode, enable_sales_counter, updated_by
   )
   values (
-    p_product_id, p_historical_count, 'simulation', true, v_uid
+    p_product_id, v_prod.merchant_id, p_historical_count, 'simulation', true, v_uid
   )
   on conflict (product_id) do update
   set display_sold_count = excluded.display_sold_count,
@@ -739,14 +745,6 @@ begin
       enable_sales_counter = true,
       updated_by = v_uid
   returning * into v_counter;
-
-  insert into public.product_sales_counter_logs (
-    product_id, changed_by, previous_display_count, new_display_count, note
-  )
-  values (
-    p_product_id, v_uid, 0, p_historical_count,
-    '历史销量基数安全导入（独立于真实订单）: ' || coalesce(trim(p_source_note), '')
-  );
 
   return jsonb_build_object(
     'success', true,
