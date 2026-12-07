@@ -10,12 +10,18 @@ import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 
 const MY_COURIERS = [
+  'SPX Express',
+  'Pos Malaysia / PosLaju',
+  'BEST Express',
+  'BEST Cargo',
+  'KEX Express',
+  'GDEX',
+  'City-Link Express',
+  'remobie',
+  'Instant Delivery (当日达)',
   'J&T Express',
-  'PosLaju',
   'Ninja Van Malaysia',
   'DHL eCommerce',
-  'Flash Express',
-  'City-Link Express',
 ];
 
 export default function MerchantOrdersPage() {

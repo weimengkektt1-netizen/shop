@@ -12,9 +12,6 @@ import {
   ArrowLeft,
   Heart,
   MessageSquare,
-  HeartHandshake,
-  Megaphone,
-  Calendar,
 } from 'lucide-react';
 import { fetchProductBySlugOrId } from '../../services/catalogService.js';
 import {
@@ -22,10 +19,6 @@ import {
   fetchProductReviews,
   submitProductReview,
 } from '../../services/reviewService.js';
-import {
-  ENTRY_TYPE_LABELS,
-  fetchPublicCampaignByProductId,
-} from '../../services/campaignService.js';
 import { calcDiscountPercent, formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
@@ -41,7 +34,6 @@ export default function ProductDetailPage() {
   const { isWishlisted, toggleWishlist } = useWishlist();
 
   const [product, setProduct] = useState(null);
-  const [campaign, setCampaign] = useState(null);
   const [reviews, setReviews] = useState([]);
   const [reviewableOrders, setReviewableOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -89,14 +81,7 @@ export default function ProductDetailPage() {
           primary?.image_url ||
             'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80'
         );
-        if (data?.id) {
-          loadReviews(data.id);
-          fetchPublicCampaignByProductId(data.id)
-            .then((c) => {
-              if (active) setCampaign(c);
-            })
-            .catch(() => {});
-        }
+        if (data?.id) loadReviews(data.id);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -415,102 +400,6 @@ export default function ProductDetailPage() {
             进店逛逛
           </Link>
         </div>
-      )}
-
-      {/* Official Promotion & Charity Campaign Section (Strictly Separated from Real Orders & Buyer Reviews) */}
-      {campaign && (
-        <section className="bg-gradient-to-br from-emerald-50/60 via-white to-sky-50/40 border border-emerald-200 rounded-3xl p-6 sm:p-8 shadow-card space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-emerald-200/70">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-bold">
-                  <HeartHandshake className="w-3.5 h-3.5" />
-                  {campaign.campaign_badge}
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 font-medium">
-                  官方运营展示 · 与真实订单及消费者评价独立区分
-                </span>
-              </div>
-              <h2 className="text-lg font-bold text-slate-900">{campaign.campaign_title}</h2>
-              {campaign.charity_org_name && (
-                <div className="text-xs text-emerald-800 font-medium">
-                  授权合作公益机构：<strong>{campaign.charity_org_name}</strong>
-                  {campaign.charity_cause ? `（公益用途：${campaign.charity_cause}）` : ''}
-                </div>
-              )}
-            </div>
-            <div className="text-xs text-slate-500 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5" />
-              <span>
-                {formatDateTimeMY(campaign.starts_at)} ~{' '}
-                {campaign.ends_at ? formatDateTimeMY(campaign.ends_at) : '长期有效'}
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
-            <div className="bg-white border border-slate-200 rounded-2xl p-4">
-              <div className="text-slate-500">真实交易已售（订单实计）</div>
-              <div className="text-xl font-extrabold text-slate-900 mt-1">
-                {product.sold_count ?? 0} 件
-              </div>
-            </div>
-            <div className="bg-white border border-emerald-200 rounded-2xl p-4">
-              <div className="text-emerald-700">活动目标销量（运营目标）</div>
-              <div className="text-xl font-extrabold text-emerald-600 mt-1">
-                {campaign.target_sales_qty} 件
-              </div>
-            </div>
-            <div className="bg-white border border-sky-200 rounded-2xl p-4">
-              <div className="text-sky-700">推广活动目标参与人数</div>
-              <div className="text-xl font-extrabold text-sky-600 mt-1">
-                {campaign.target_participants} 人次
-              </div>
-            </div>
-          </div>
-
-          {campaign.promo_summary && (
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-4 text-sm text-slate-700 leading-relaxed">
-              {campaign.promo_summary}
-            </div>
-          )}
-
-          {(campaign.official_updates || []).length > 0 && (
-            <div className="space-y-2.5">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <Megaphone className="w-4 h-4 text-brand-500" />
-                官方宣传留言与授权公益机构反馈（非消费者评价）
-              </h3>
-              <div className="space-y-2.5">
-                {campaign.official_updates.map((u) => (
-                  <div
-                    key={u.id}
-                    className="bg-white border border-slate-200 rounded-2xl p-4 space-y-1.5 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            u.entry_type === 'charity_feedback'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-sky-100 text-sky-800'
-                          }`}
-                        >
-                          {ENTRY_TYPE_LABELS[u.entry_type] || u.entry_type}
-                        </span>
-                        <span className="font-bold text-slate-900">{u.author_label}</span>
-                      </div>
-                      <span className="text-[11px] text-slate-400">
-                        {formatDateTimeMY(u.created_at)}
-                      </span>
-                    </div>
-                    <p className="text-slate-700 leading-relaxed">{u.content}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
       )}
 
       {/* Product Reviews Section */}

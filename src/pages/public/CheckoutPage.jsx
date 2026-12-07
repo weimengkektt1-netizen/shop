@@ -18,6 +18,10 @@ import {
   isValidMalaysiaPostcode,
 } from '../../lib/formatters.js';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
+import {
+  BadgeTile,
+  PAYMENT_BADGE_MAP,
+} from '../../components/layout/PaymentLogisticsBadges.jsx';
 
 export default function CheckoutPage() {
   const { user, isAuthenticated, isSupabaseConfigured } = useAuth();
@@ -460,34 +464,45 @@ export default function CheckoutPage() {
 
           {/* Payment Method */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-3">
-            <h2 className="text-base font-bold text-slate-900">支付方式</h2>
-            <div className="space-y-2.5">
-              {PAYMENT_METHODS.map((pm) => (
-                <label
-                  key={pm.id}
-                  className={`flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition ${
-                    paymentMethod === pm.id
-                      ? 'border-brand-500 bg-brand-50/40'
-                      : 'border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      checked={paymentMethod === pm.id}
-                      onChange={() => setPaymentMethod(pm.id)}
-                      className="text-brand-500 focus:ring-brand-500"
-                    />
-                    <span className="text-sm font-medium text-slate-800">{pm.label}</span>
-                  </div>
-                  {pm.tag && (
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 font-semibold">
-                      {pm.tag}
-                    </span>
-                  )}
-                </label>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-slate-900">支付方式</h2>
+              <span className="text-[11px] text-slate-500">
+                支持全马主流银行、电子钱包、银行卡、便利店代收及货到付款
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {PAYMENT_METHODS.map((pm) => {
+                const badge = PAYMENT_BADGE_MAP[pm.id];
+                return (
+                  <label
+                    key={pm.id}
+                    className={`flex items-center justify-between gap-2 p-3 rounded-xl border cursor-pointer transition ${
+                      paymentMethod === pm.id
+                        ? 'border-brand-500 bg-brand-50/40 ring-1 ring-brand-500/20'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        checked={paymentMethod === pm.id}
+                        onChange={() => setPaymentMethod(pm.id)}
+                        className="text-brand-500 focus:ring-brand-500 shrink-0"
+                      />
+                      {badge && <BadgeTile badge={badge} size="sm" />}
+                      <span className="text-xs font-medium text-slate-800 truncate">
+                        {pm.label}
+                      </span>
+                    </div>
+                    {pm.tag && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 font-semibold shrink-0">
+                        {pm.tag}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
             </div>
           </div>
 

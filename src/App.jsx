@@ -18,7 +18,6 @@ import {
   MessageSquare,
   Heart,
   Ticket,
-  Megaphone,
 } from 'lucide-react';
 import { AuthProvider } from './contexts/AuthContext.jsx';
 import { CartProvider } from './contexts/CartContext.jsx';
@@ -71,7 +70,6 @@ import AgentMerchantDetailPage from './pages/agent/AgentMerchantDetailPage.jsx';
 import AgentProductsPage from './pages/agent/AgentProductsPage.jsx';
 import AgentOrdersPage from './pages/agent/AgentOrdersPage.jsx';
 import AgentAnalyticsPage from './pages/agent/AgentAnalyticsPage.jsx';
-import AgentCampaignsPage from './pages/agent/AgentCampaignsPage.jsx';
 
 // Super Admin Dashboard
 import AdminOverviewPage from './pages/admin/AdminOverviewPage.jsx';
@@ -87,7 +85,6 @@ import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage.jsx';
 import SystemSettingsPage from './pages/admin/SystemSettingsPage.jsx';
 import AdminSupportPage from './pages/admin/AdminSupportPage.jsx';
 import AdminVouchersPage from './pages/admin/AdminVouchersPage.jsx';
-import AdminCampaignsPage from './pages/admin/AdminCampaignsPage.jsx';
 
 const BUYER_NAV = [
   { to: '/buyer', label: '我的资料', icon: User, end: true },
@@ -115,7 +112,6 @@ const AGENT_NAV = [
   { to: '/agent/merchants/new', label: '开通商家账号', icon: UserPlus },
   { to: '/agent/products', label: '团队商品', icon: Package },
   { to: '/agent/orders', label: '团队订单', icon: ClipboardList },
-  { to: '/agent/campaigns', label: '团队运营活动', icon: Megaphone },
   { to: '/agent/analytics', label: '团队销售分析', icon: BarChart3 },
 ];
 
@@ -129,7 +125,6 @@ const ADMIN_NAV = [
   { to: '/admin/products', label: '商品监管', icon: Package },
   { to: '/admin/categories', label: '分类管理', icon: Layers },
   { to: '/admin/orders', label: '订单管理', icon: ClipboardList },
-  { to: '/admin/campaigns', label: '运营活动', icon: Megaphone },
   { to: '/admin/vouchers', label: '优惠券管理', icon: Ticket },
   { to: '/admin/support', label: '在线客服', icon: MessageSquare },
   { to: '/admin/analytics', label: '平台数据', icon: BarChart3 },
@@ -224,7 +219,6 @@ export default function App() {
               <Route path="merchants/:id" element={<AgentMerchantDetailPage />} />
               <Route path="products" element={<AgentProductsPage />} />
               <Route path="orders" element={<AgentOrdersPage />} />
-              <Route path="campaigns" element={<AgentCampaignsPage />} />
               <Route path="analytics" element={<AgentAnalyticsPage />} />
             </Route>
 
@@ -250,7 +244,6 @@ export default function App() {
               <Route path="products" element={<AdminProductsPage />} />
               <Route path="categories" element={<AdminCategoriesPage />} />
               <Route path="orders" element={<AdminOrdersPage />} />
-              <Route path="campaigns" element={<AdminCampaignsPage />} />
               <Route path="vouchers" element={<AdminVouchersPage />} />
               <Route path="support" element={<AdminSupportPage />} />
               <Route path="analytics" element={<AdminAnalyticsPage />} />

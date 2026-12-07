@@ -9,6 +9,7 @@ import {
   calcShippingFeeMYR,
   isValidMalaysiaPostcode,
 } from '../src/lib/formatters.js';
+import { PAYMENT_METHODS } from '../src/lib/constants.js';
 
 const ROOT = process.cwd();
 
@@ -125,13 +126,43 @@ test('Security check: SQL trigger forces buyer role and Edge Function binds agen
   assert.match(enhancementsSql, /protect_review_fields/);
   assert.match(enhancementsSql, /cancel_buyer_order/);
   assert.match(enhancementsSql, /confirm_buyer_delivery/);
+});
 
-  const campaignSql = fs.readFileSync(
-    path.join(ROOT, 'supabase/migrations/009_promotion_campaigns.sql'),
+test('Footer payment and logistics badges match supported Checkout and Merchant channels', () => {
+  const badgesFile = fs.readFileSync(
+    path.join(ROOT, 'src/components/layout/PaymentLogisticsBadges.jsx'),
     'utf8'
   );
-  assert.match(campaignSql, /alter table public\.product_campaigns enable row level security/i);
-  assert.match(campaignSql, /alter table public\.campaign_official_updates enable row level security/i);
-  assert.match(campaignSql, /enforce_campaign_ownership_and_merchant/);
-  assert.match(campaignSql, /enforce_official_update_permissions/);
+  const paymentSection = badgesFile.split('export const LOGISTICS_BADGES')[0];
+  const badgePaymentIds = [...paymentSection.matchAll(/id:\s*'([^']+)'/g)].map((m) => m[1]);
+  const checkoutMethodIds = new Set(PAYMENT_METHODS.map((pm) => pm.id));
+  assert.ok(badgePaymentIds.length >= 12);
+  for (const id of badgePaymentIds) {
+    assert.equal(checkoutMethodIds.has(id), true, `Payment badge ${id} must exist in PAYMENT_METHODS`);
+  }
+
+  const merchantOrdersSrc = fs.readFileSync(
+    path.join(ROOT, 'src/pages/merchant/MerchantOrdersPage.jsx'),
+    'utf8'
+  );
+  for (const courier of [
+    'SPX Express',
+    'Pos Malaysia / PosLaju',
+    'BEST Express',
+    'BEST Cargo',
+    'KEX Express',
+    'GDEX',
+    'City-Link Express',
+    'remobie',
+    'Instant Delivery (当日达)',
+    'J&T Express',
+    'Ninja Van Malaysia',
+    'DHL eCommerce',
+  ]) {
+    assert.equal(
+      merchantOrdersSrc.includes(`'${courier}'`),
+      true,
+      `Merchant couriers must support ${courier}`
+    );
+  }
 });

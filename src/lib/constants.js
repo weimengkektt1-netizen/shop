@@ -44,11 +44,21 @@ export const ORDER_STATUS_LABELS = {
 };
 
 export const PAYMENT_METHODS = [
-  { id: 'fpx', label: 'FPX 网上银行转账 (Maybank / CIMB / Public Bank)', tag: '推荐' },
-  { id: 'tng', label: "Touch 'n Go eWallet", tag: '即时到账' },
+  { id: 'fpx', label: 'FPX 网上银行转账 (全马银行通用)', tag: '推荐' },
+  { id: 'duitnow', label: 'DuitNow QR / 实时转账', tag: '秒到账' },
+  { id: 'tng', label: "Touch 'n Go eWallet", tag: '热门' },
   { id: 'grabpay', label: 'GrabPay 电子钱包', tag: '' },
-  { id: 'card', label: 'Visa / Mastercard 信用卡或扣账卡', tag: '' },
-  { id: 'cod', label: '货到付款 (Cash on Delivery)', tag: '仅限部分地区' },
+  { id: 'maybank', label: 'Maybank2u / MAE 在线支付', tag: '' },
+  { id: 'cimb', label: 'CIMB Clicks / OCTO 在线银行', tag: '' },
+  { id: 'visa', label: 'VISA 信用卡 / 扣账卡', tag: '' },
+  { id: 'mastercard', label: 'Mastercard 万事达卡', tag: '' },
+  { id: 'amex', label: 'American Express 美国运通卡', tag: '' },
+  { id: 'unionpay', label: 'UnionPay 银联卡 / 云闪付', tag: '' },
+  { id: 'gpay', label: 'Google Pay 快捷支付', tag: '' },
+  { id: 'applepay', label: 'Apple Pay 快捷支付', tag: '' },
+  { id: '7eleven', label: '7-Eleven 便利店现金代收 (7-Eleven Cash)', tag: '线下代收' },
+  { id: 'kkmart', label: 'KK Super Mart 门店现金代收', tag: '线下代收' },
+  { id: 'cod', label: '货到付款 (Cash on Delivery)', tag: '部分地区支持' },
 ];
 
 export const MALAYSIA_STATES = [
