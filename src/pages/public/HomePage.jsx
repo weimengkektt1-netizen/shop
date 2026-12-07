@@ -84,6 +84,13 @@ const HERO_SLIDES = [
 export default function HomePage() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [recentViewed] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('myyoupin_recent_viewed_v1') || '[]').slice(0, 4);
+    } catch {
+      return [];
+    }
+  });
   const [merchants, setMerchants] = useState([]);
   const [vouchers, setVouchers] = useState([]);
   const [copiedCode, setCopiedCode] = useState('');
@@ -563,6 +570,25 @@ export default function HomePage() {
           </div>
         )}
       </section>
+
+      {recentViewed.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-slate-900">最近浏览商品</h2>
+            <Link
+              to="/products"
+              className="text-xs font-semibold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"
+            >
+              发现更多好物 <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {recentViewed.map((product) => (
+              <ProductCard key={`recent-${product.id}`} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Featured Stores */}
       <section className="space-y-4">

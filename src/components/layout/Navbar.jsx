@@ -25,6 +25,15 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
   const [unreadNotif, setUnreadNotif] = useState(0);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [searchHistory, setSearchHistory] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('myyoupin_search_history_v1') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [suggestions, setSuggestions] = useState([]);
   const { isAuthenticated, user, profile, role, signOut } = useAuth();
   const { totalCount } = useCart();
   const navigate = useNavigate();
@@ -44,9 +53,37 @@ export default function Navbar() {
   const handleSearch = (e) => {
     e.preventDefault();
     const q = searchTerm.trim();
+    if (q) {
+      const next = [q, ...searchHistory.filter((h) => h !== q)].slice(0, 6);
+      setSearchHistory(next);
+      try {
+        localStorage.setItem('myyoupin_search_history_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage quota
+      }
+    }
+    setSearchFocused(false);
     navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/products');
     setMobileMenuOpen(false);
   };
+
+  useEffect(() => {
+    const q = searchTerm.trim();
+    if (q.length < 1) {
+      setSuggestions([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const { fetchProducts } = await import('../../services/catalogService.js');
+        const list = await fetchProducts({ search: q, limit: 5 });
+        setSuggestions(list.slice(0, 5));
+      } catch {
+        setSuggestions([]);
+      }
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
 
   const handleLogout = async () => {
     await signOut();
@@ -116,10 +153,63 @@ export default function Navbar() {
           <input
             type="text"
             value={searchTerm}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="搜索大马好物、品牌商家、白咖啡、数码家电..."
             className="w-full pl-4 pr-12 py-2.5 rounded-xl bg-slate-100 border border-transparent focus:bg-white focus:border-brand-500 focus:outline-none text-sm transition"
           />
+          {searchFocused && (suggestions.length > 0 || searchHistory.length > 0) && (
+            <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-3 space-y-2 text-xs">
+              {suggestions.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase px-1">推荐商品</div>
+                  {suggestions.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onMouseDown={() => navigate(`/products/${p.slug}`)}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-brand-50 text-slate-700 font-medium truncate"
+                    >
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {searchHistory.length > 0 && (
+                <div className="pt-1 border-t border-slate-100 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 px-1">
+                    <span>搜索历史</span>
+                    <button
+                      type="button"
+                      onMouseDown={() => {
+                        setSearchHistory([]);
+                        localStorage.removeItem('myyoupin_search_history_v1');
+                      }}
+                      className="text-slate-400 hover:text-rose-500"
+                    >
+                      清空
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {searchHistory.map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        onMouseDown={() => {
+                          setSearchTerm(h);
+                          navigate(`/search?q=${encodeURIComponent(h)}`);
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-brand-50 text-slate-600 font-medium"
+                      >
+                        {h}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           <button
             type="submit"
             aria-label="搜索商品"

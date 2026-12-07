@@ -389,10 +389,14 @@ export async function fetchAllCategoriesAdmin() {
 
 export async function saveCategoryAdmin(payload) {
   const client = assertSupabaseConfigured();
+  const parentId = payload.parent_id || null;
+  const level = parentId ? 2 : 1;
   if (payload.id) {
     const { data, error } = await client
       .from('categories')
       .update({
+        parent_id: parentId,
+        level,
         name: payload.name.trim(),
         slug: payload.slug?.trim() || slugify(payload.name),
         image_url: payload.image_url?.trim() || null,
@@ -409,6 +413,8 @@ export async function saveCategoryAdmin(payload) {
   const { data, error } = await client
     .from('categories')
     .insert({
+      parent_id: parentId,
+      level,
       name: payload.name.trim(),
       slug: payload.slug?.trim() || slugify(payload.name),
       image_url: payload.image_url?.trim() || null,

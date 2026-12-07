@@ -16,6 +16,7 @@ export default function ProductListPage() {
   const sort = searchParams.get('sort') || 'popular';
   const minPrice = searchParams.get('min') || '';
   const maxPrice = searchParams.get('max') || '';
+  const minRating = searchParams.get('rating') || '';
 
   useEffect(() => {
     fetchActiveCategories().then(setCategories).catch(() => {});
@@ -41,6 +42,10 @@ export default function ProductListPage() {
     };
   }, [selectedCategory, sort, minPrice, maxPrice]);
 
+  const displayedProducts = minRating
+    ? products.filter((p) => Number(p.rating_avg || 0) >= Number(minRating))
+    : products;
+
   const updateParam = (key, value) => {
     const next = new URLSearchParams(searchParams);
     if (value) next.set(key, value);
@@ -56,7 +61,7 @@ export default function ProductListPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">全部严选商品</h1>
           <p className="text-xs text-slate-500 mt-1">
-            共找到 {products.length} 件在售商品 · 货币单位 MYR (RM)
+            共找到 {displayedProducts.length} 件在售商品 · 货币单位 MYR (RM)
           </p>
         </div>
 
@@ -132,7 +137,20 @@ export default function ProductListPage() {
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-brand-500"
               />
             </div>
-            {(selectedCategory || minPrice || maxPrice) && (
+            <div className="mt-3">
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">评分筛选</label>
+              <select
+                value={minRating}
+                onChange={(e) => updateParam('rating', e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+              >
+                <option value="">全部评分</option>
+                <option value="4.5">4.5 分及以上</option>
+                <option value="4">4.0 分及以上</option>
+                <option value="3">3.0 分及以上</option>
+              </select>
+            </div>
+            {(selectedCategory || minPrice || maxPrice || minRating) && (
               <button
                 type="button"
                 onClick={() => setSearchParams({})}
@@ -155,14 +173,14 @@ export default function ProductListPage() {
                 />
               ))}
             </div>
-          ) : products.length === 0 ? (
+          ) : displayedProducts.length === 0 ? (
             <EmptyState
               title="没有符合条件的商品"
               description="请尝试切换分类或调整 RM 价格区间。"
             />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-              {products.map((product) => (
+              {displayedProducts.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>

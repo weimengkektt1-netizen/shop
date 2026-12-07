@@ -344,3 +344,23 @@ test('Milestone B: weight-based carrier shipping math, CSV helpers, after-sales 
   assert.match(m13Sql, /can_access_support_conversation/);
   assert.match(m13Sql, /merchant_batch_ship_orders/);
 });
+
+test('Milestone C: multi-variant SKU, Q&A, store followers, review moderation protection & legacy sales separation', () => {
+  const m14Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/014_milestone_c_catalog_variants_reviews_analytics.sql'),
+    'utf8'
+  );
+  for (const tbl of [
+    'product_variants',
+    'product_questions',
+    'store_followers',
+    'review_helpful_votes',
+    'review_reports',
+  ]) {
+    assert.match(m14Sql, new RegExp(`alter table public\\.${tbl} enable row level security`, 'i'));
+  }
+  assert.match(m14Sql, /protect_review_privileged_columns/);
+  assert.match(m14Sql, /import_product_legacy_sales/);
+  assert.match(m14Sql, /track_product_view/);
+  assert.match(m14Sql, /track_product_cart_add/);
+});

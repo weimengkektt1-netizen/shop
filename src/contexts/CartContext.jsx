@@ -85,6 +85,9 @@ export function CartProvider({ children }) {
           id,
           quantity,
           product_id,
+          variant_id,
+          variant_label,
+          product_variants ( id, option_name, option_value, price_myr, stock_qty, weight_grams, image_url ),
           products (
             id,
             name,
@@ -106,12 +109,25 @@ export function CartProvider({ children }) {
 
       const normalized = (rows || [])
         .filter((r) => r.products)
-        .map((r) => ({
-          id: r.id,
-          product_id: r.product_id,
-          quantity: r.quantity,
-          product: r.products,
-        }));
+        .map((r) => {
+          const pv = r.product_variants;
+          const vLabel =
+            r.variant_label || (pv ? `${pv.option_name}: ${pv.option_value}` : '');
+          return {
+            id: r.id,
+            product_id: r.product_id,
+            variant_id: r.variant_id || null,
+            variant_label: vLabel,
+            quantity: r.quantity,
+            product: {
+              ...r.products,
+              price_myr: pv?.price_myr ?? r.products.price_myr,
+              stock_qty: pv?.stock_qty ?? r.products.stock_qty,
+              weight_grams: pv?.weight_grams ?? r.products.weight_grams,
+              variant_label: vLabel,
+            },
+          };
+        });
       setItems(normalized);
     } catch (err) {
       console.error('加载购物车失败:', err);
@@ -130,12 +146,20 @@ export function CartProvider({ children }) {
   }, [isAuthenticated, user, fetchDbCart, loadGuestCart]);
 
   const addToCart = useCallback(
-    async (product, quantity = 1) => {
+    async (product, quantity = 1, variant = null) => {
       const qty = Math.max(1, Number(quantity) || 1);
+      const variantId = variant?.id || null;
+      const variantLabel = variant
+        ? `${variant.option_name || '规格'}: ${variant.option_value}`
+        : '';
+      const effectiveStock = Math.max(1, variant?.stock_qty ?? product.stock_qty ?? 99);
+
       if (isSupabaseConfigured && isAuthenticated && user && cartId) {
-        const existing = items.find((i) => i.product_id === product.id);
+        const existing = items.find(
+          (i) => i.product_id === product.id && (i.variant_id || null) === variantId
+        );
         const nextQty = (existing?.quantity || 0) + qty;
-        const maxQty = Math.min(nextQty, Math.max(1, product.stock_qty ?? 99));
+        const maxQty = Math.min(nextQty, effectiveStock);
 
         if (existing) {
           const { error } = await supabase
@@ -147,10 +171,13 @@ export function CartProvider({ children }) {
           const { error } = await supabase.from('cart_items').insert({
             cart_id: cartId,
             product_id: product.id,
+            variant_id: variantId,
+            variant_label: variantLabel,
             quantity: maxQty,
           });
           if (error) throw error;
         }
+        supabase.rpc('track_product_cart_add', { p_product_id: product.id }).catch(() => {});
         await fetchDbCart();
         return;
       }
@@ -190,7 +217,7 @@ export function CartProvider({ children }) {
     async (productId, nextQty) => {
       const qty = Math.max(1, Number(nextQty) || 1);
       if (isSupabaseConfigured && isAuthenticated && cartId) {
-        const target = items.find((i) => i.product_id === productId);
+        const target = items.find((i) => i.id === productId || i.product_id === productId);
         if (!target) return;
         const capped = Math.min(qty, Math.max(1, target.product?.stock_qty ?? 99));
         const { error } = await supabase
@@ -218,7 +245,7 @@ export function CartProvider({ children }) {
   const removeFromCart = useCallback(
     async (productId) => {
       if (isSupabaseConfigured && isAuthenticated && cartId) {
-        const target = items.find((i) => i.product_id === productId);
+        const target = items.find((i) => i.id === productId || i.product_id === productId);
         if (!target) return;
         const { error } = await supabase.from('cart_items').delete().eq('id', target.id);
         if (error) throw error;

@@ -1,4 +1,5 @@
 import { assertSupabaseConfigured, isSupabaseConfigured, supabase } from '../lib/supabase.js';
+import { validateMediaUpload } from '../lib/uploadValidation.js';
 
 export async function fetchProductReviews(productId) {
   if (!isSupabaseConfigured || !supabase || !productId) return [];
@@ -7,7 +8,8 @@ export async function fetchProductReviews(productId) {
     .select(
       `
       *,
-      profiles:buyer_id ( id, full_name, avatar_url )
+      profiles:buyer_id ( id, full_name, avatar_url ),
+      review_helpful_votes ( user_id )
     `
     )
     .eq('product_id', productId)
@@ -40,7 +42,26 @@ export async function fetchBuyerReviewableOrdersForProduct(buyerId, productId) {
   return orders.filter((o) => !reviewedIds.has(o.id));
 }
 
-export async function submitProductReview({ productId, orderId, buyerId, rating, comment }) {
+export async function uploadReviewMedia(userId, file) {
+  const client = assertSupabaseConfigured();
+  const { ext, isVideo } = validateMediaUpload(file);
+  const path = `${userId}/review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await client.storage
+    .from('merchant-assets')
+    .upload(path, file, { upsert: true, contentType: file.type });
+  if (error) throw error;
+  const { data } = client.storage.from('merchant-assets').getPublicUrl(path);
+  return { url: data.publicUrl, type: isVideo ? 'video' : 'image' };
+}
+
+export async function submitProductReview({
+  productId,
+  orderId,
+  buyerId,
+  rating,
+  comment,
+  mediaUrls = [],
+}) {
   const client = assertSupabaseConfigured();
   const { data, error } = await client
     .from('product_reviews')
@@ -50,11 +71,59 @@ export async function submitProductReview({ productId, orderId, buyerId, rating,
       buyer_id: buyerId,
       rating: Number(rating),
       comment: comment?.trim() || '',
+      media_urls: mediaUrls,
     })
     .select()
     .single();
   if (error) throw error;
   return data;
+}
+
+export async function submitFollowUpReview(reviewId, followUpComment) {
+  const client = assertSupabaseConfigured();
+  const text = followUpComment?.trim();
+  if (!text) throw new Error('请输入追评内容');
+  const { data, error } = await client
+    .from('product_reviews')
+    .update({
+      follow_up_comment: text,
+      follow_up_at: new Date().toISOString(),
+    })
+    .eq('id', reviewId)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function toggleReviewHelpful(reviewId, userId, currentlyVoted) {
+  const client = assertSupabaseConfigured();
+  if (currentlyVoted) {
+    const { error } = await client
+      .from('review_helpful_votes')
+      .delete()
+      .eq('review_id', reviewId)
+      .eq('user_id', userId);
+    if (error) throw error;
+    return false;
+  }
+  const { error } = await client
+    .from('review_helpful_votes')
+    .insert({ review_id: reviewId, user_id: userId });
+  if (error && error.code !== '23505') throw error;
+  return true;
+}
+
+export async function reportProductReview(reviewId, reporterId, reason = '广告或不当内容') {
+  const client = assertSupabaseConfigured();
+  const { error } = await client
+    .from('review_reports')
+    .insert({ review_id: reviewId, reporter_id: reporterId, reason });
+  if (error) {
+    if (error.code === '23505') throw new Error('您已举报过该条评价，平台将尽快核查');
+    throw error;
+  }
+  return true;
 }
 
 export async function fetchMerchantReviews(merchantId) {

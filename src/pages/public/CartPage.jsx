@@ -82,8 +82,9 @@ export default function CartPage() {
                   {group.items.map((item) => {
                     const product = item.product;
                     const img = getPrimaryProductImage(product);
+                    const rowKey = item.id || item.product_id;
                     return (
-                      <div key={item.product_id} className="p-4 sm:p-5 flex gap-4 items-center">
+                      <div key={rowKey} className="p-4 sm:p-5 flex gap-4 items-center">
                         <Link
                           to={`/products/${product?.slug || item.product_id}`}
                           className="w-20 h-20 rounded-xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200"
@@ -97,6 +98,11 @@ export default function CartPage() {
                           >
                             {product?.name}
                           </Link>
+                          {item.variant_label && (
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              已选规格：{item.variant_label}
+                            </div>
+                          )}
                           <div className="text-sm font-bold text-brand-600 mt-1">
                             {formatMYR(product?.price_myr)}
                           </div>
@@ -104,7 +110,7 @@ export default function CartPage() {
                             <div className="inline-flex items-center border border-slate-200 rounded-xl overflow-hidden">
                               <button
                                 type="button"
-                                onClick={() => updateQuantity(item.product_id, item.quantity - 1)}
+                                onClick={() => updateQuantity(rowKey, item.quantity - 1)}
                                 className="p-1.5 text-slate-600 hover:bg-slate-100"
                               >
                                 <Minus className="w-3.5 h-3.5" />
@@ -112,7 +118,7 @@ export default function CartPage() {
                               <span className="px-3 text-xs font-semibold">{item.quantity}</span>
                               <button
                                 type="button"
-                                onClick={() => updateQuantity(item.product_id, item.quantity + 1)}
+                                onClick={() => updateQuantity(rowKey, item.quantity + 1)}
                                 className="p-1.5 text-slate-600 hover:bg-slate-100"
                               >
                                 <Plus className="w-3.5 h-3.5" />
@@ -120,7 +126,7 @@ export default function CartPage() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => removeFromCart(item.product_id)}
+                              onClick={() => removeFromCart(rowKey)}
                               className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-rose-600 transition"
                             >
                               <Trash2 className="w-3.5 h-3.5" /> 删除

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Upload, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Upload, Plus, Trash2, Video, Layers, History } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { fetchActiveCategories } from '../../services/catalogService.js';
 import {
@@ -8,6 +8,11 @@ import {
   saveMerchantProduct,
   uploadProductMediaFile,
 } from '../../services/merchantService.js';
+import {
+  fetchAllProductVariantsMerchant,
+  importProductLegacySalesViaRpc,
+  saveProductVariantsMerchant,
+} from '../../services/catalogExtrasService.js';
 
 export default function ProductFormPage() {
   const { id } = useParams();
@@ -25,10 +30,16 @@ export default function ProductFormPage() {
     stock_qty: 20,
     low_stock_threshold: 10,
     weight_grams: 500,
+    video_url: '',
+    specs_json: [],
     status: 'active',
     description: '',
   });
+  const [variants, setVariants] = useState([]);
   const [imageUrls, setImageUrls] = useState(['']);
+  const [legacyCount, setLegacyCount] = useState('');
+  const [legacyNote, setLegacyNote] = useState('原合作平台历史累计销量迁移');
+  const [legacyMsg, setLegacyMsg] = useState('');
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -44,7 +55,10 @@ export default function ProductFormPage() {
 
   useEffect(() => {
     if (!isEdit || !merchantInfo?.id) return;
-    fetchMerchantProductById(merchantInfo.id, id).then((prod) => {
+    Promise.all([
+      fetchMerchantProductById(merchantInfo.id, id),
+      fetchAllProductVariantsMerchant(id).catch(() => []),
+    ]).then(([prod, vList]) => {
       if (!prod) return;
       setForm({
         id: prod.id,
@@ -56,9 +70,12 @@ export default function ProductFormPage() {
         stock_qty: prod.stock_qty ?? 0,
         low_stock_threshold: prod.low_stock_threshold ?? 10,
         weight_grams: prod.weight_grams ?? 500,
+        video_url: prod.video_url || '',
+        specs_json: Array.isArray(prod.specs_json) ? prod.specs_json : [],
         status: prod.status || 'active',
         description: prod.description || '',
       });
+      setVariants(vList || []);
       const imgs = (prod.product_images || [])
         .sort((a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99))
         .map((i) => i.image_url);
@@ -87,12 +104,47 @@ export default function ProductFormPage() {
     if (!merchantInfo?.id) return;
     setSaving(true);
     try {
-      await saveMerchantProduct(merchantInfo.id, form, imageUrls);
+      const savedProd = await saveMerchantProduct(merchantInfo.id, form, imageUrls);
+      if (savedProd?.id) {
+        await saveProductVariantsMerchant(merchantInfo.id, savedProd.id, variants);
+      }
       navigate('/merchant/products');
     } catch (err) {
       setError(err.message || '保存商品失败');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleVideoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !user?.id) return;
+    setUploading(true);
+    setError('');
+    try {
+      const publicUrl = await uploadProductMediaFile(user.id, file);
+      setForm((f) => ({ ...f, video_url: publicUrl }));
+    } catch (err) {
+      setError(err.message || '视频上传失败（仅支持 MP4/WebM，最大 25MB）');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleImportLegacySales = async () => {
+    if (!isEdit || !id || legacyCount === '') return;
+    setError('');
+    setLegacyMsg('');
+    try {
+      const res = await importProductLegacySalesViaRpc({
+        productId: id,
+        historicalCount: Number(legacyCount),
+        sourceNote: legacyNote,
+      });
+      setLegacyMsg(`已安全导入历史展示销量基数：${res.display_sold_count}（真实成交仍为 ${res.actual_sold_count}）`);
+    } catch (err) {
+      setError(err.message || '历史销量导入失败');
     }
   };
 
@@ -296,6 +348,196 @@ export default function ProductFormPage() {
             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
           />
         </div>
+
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <Video className="w-4 h-4 text-brand-500" /> 商品展示视频（选填 MP4 / WebM 或 URL）
+            </label>
+            <label className="text-xs text-brand-600 font-semibold cursor-pointer hover:underline">
+              上传本地视频
+              <input type="file" accept="video/mp4,video/webm" onChange={handleVideoUpload} className="hidden" />
+            </label>
+          </div>
+          <input
+            type="url"
+            value={form.video_url || ''}
+            onChange={(e) => setForm({ ...form, video_url: e.target.value })}
+            placeholder="https://...mp4（留空则仅显示商品图库）"
+            className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs"
+          />
+        </div>
+
+        {/* Multi-variant SKUs */}
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-brand-500" /> 多规格 SKU 选项（颜色 / 尺码 / 容量）
+              </div>
+              <p className="text-[11px] text-slate-500">如商品包含多个规格与不同售价/库存，可在此添加</p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setVariants((v) => [
+                  ...v,
+                  {
+                    option_name: '规格',
+                    option_value: '',
+                    sku: '',
+                    price_myr: form.price_myr || 0,
+                    stock_qty: 10,
+                    weight_grams: form.weight_grams || 500,
+                  },
+                ])
+              }
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold"
+            >
+              <Plus className="w-3.5 h-3.5" /> 添加规格
+            </button>
+          </div>
+
+          {variants.map((v, idx) => (
+            <div key={idx} className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
+              <input
+                type="text"
+                value={v.option_name}
+                onChange={(e) =>
+                  setVariants((list) => list.map((it, i) => (i === idx ? { ...it, option_name: e.target.value } : it)))
+                }
+                placeholder="属性名(如颜色)"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+              />
+              <input
+                type="text"
+                value={v.option_value}
+                onChange={(e) =>
+                  setVariants((list) => list.map((it, i) => (i === idx ? { ...it, option_value: e.target.value } : it)))
+                }
+                placeholder="规格值(如经典原味)"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+              />
+              <input
+                type="text"
+                value={v.sku || ''}
+                onChange={(e) =>
+                  setVariants((list) => list.map((it, i) => (i === idx ? { ...it, sku: e.target.value } : it)))
+                }
+                placeholder="SKU编码"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+              />
+              <input
+                type="number"
+                step="0.01"
+                value={v.price_myr}
+                onChange={(e) =>
+                  setVariants((list) => list.map((it, i) => (i === idx ? { ...it, price_myr: e.target.value } : it)))
+                }
+                placeholder="价格 MYR"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+              />
+              <input
+                type="number"
+                value={v.stock_qty}
+                onChange={(e) =>
+                  setVariants((list) => list.map((it, i) => (i === idx ? { ...it, stock_qty: e.target.value } : it)))
+                }
+                placeholder="库存"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+              />
+              <button
+                type="button"
+                onClick={() => setVariants((list) => list.filter((_, i) => i !== idx))}
+                className="text-rose-600 hover:bg-rose-50 rounded-lg font-semibold"
+              >
+                删除
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Product Specs */}
+        <div className="pt-4 border-t border-slate-100 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-800">商品参数规格（材质 / 产地 / 保修等）</span>
+            <button
+              type="button"
+              onClick={() => setForm((f) => ({ ...f, specs_json: [...(f.specs_json || []), { label: '', value: '' }] }))}
+              className="text-xs font-semibold text-brand-600 hover:underline"
+            >
+              + 添加参数行
+            </button>
+          </div>
+          {(form.specs_json || []).map((sp, idx) => (
+            <div key={idx} className="grid grid-cols-5 gap-2 text-xs">
+              <input
+                type="text"
+                value={sp.label}
+                onChange={(e) => {
+                  const next = [...form.specs_json];
+                  next[idx] = { ...next[idx], label: e.target.value };
+                  setForm({ ...form, specs_json: next });
+                }}
+                placeholder="参数名（例如 产地）"
+                className="col-span-2 px-3 py-1.5 rounded-lg border border-slate-200"
+              />
+              <input
+                type="text"
+                value={sp.value}
+                onChange={(e) => {
+                  const next = [...form.specs_json];
+                  next[idx] = { ...next[idx], value: e.target.value };
+                  setForm({ ...form, specs_json: next });
+                }}
+                placeholder="参数值（例如 马来西亚霹雳州）"
+                className="col-span-2 px-3 py-1.5 rounded-lg border border-slate-200"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setForm({ ...form, specs_json: form.specs_json.filter((_, i) => i !== idx) })
+                }
+                className="text-rose-500 text-xs font-semibold"
+              >
+                移除
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {isEdit && (
+          <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2 text-xs">
+            <div className="font-bold text-amber-900 flex items-center gap-1.5">
+              <History className="w-4 h-4" /> 外部平台历史销量安全导入（独立展示 · 严禁篡改真实订单成交数）
+            </div>
+            {legacyMsg && <div className="text-emerald-700 font-semibold">{legacyMsg}</div>}
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="number"
+                min="0"
+                value={legacyCount}
+                onChange={(e) => setLegacyCount(e.target.value)}
+                placeholder="历史销量数字"
+                className="w-36 px-3 py-1.5 rounded-lg border border-amber-200 bg-white"
+              />
+              <input
+                type="text"
+                value={legacyNote}
+                onChange={(e) => setLegacyNote(e.target.value)}
+                placeholder="来源备注（如 Shopee 老店迁移）"
+                className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg border border-amber-200 bg-white"
+              />
+              <button
+                type="button"
+                onClick={handleImportLegacySales}
+                className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-semibold"
+              >
+                导入展示基数
+              </button>
+            </div>
+          </div>
+        )}
 
         <button
           type="submit"

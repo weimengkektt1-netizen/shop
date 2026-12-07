@@ -12,13 +12,28 @@ import {
   ArrowLeft,
   Heart,
   MessageSquare,
+  ThumbsUp,
+  Flag,
+  Share2,
+  Video,
+  ImagePlus,
 } from 'lucide-react';
 import { fetchProductBySlugOrId } from '../../services/catalogService.js';
+import {
+  checkIsFollowingStore,
+  fetchProductVariants,
+  toggleStoreFollow,
+  trackProductView,
+} from '../../services/catalogExtrasService.js';
 import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import {
   fetchBuyerReviewableOrdersForProduct,
   fetchProductReviews,
+  reportProductReview,
+  submitFollowUpReview,
   submitProductReview,
+  toggleReviewHelpful,
+  uploadReviewMedia,
 } from '../../services/reviewService.js';
 import { calcDiscountPercent, formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -26,6 +41,7 @@ import { useCart } from '../../contexts/CartContext.jsx';
 import { useWishlist } from '../../contexts/WishlistContext.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import StarRating from '../../components/common/StarRating.jsx';
+import ProductQnaSection from '../../components/storefront/ProductQnaSection.jsx';
 
 export default function ProductDetailPage() {
   const { slug } = useParams();
@@ -35,6 +51,11 @@ export default function ProductDetailPage() {
   const { isWishlisted, toggleWishlist } = useWishlist();
 
   const [product, setProduct] = useState(null);
+  const [variants, setVariants] = useState([]);
+  const [selectedVariant, setSelectedVariant] = useState(null);
+  const [followingStore, setFollowingStore] = useState(false);
+  const [showVideo, setShowVideo] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [reviews, setReviews] = useState([]);
   const [reviewableOrders, setReviewableOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +67,9 @@ export default function ProductDetailPage() {
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
+  const [reviewMedia, setReviewMedia] = useState([]);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [followUpDraft, setFollowUpDraft] = useState({});
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewError, setReviewError] = useState('');
 
@@ -82,7 +106,31 @@ export default function ProductDetailPage() {
           primary?.image_url ||
             'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80'
         );
-        if (data?.id) loadReviews(data.id);
+        setShowVideo(false);
+        setSelectedVariant(null);
+        if (data?.id) {
+          loadReviews(data.id);
+          trackProductView(data.id);
+          try {
+            const prev = JSON.parse(localStorage.getItem('myyoupin_recent_viewed_v1') || '[]');
+            const next = [data, ...prev.filter((p) => p.id !== data.id)].slice(0, 8);
+            localStorage.setItem('myyoupin_recent_viewed_v1', JSON.stringify(next));
+          } catch {
+            // ignore storage errors
+          }
+          fetchProductVariants(data.id)
+            .then((vList) => {
+              if (!active) return;
+              setVariants(vList);
+              if (vList.length > 0) setSelectedVariant(vList[0]);
+            })
+            .catch(() => {});
+          if (data.merchant_id && isAuthenticated && user?.id) {
+            checkIsFollowingStore(data.merchant_id, user.id)
+              .then((f) => active && setFollowingStore(f))
+              .catch(() => {});
+          }
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -137,27 +185,65 @@ export default function ProductDetailPage() {
   const images = [...(product.product_images || [])].sort(
     (a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99)
   );
-  const discount = calcDiscountPercent(product.price_myr, product.compare_at_price_myr);
-  const outOfStock = (product.stock_qty ?? 0) <= 0;
+  const effectivePrice = Number(selectedVariant?.price_myr ?? product.price_myr);
+  const effectiveStock = selectedVariant?.stock_qty ?? product.stock_qty ?? 0;
+  const effectiveSku = selectedVariant?.sku || product.sku;
+  const discount = calcDiscountPercent(effectivePrice, product.compare_at_price_myr);
+  const outOfStock = effectiveStock <= 0;
   const wishlisted = isWishlisted(product.id);
   const salesInfo = getSalesDisplayInfo(product);
 
   const handleAdd = async () => {
     if (outOfStock) return;
-    await addToCart(product, qty);
+    await addToCart(product, qty, selectedVariant);
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 1800);
   };
 
   const handleBuyNow = async () => {
     if (outOfStock) return;
-    await addToCart(product, qty);
+    await addToCart(product, qty, selectedVariant);
     navigate('/cart');
   };
 
   const handleToggleWishlist = async () => {
     const res = await toggleWishlist(product.id);
     if (res?.requiresAuth) navigate('/login');
+  };
+
+  const handleToggleFollow = async () => {
+    if (!isAuthenticated || !user?.id) {
+      navigate('/login');
+      return;
+    }
+    const next = await toggleStoreFollow(merchant.id, user.id, followingStore);
+    setFollowingStore(next);
+  };
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1600);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleUploadReviewMedia = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !user?.id) return;
+    setUploadingMedia(true);
+    setReviewError('');
+    try {
+      const uploaded = await uploadReviewMedia(user.id, file);
+      setReviewMedia((prev) => [...prev, uploaded]);
+    } catch (err) {
+      setReviewError(err.message || '媒体文件上传失败');
+    } finally {
+      setUploadingMedia(false);
+      e.target.value = '';
+    }
   };
 
   const handleSubmitReview = async (e) => {
@@ -172,8 +258,10 @@ export default function ProductDetailPage() {
         buyerId: user.id,
         rating,
         comment,
+        mediaUrls: reviewMedia,
       });
       setComment('');
+      setReviewMedia([]);
       setRating(5);
       await loadReviews(product.id);
     } catch (err) {
@@ -181,6 +269,38 @@ export default function ProductDetailPage() {
     } finally {
       setSubmittingReview(false);
     }
+  };
+
+  const handleHelpful = async (rev) => {
+    if (!isAuthenticated || !user?.id) {
+      navigate('/login');
+      return;
+    }
+    const voted = (rev.review_helpful_votes || []).some((v) => v.user_id === user.id);
+    await toggleReviewHelpful(rev.id, user.id, voted);
+    await loadReviews(product.id);
+  };
+
+  const handleReportReview = async (rev) => {
+    if (!isAuthenticated || !user?.id) {
+      navigate('/login');
+      return;
+    }
+    try {
+      await reportProductReview(rev.id, user.id, '广告、虚假或不当内容');
+      window.alert('已提交举报，平台审核人员将尽快处理。');
+      await loadReviews(product.id);
+    } catch (err) {
+      window.alert(err.message || '举报提交失败');
+    }
+  };
+
+  const handleFollowUp = async (revId) => {
+    const txt = followUpDraft[revId];
+    if (!txt?.trim()) return;
+    await submitFollowUpReview(revId, txt);
+    setFollowUpDraft((p) => ({ ...p, [revId]: '' }));
+    await loadReviews(product.id);
   };
 
   return (
@@ -205,29 +325,51 @@ export default function ProductDetailPage() {
       </div>
 
       <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 shadow-card grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Image Gallery */}
+        {/* Image & Video Gallery */}
         <div className="lg:col-span-5 space-y-3">
-          <div className="aspect-square rounded-2xl bg-slate-100 overflow-hidden border border-slate-200">
-            <img src={activeImage} alt={product.name} className="w-full h-full object-cover" />
+          <div className="aspect-square rounded-2xl bg-slate-100 overflow-hidden border border-slate-200 relative">
+            {showVideo && product.video_url ? (
+              <video
+                src={product.video_url}
+                controls
+                className="w-full h-full object-contain bg-black"
+              />
+            ) : (
+              <img src={activeImage} alt={product.name} className="w-full h-full object-cover" />
+            )}
           </div>
-          {images.length > 1 && (
-            <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-              {images.map((img) => (
-                <button
-                  key={img.id}
-                  type="button"
-                  onClick={() => setActiveImage(img.image_url)}
-                  className={`w-16 h-16 rounded-xl overflow-hidden border-2 shrink-0 transition ${
-                    activeImage === img.image_url
-                      ? 'border-brand-500'
-                      : 'border-slate-200 opacity-75 hover:opacity-100'
-                  }`}
-                >
-                  <img src={img.image_url} alt="" className="w-full h-full object-cover" />
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+            {product.video_url && (
+              <button
+                type="button"
+                onClick={() => setShowVideo(true)}
+                className={`w-16 h-16 rounded-xl border-2 shrink-0 flex flex-col items-center justify-center text-[10px] font-bold transition ${
+                  showVideo
+                    ? 'border-brand-500 bg-brand-50 text-brand-600'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
+                }`}
+              >
+                <Video className="w-5 h-5 mb-0.5" /> 视频
+              </button>
+            )}
+            {images.map((img) => (
+              <button
+                key={img.id}
+                type="button"
+                onClick={() => {
+                  setShowVideo(false);
+                  setActiveImage(img.image_url);
+                }}
+                className={`w-16 h-16 rounded-xl overflow-hidden border-2 shrink-0 transition ${
+                  !showVideo && activeImage === img.image_url
+                    ? 'border-brand-500'
+                    : 'border-slate-200 opacity-75 hover:opacity-100'
+                }`}
+              >
+                <img src={img.image_url} alt="" className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Details */}
@@ -240,22 +382,32 @@ export default function ProductDetailPage() {
                     {category.name}
                   </span>
                 )}
-                {product.sku && (
-                  <span className="text-xs text-slate-400 font-mono">SKU: {product.sku}</span>
+                {effectiveSku && (
+                  <span className="text-xs text-slate-400 font-mono">SKU: {effectiveSku}</span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={handleToggleWishlist}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition ${
-                  wishlisted
-                    ? 'bg-rose-50 border-rose-200 text-rose-600'
-                    : 'bg-white border-slate-200 text-slate-600 hover:border-rose-300 hover:text-rose-600'
-                }`}
-              >
-                <Heart className={`w-3.5 h-3.5 ${wishlisted ? 'fill-rose-500' : ''}`} />
-                {wishlisted ? '已收藏' : '加入收藏'}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-semibold transition"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  {copiedLink ? '已复制链接' : '分享'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleWishlist}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition ${
+                    wishlisted
+                      ? 'bg-rose-50 border-rose-200 text-rose-600'
+                      : 'bg-white border-slate-200 text-slate-600 hover:border-rose-300 hover:text-rose-600'
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${wishlisted ? 'fill-rose-500' : ''}`} />
+                  {wishlisted ? '已收藏' : '加入收藏'}
+                </button>
+              </div>
             </div>
 
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
@@ -303,9 +455,9 @@ export default function ProductDetailPage() {
 
             <div className="bg-slate-50 border border-slate-200/70 rounded-2xl p-4 flex flex-wrap items-baseline gap-3">
               <span className="text-3xl font-extrabold text-brand-600">
-                {formatMYR(product.price_myr)}
+                {formatMYR(effectivePrice)}
               </span>
-              {Number(product.compare_at_price_myr) > Number(product.price_myr) && (
+              {Number(product.compare_at_price_myr) > effectivePrice && (
                 <>
                   <span className="text-sm text-slate-400 line-through">
                     {formatMYR(product.compare_at_price_myr)}
@@ -316,13 +468,57 @@ export default function ProductDetailPage() {
                 </>
               )}
               <span className="ml-auto text-xs text-slate-500">
-                库存 {product.stock_qty ?? 0} 件
+                库存 {effectiveStock} 件
               </span>
             </div>
+
+            {variants.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-800">
+                  选择{variants[0]?.option_name || '规格'}：
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {variants.map((v) => {
+                    const activeVar = selectedVariant?.id === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedVariant(v);
+                          if (v.image_url) {
+                            setShowVideo(false);
+                            setActiveImage(v.image_url);
+                          }
+                        }}
+                        className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition ${
+                          activeVar
+                            ? 'border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500/20'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        {v.option_value} · {formatMYR(v.price_myr)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
               {product.description || '马来西亚严选认证好物，品质保障。'}
             </p>
+
+            {Array.isArray(product.specs_json) && product.specs_json.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-xs">
+                {product.specs_json.map((sp, i) => (
+                  <div key={i}>
+                    <span className="text-slate-400">{sp.label}：</span>
+                    <span className="font-semibold text-slate-800">{sp.value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600">
               <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/60">
@@ -351,7 +547,7 @@ export default function ProductDetailPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    setQty((q) => Math.min(Math.max(1, product.stock_qty ?? 1), q + 1))
+                    setQty((q) => Math.min(Math.max(1, effectiveStock), q + 1))
                   }
                   className="p-2.5 text-slate-600 hover:bg-slate-100"
                 >
@@ -421,14 +617,31 @@ export default function ProductDetailPage() {
               )}
             </div>
           </div>
-          <Link
-            to={`/stores/${merchant.slug}`}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 hover:border-brand-500 hover:text-brand-600 text-sm font-semibold text-slate-700 transition text-center shrink-0"
-          >
-            进店逛逛
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleFollow}
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-semibold transition ${
+                followingStore
+                  ? 'bg-rose-50 border-rose-200 text-rose-600'
+                  : 'bg-brand-500 border-brand-500 text-white hover:bg-brand-600'
+              }`}
+            >
+              <Heart className={`w-3.5 h-3.5 ${followingStore ? 'fill-rose-500' : ''}`} />
+              {followingStore ? '已关注店铺' : '关注店铺'}
+            </button>
+            <Link
+              to={`/stores/${merchant.slug}`}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 hover:border-brand-500 hover:text-brand-600 text-sm font-semibold text-slate-700 transition text-center"
+            >
+              进店逛逛
+            </Link>
+          </div>
         </div>
       )}
+
+      {/* Product Q&A */}
+      <ProductQnaSection productId={product.id} merchantId={product.merchant_id} />
 
       {/* Product Reviews Section */}
       <section className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-card space-y-6">
@@ -507,13 +720,33 @@ export default function ProductDetailPage() {
               placeholder="分享您的开箱体验、品质感受与发货速度，帮助更多马来西亚买家参考..."
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-brand-500"
             />
-            <button
-              type="submit"
-              disabled={submittingReview}
-              className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition disabled:opacity-50"
-            >
-              {submittingReview ? '提交中...' : '发布商品评价'}
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer text-xs font-semibold">
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  {uploadingMedia ? '上传中...' : '晒图 / 上传开箱视频'}
+                  <input
+                    type="file"
+                    accept="image/*,video/mp4,video/webm"
+                    onChange={handleUploadReviewMedia}
+                    disabled={uploadingMedia}
+                    className="hidden"
+                  />
+                </label>
+                {reviewMedia.map((m, idx) => (
+                  <span key={idx} className="text-[11px] px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                    {m.type === 'video' ? '视频' : '图片'}#{idx + 1}
+                  </span>
+                ))}
+              </div>
+              <button
+                type="submit"
+                disabled={submittingReview || uploadingMedia}
+                className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition disabled:opacity-50"
+              >
+                {submittingReview ? '提交中...' : '发布商品评价'}
+              </button>
+            </div>
           </form>
         )}
 
@@ -532,8 +765,11 @@ export default function ProductDetailPage() {
                       {(rev.profiles?.full_name || 'M').slice(0, 1).toUpperCase()}
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-slate-900">
-                        {rev.profiles?.full_name || '认证买家'}
+                      <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <span>{rev.profiles?.full_name || '认证买家'}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
+                          已验证购买
+                        </span>
                       </div>
                       <StarRating value={rev.rating} size="sm" />
                     </div>
@@ -543,6 +779,59 @@ export default function ProductDetailPage() {
                   </span>
                 </div>
                 <p className="text-sm text-slate-700 leading-relaxed pl-10">{rev.comment}</p>
+                {Array.isArray(rev.media_urls) && rev.media_urls.length > 0 && (
+                  <div className="pl-10 flex flex-wrap gap-2">
+                    {rev.media_urls.map((m, i) =>
+                      m.type === 'video' ? (
+                        <video key={i} src={m.url} controls className="w-40 h-28 rounded-lg bg-black" />
+                      ) : (
+                        <a key={i} href={m.url} target="_blank" rel="noreferrer">
+                          <img src={m.url} alt="" className="w-16 h-16 rounded-lg object-cover border border-slate-200" />
+                        </a>
+                      )
+                    )}
+                  </div>
+                )}
+                {rev.follow_up_comment && (
+                  <div className="ml-10 p-3 rounded-xl bg-amber-50/70 border border-amber-200/70 text-xs space-y-1">
+                    <div className="font-bold text-amber-800">买家追评：</div>
+                    <p className="text-slate-700">{rev.follow_up_comment}</p>
+                  </div>
+                )}
+                {rev.buyer_id === user?.id && !rev.follow_up_comment && (
+                  <div className="ml-10 flex gap-2 text-xs">
+                    <input
+                      type="text"
+                      value={followUpDraft[rev.id] || ''}
+                      onChange={(e) => setFollowUpDraft((p) => ({ ...p, [rev.id]: e.target.value }))}
+                      placeholder="补充使用追评..."
+                      className="flex-1 px-3 py-1 rounded-lg border border-slate-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleFollowUp(rev.id)}
+                      className="px-3 py-1 rounded-lg bg-slate-900 text-white font-semibold"
+                    >
+                      发布追评
+                    </button>
+                  </div>
+                )}
+                <div className="pl-10 flex items-center gap-4 text-[11px] text-slate-500">
+                  <button
+                    type="button"
+                    onClick={() => handleHelpful(rev)}
+                    className="inline-flex items-center gap-1 hover:text-brand-600"
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5" /> 有用 ({rev.helpful_count || 0})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleReportReview(rev)}
+                    className="inline-flex items-center gap-1 hover:text-rose-600"
+                  >
+                    <Flag className="w-3.5 h-3.5" /> 举报评价
+                  </button>
+                </div>
                 {rev.merchant_reply && (
                   <div className="ml-10 p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs space-y-1">
                     <div className="font-bold text-slate-800">商家回复：</div>

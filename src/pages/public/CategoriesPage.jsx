@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { fetchActiveCategories } from '../../services/catalogService.js';
@@ -14,13 +14,18 @@ export default function CategoriesPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const topCategories = useMemo(
+    () => categories.filter((c) => !c.parent_id),
+    [categories]
+  );
+
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
       <SupabaseNoticeBanner compact />
       <div>
         <h1 className="text-2xl font-bold text-slate-900">全部分类导航</h1>
         <p className="text-sm text-slate-500 mt-1">
-          探索大马优品 MYYouPin 严选生活类目
+          探索大马优品 MYYouPin 严选多级生活类目
         </p>
       </div>
 
@@ -32,36 +37,57 @@ export default function CategoriesPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {categories.map((cat) => (
-            <Link
-              key={cat.id}
-              to={`/products?category=${encodeURIComponent(cat.slug)}`}
-              className="group bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover transition flex items-center gap-4 p-4"
-            >
-              <div className="w-24 h-24 rounded-2xl bg-slate-100 overflow-hidden shrink-0">
-                {cat.image_url ? (
-                  <img
-                    src={cat.image_url}
-                    alt={cat.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-400 text-sm font-bold">
-                    {cat.name.slice(0, 2)}
+          {topCategories.map((cat) => {
+            const subcats = categories.filter((c) => c.parent_id === cat.id);
+            return (
+              <div
+                key={cat.id}
+                className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover transition p-4 space-y-3"
+              >
+                <Link
+                  to={`/products?category=${encodeURIComponent(cat.slug)}`}
+                  className="group flex items-center gap-4"
+                >
+                  <div className="w-20 h-20 rounded-2xl bg-slate-100 overflow-hidden shrink-0">
+                    {cat.image_url ? (
+                      <img
+                        src={cat.image_url}
+                        alt={cat.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-slate-400 text-sm font-bold">
+                        {cat.name.slice(0, 2)}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h2 className="text-base font-bold text-slate-900 group-hover:text-brand-600 transition">
+                      {cat.name}
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">查看该类目下所有严选商品</p>
+                    <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand-600">
+                      立即逛逛 <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </Link>
+
+                {subcats.length > 0 && (
+                  <div className="pt-2.5 border-t border-slate-100 flex flex-wrap gap-1.5">
+                    {subcats.map((sub) => (
+                      <Link
+                        key={sub.id}
+                        to={`/products?category=${encodeURIComponent(sub.slug)}`}
+                        className="px-2.5 py-1 rounded-full bg-slate-50 hover:bg-brand-50 text-slate-600 hover:text-brand-700 border border-slate-200 text-[11px] font-medium transition"
+                      >
+                        {sub.name}
+                      </Link>
+                    ))}
                   </div>
                 )}
               </div>
-              <div className="flex-1 min-w-0">
-                <h2 className="text-base font-bold text-slate-900 group-hover:text-brand-600 transition">
-                  {cat.name}
-                </h2>
-                <p className="text-xs text-slate-500 mt-1">查看该类目下所有严选商品</p>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand-600">
-                  立即逛逛 <ArrowRight className="w-3.5 h-3.5" />
-                </span>
-              </div>
-            </Link>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

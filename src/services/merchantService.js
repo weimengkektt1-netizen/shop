@@ -112,6 +112,10 @@ export async function saveMerchantProduct(merchantId, productPayload, imageUrls 
         stock_qty: Number(productPayload.stock_qty || 0),
         low_stock_threshold: Number(productPayload.low_stock_threshold || 10),
         weight_grams: Number(productPayload.weight_grams || 500),
+        video_url: productPayload.video_url?.trim() || '',
+        specs_json: Array.isArray(productPayload.specs_json)
+          ? productPayload.specs_json.filter((s) => s.label?.trim() && s.value?.trim())
+          : [],
         status: productPayload.status || 'active',
       })
       .eq('id', productPayload.id)
@@ -140,6 +144,10 @@ export async function saveMerchantProduct(merchantId, productPayload, imageUrls 
         stock_qty: Number(productPayload.stock_qty || 0),
         low_stock_threshold: Number(productPayload.low_stock_threshold || 10),
         weight_grams: Number(productPayload.weight_grams || 500),
+        video_url: productPayload.video_url?.trim() || '',
+        specs_json: Array.isArray(productPayload.specs_json)
+          ? productPayload.specs_json.filter((s) => s.label?.trim() && s.value?.trim())
+          : [],
         status: productPayload.status || 'active',
       })
       .select()

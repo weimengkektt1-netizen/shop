@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, FolderTree } from 'lucide-react';
 import {
   deleteCategoryAdmin,
   fetchAllCategoriesAdmin,
@@ -9,6 +9,7 @@ import {
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState([]);
   const [form, setForm] = useState({
+    parent_id: '',
     name: '',
     slug: '',
     image_url: '',
@@ -26,12 +27,15 @@ export default function AdminCategoriesPage() {
     load();
   }, []);
 
+  const topCategories = categories.filter((c) => !c.parent_id);
+  const nameById = new Map(categories.map((c) => [c.id, c.name]));
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
       await saveCategoryAdmin(form);
-      setForm({ name: '', slug: '', image_url: '', sort_order: 10, is_active: true });
+      setForm({ parent_id: '', name: '', slug: '', image_url: '', sort_order: 10, is_active: true });
       await load();
     } finally {
       setSaving(false);
@@ -52,14 +56,31 @@ export default function AdminCategoriesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-bold text-slate-900">商品分类管理</h2>
-        <p className="text-xs text-slate-500">管理商城类目导航名称、排序与展示状态</p>
+        <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <FolderTree className="w-5 h-5 text-brand-500" /> 多级商品分类管理
+        </h2>
+        <p className="text-xs text-slate-500">支持配置一级主分类及二级细分子类目、排序与展示状态</p>
       </div>
 
       <form
         onSubmit={handleSubmit}
-        className="bg-white border border-slate-200 rounded-2xl p-5 shadow-card grid grid-cols-1 sm:grid-cols-5 gap-3 items-end text-xs"
+        className="bg-white border border-slate-200 rounded-2xl p-5 shadow-card grid grid-cols-1 sm:grid-cols-6 gap-3 items-end text-xs"
       >
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">所属上级分类</label>
+          <select
+            value={form.parent_id}
+            onChange={(e) => setForm({ ...form, parent_id: e.target.value })}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+          >
+            <option value="">作为一级主分类</option>
+            {topCategories.map((c) => (
+              <option key={c.id} value={c.id}>
+                子属于：{c.name}
+              </option>
+            ))}
+          </select>
+        </div>
         <div>
           <label className="block font-semibold text-slate-700 mb-1">分类名称 *</label>
           <input
@@ -67,7 +88,7 @@ export default function AdminCategoriesPage() {
             required
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            placeholder="例如：母婴亲子"
+            placeholder="例如：智能手机 / 白咖啡"
             className="w-full px-3 py-2 rounded-xl border border-slate-200"
           />
         </div>
@@ -77,7 +98,7 @@ export default function AdminCategoriesPage() {
             type="text"
             value={form.slug}
             onChange={(e) => setForm({ ...form, slug: e.target.value })}
-            placeholder="baby-kids"
+            placeholder="smartphones"
             className="w-full px-3 py-2 rounded-xl border border-slate-200"
           />
         </div>
@@ -113,7 +134,7 @@ export default function AdminCategoriesPage() {
         <table className="w-full text-left text-xs">
           <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
             <tr>
-              <th className="px-4 py-3">分类名称</th>
+              <th className="px-4 py-3">分类名称 / 层级</th>
               <th className="px-4 py-3">Slug</th>
               <th className="px-4 py-3">排序</th>
               <th className="px-4 py-3">状态</th>
@@ -123,7 +144,16 @@ export default function AdminCategoriesPage() {
           <tbody className="divide-y divide-slate-100">
             {categories.map((c) => (
               <tr key={c.id}>
-                <td className="px-4 py-3 font-semibold text-slate-900">{c.name}</td>
+                <td className="px-4 py-3 font-semibold text-slate-900">
+                  {c.parent_id ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="text-slate-400">└ {nameById.get(c.parent_id) || '主分类'} /</span>
+                      <span>{c.name}</span>
+                    </span>
+                  ) : (
+                    <span>{c.name}</span>
+                  )}
+                </td>
                 <td className="px-4 py-3 font-mono text-slate-500">{c.slug}</td>
                 <td className="px-4 py-3">{c.sort_order}</td>
                 <td className="px-4 py-3">
