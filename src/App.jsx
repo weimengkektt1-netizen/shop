@@ -22,10 +22,12 @@ import {
   ShieldAlert,
   Bell,
   Gavel,
+  Flame,
 } from 'lucide-react';
 import { AuthProvider } from './contexts/AuthContext.jsx';
 import { CartProvider } from './contexts/CartContext.jsx';
 import { WishlistProvider } from './contexts/WishlistContext.jsx';
+import { LanguageProvider } from './contexts/LanguageContext.jsx';
 import { ROLES } from './lib/constants.js';
 
 import StorefrontLayout from './components/layout/StorefrontLayout.jsx';
@@ -73,6 +75,7 @@ import MerchantReviewsPage from './pages/merchant/MerchantReviewsPage.jsx';
 import MerchantWalletPage from './pages/merchant/MerchantWalletPage.jsx';
 import MerchantAfterSalesPage from './pages/merchant/MerchantAfterSalesPage.jsx';
 import MerchantSupportPage from './pages/merchant/MerchantSupportPage.jsx';
+import MerchantPromotionsPage from './pages/merchant/MerchantPromotionsPage.jsx';
 
 // Agent Admin Dashboard
 import AgentTeamOverviewPage from './pages/agent/AgentTeamOverviewPage.jsx';
@@ -84,6 +87,7 @@ import AgentOrdersPage from './pages/agent/AgentOrdersPage.jsx';
 import AgentAnalyticsPage from './pages/agent/AgentAnalyticsPage.jsx';
 import AgentFinancePage from './pages/agent/AgentFinancePage.jsx';
 import AgentSupportPage from './pages/agent/AgentSupportPage.jsx';
+import AgentPromotionsPage from './pages/agent/AgentPromotionsPage.jsx';
 
 // Super Admin Dashboard
 import AdminOverviewPage from './pages/admin/AdminOverviewPage.jsx';
@@ -124,6 +128,7 @@ const MERCHANT_NAV = [
   { to: '/merchant/orders', label: '订单管理', icon: ClipboardList },
   { to: '/merchant/after-sales', label: '售后退款', icon: Gavel },
   { to: '/merchant/reviews', label: '评价回复', icon: MessageSquare },
+  { to: '/merchant/promotions', label: '促销与优惠券', icon: Flame },
   { to: '/merchant/wallet', label: '资金钱包', icon: Wallet },
   { to: '/merchant/analytics', label: '销售分析', icon: BarChart3 },
   { to: '/merchant/notifications', label: '消息通知', icon: Bell },
@@ -137,6 +142,7 @@ const AGENT_NAV = [
   { to: '/agent/products', label: '团队商品', icon: Package },
   { to: '/agent/orders', label: '团队订单', icon: ClipboardList },
   { to: '/agent/finance', label: '团队佣金钱包', icon: Wallet },
+  { to: '/agent/promotions', label: '团队促销发券', icon: Flame },
   { to: '/agent/analytics', label: '团队销售分析', icon: BarChart3 },
   { to: '/agent/notifications', label: '公告与通知', icon: Bell },
   { to: '/agent/support', label: '商家与总部沟通', icon: Headphones },
@@ -164,7 +170,8 @@ const ADMIN_NAV = [
 
 export default function App() {
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
+    <LanguageProvider>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AuthProvider>
         <CartProvider>
           <WishlistProvider>
@@ -233,6 +240,7 @@ export default function App() {
               <Route path="inventory" element={<InventoryPage />} />
               <Route path="orders" element={<MerchantOrdersPage />} />
               <Route path="reviews" element={<MerchantReviewsPage />} />
+              <Route path="promotions" element={<MerchantPromotionsPage />} />
               <Route path="wallet" element={<MerchantWalletPage />} />
               <Route path="after-sales" element={<MerchantAfterSalesPage />} />
               <Route path="notifications" element={<NotificationCenterPanel />} />
@@ -260,6 +268,7 @@ export default function App() {
               <Route path="products" element={<AgentProductsPage />} />
               <Route path="orders" element={<AgentOrdersPage />} />
               <Route path="finance" element={<AgentFinancePage />} />
+              <Route path="promotions" element={<AgentPromotionsPage />} />
               <Route path="notifications" element={<NotificationCenterPanel />} />
               <Route path="support" element={<AgentSupportPage />} />
               <Route path="analytics" element={<AgentAnalyticsPage />} />
@@ -303,5 +312,6 @@ export default function App() {
         </CartProvider>
       </AuthProvider>
     </BrowserRouter>
+    </LanguageProvider>
   );
 }

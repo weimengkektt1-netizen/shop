@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, Ticket } from 'lucide-react';
+import { Plus, Trash2, Ticket, Flame } from 'lucide-react';
 import {
   deleteVoucherAdmin,
   fetchAllVouchersAdmin,
   saveVoucherAdmin,
 } from '../../services/voucherService.js';
 import { formatMYR } from '../../lib/formatters.js';
+import PromotionsManagePanel from '../../components/promotions/PromotionsManagePanel.jsx';
 
 const EMPTY_FORM = {
   code: '',
@@ -20,6 +21,7 @@ const EMPTY_FORM = {
 };
 
 export default function AdminVouchersPage() {
+  const [subTab, setSubTab] = useState('vouchers');
   const [vouchers, setVouchers] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -62,15 +64,42 @@ export default function AdminVouchersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-          <Ticket className="w-5 h-5 text-brand-500" />
-          平台优惠券管理
-        </h2>
-        <p className="text-xs text-slate-500">
-          创建满减券或折扣券，结账时由数据库 `place_order` 事务自动核销
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <Ticket className="w-5 h-5 text-brand-500" />
+            全平台优惠券与限时闪购营销中心
+          </h2>
+          <p className="text-xs text-slate-500">
+            创建满减券、折扣券、免邮券及全站限时闪购活动，结账时由 `place_order` 事务自动核销
+          </p>
+        </div>
+        <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setSubTab('vouchers')}
+            className={`px-3.5 py-1.5 rounded-lg transition ${
+              subTab === 'vouchers' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+            }`}
+          >
+            全平台优惠券列表
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('flash')}
+            className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg transition ${
+              subTab === 'flash' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+            }`}
+          >
+            <Flame className="w-3.5 h-3.5 text-brand-500" /> 限时闪购与定向发券
+          </button>
+        </div>
       </div>
+
+      {subTab === 'flash' ? (
+        <PromotionsManagePanel roleMode="super_admin" />
+      ) : (
+        <>
 
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
@@ -230,6 +259,8 @@ export default function AdminVouchersPage() {
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

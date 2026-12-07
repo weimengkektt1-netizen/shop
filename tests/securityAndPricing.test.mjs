@@ -364,3 +364,24 @@ test('Milestone C: multi-variant SKU, Q&A, store followers, review moderation pr
   assert.match(m14Sql, /track_product_view/);
   assert.match(m14Sql, /track_product_cart_add/);
 });
+
+test('Milestone D: promotions flash sale, scoped vouchers, loyalty points redemption, login logs & CMS security', () => {
+  const m15Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/015_milestone_d_promotions_loyalty_cms_security.sql'),
+    'utf8'
+  );
+  for (const tbl of [
+    'promotions',
+    'promotion_items',
+    'loyalty_accounts',
+    'loyalty_transactions',
+    'login_logs',
+  ]) {
+    assert.match(m15Sql, new RegExp(`alter table public\\.${tbl} enable row level security`, 'i'));
+  }
+  assert.match(m15Sql, /redeem_loyalty_points/);
+  assert.match(m15Sql, /award_loyalty_on_delivery/);
+  assert.match(m15Sql, /record_login_log/);
+  assert.match(m15Sql, /deactivate_own_account/);
+  assert.match(m15Sql, /v_voucher_cat = 'first_order'/);
+});

@@ -24,6 +24,7 @@ import {
   getPrimaryProductImage,
 } from '../../services/catalogService.js';
 import { fetchActiveVouchers } from '../../services/voucherService.js';
+import { fetchActiveFlashSales } from '../../services/promotionLoyaltyService.js';
 import { formatMYR } from '../../lib/formatters.js';
 import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { openSupportChatWidget } from '../../components/support/SupportChatWidget.jsx';
@@ -93,6 +94,7 @@ export default function HomePage() {
   });
   const [merchants, setMerchants] = useState([]);
   const [vouchers, setVouchers] = useState([]);
+  const [flashSales, setFlashSales] = useState([]);
   const [copiedCode, setCopiedCode] = useState('');
   const [loading, setLoading] = useState(true);
   const [slideIdx, setSlideIdx] = useState(0);
@@ -103,17 +105,19 @@ export default function HomePage() {
     let active = true;
     async function load() {
       try {
-        const [cats, prods, merch, vList] = await Promise.all([
+        const [cats, prods, merch, vList, fList] = await Promise.all([
           fetchActiveCategories(),
           fetchProducts({ sort: 'popular', limit: 8 }),
           fetchFeaturedMerchants(4),
           fetchActiveVouchers().catch(() => []),
+          fetchActiveFlashSales().catch(() => []),
         ]);
         if (!active) return;
         setCategories(cats);
         setProducts(prods);
         setMerchants(merch);
         setVouchers(vList);
+        setFlashSales(fList);
       } finally {
         if (active) setLoading(false);
       }
@@ -520,6 +524,66 @@ export default function HomePage() {
       </section>
 
       {/* Tabbed Products Section */}
+      {flashSales.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-1 rounded-full bg-rose-500 text-white text-xs font-bold">
+                限时闪购
+              </span>
+              <h2 className="text-xl font-bold text-slate-900">正在疯抢 · 限时特惠活动</h2>
+            </div>
+            <Link
+              to="/products"
+              className="text-sm font-semibold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"
+            >
+              全部特惠 <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {flashSales
+              .flatMap((promo) =>
+                (promo.promotion_items || [])
+                  .filter((it) => it.products)
+                  .map((it) => ({
+                    ...it,
+                    promoTitle: promo.title,
+                    endsAt: promo.ends_at,
+                  }))
+              )
+              .slice(0, 4)
+              .map((item) => (
+                <Link
+                  key={item.id}
+                  to={`/products/${item.products.slug || item.product_id}`}
+                  className="bg-white border border-rose-200 rounded-2xl p-4 shadow-card hover:shadow-card-hover transition space-y-2"
+                >
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 font-bold">
+                      {item.promoTitle}
+                    </span>
+                    <span className="text-slate-400">
+                      截止 {new Date(item.endsAt).toLocaleDateString('zh-MY')}
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 line-clamp-2">
+                    {item.products.name}
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-lg font-extrabold text-rose-600">
+                      {formatMYR(item.promo_price_myr)}
+                    </span>
+                    <span className="text-xs text-slate-400 line-through">
+                      {formatMYR(item.products.price_myr)}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+          </div>
+        </section>
+      )}
+
+      {/* Product Grid Tabs */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">

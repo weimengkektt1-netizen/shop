@@ -90,6 +90,11 @@ export function AuthProvider({ children }) {
       setSession(nextSession ?? null);
       if (nextSession?.user) {
         setLoading(true);
+        if (_event === 'SIGNED_IN') {
+          import('../services/promotionLoyaltyService.js')
+            .then((m) => m.recordLoginLog())
+            .catch(() => {});
+        }
       }
       hydrateUserContext(nextSession ?? null);
     });

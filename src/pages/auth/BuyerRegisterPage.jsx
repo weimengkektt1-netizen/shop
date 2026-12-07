@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { User, Mail, Phone, Lock, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { registerBuyer } from '../../services/authService.js';
+import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { isSupabaseConfigured } from '../../lib/supabase.js';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
@@ -13,9 +14,18 @@ export default function BuyerRegisterPage() {
     password: '',
     confirmPassword: '',
   });
+  const [allowSignup, setAllowSignup] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    fetchPlatformSettings()
+      .then((s) => {
+        if (s && s.allow_buyer_registration === false) setAllowSignup(false);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -51,6 +61,25 @@ export default function BuyerRegisterPage() {
       setLoading(false);
     }
   };
+
+  if (!allowSignup) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-12">
+        <div className="bg-white border border-slate-200 rounded-3xl p-8 text-center shadow-card space-y-3">
+          <h1 className="text-xl font-bold text-slate-900">新用户注册暂未开放</h1>
+          <p className="text-xs text-slate-500">
+            平台当前已在系统设置中暂停公开买家自助注册，如有需要请联系平台客服或管理员。
+          </p>
+          <Link
+            to="/login"
+            className="inline-block px-5 py-2.5 rounded-xl bg-brand-500 text-white text-xs font-semibold"
+          >
+            返回登录
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (success) {
     return (

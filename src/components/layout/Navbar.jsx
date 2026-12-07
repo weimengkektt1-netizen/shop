@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { DEFAULT_PLATFORM_SETTINGS, ROLE_DASHBOARD_HOME, ROLE_LABELS } from '../../lib/constants.js';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
@@ -36,6 +37,7 @@ export default function Navbar() {
   const [suggestions, setSuggestions] = useState([]);
   const { isAuthenticated, user, profile, role, signOut } = useAuth();
   const { totalCount } = useCart();
+  const { lang, setLang, t } = useLanguage();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -109,11 +111,29 @@ export default function Navbar() {
             </span>
           </div>
           <div className="hidden md:flex items-center gap-4 text-slate-300">
+            <div className="inline-flex items-center bg-slate-800 rounded-lg p-0.5 text-[11px] font-semibold">
+              {[
+                { id: 'zh', label: '中文' },
+                { id: 'en', label: 'EN' },
+                { id: 'ms', label: 'BM' },
+              ].map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => setLang(l.id)}
+                  className={`px-2 py-0.5 rounded-md transition ${
+                    lang === l.id ? 'bg-brand-500 text-white' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
             <Link to="/categories" className="hover:text-white transition">
-              全部分类
+              {t('categories')}
             </Link>
             <Link to="/products" className="hover:text-white transition">
-              热销严选
+              {t('allProducts')}
             </Link>
             <button
               type="button"

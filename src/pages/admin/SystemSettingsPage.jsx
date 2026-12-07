@@ -186,6 +186,86 @@ export default function SystemSettingsPage() {
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
           </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              品牌 Logo URL（选填）
+            </label>
+            <input
+              type="url"
+              value={form.logo_url || ''}
+              onChange={(e) => setForm({ ...form, logo_url: e.target.value })}
+              placeholder="https://..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              网站 SEO 标题 (SEO Title)
+            </label>
+            <input
+              type="text"
+              value={form.seo_title || ''}
+              onChange={(e) => setForm({ ...form, seo_title: e.target.value })}
+              placeholder="大马优品 · MYYouPin 马来西亚综合商城"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              SEO 关键词与描述
+            </label>
+            <input
+              type="text"
+              value={form.seo_keywords || ''}
+              onChange={(e) => setForm({ ...form, seo_keywords: e.target.value })}
+              placeholder="关键词，逗号分隔"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 mb-2"
+            />
+            <textarea
+              rows={2}
+              value={form.seo_description || ''}
+              onChange={(e) => setForm({ ...form, seo_description: e.target.value })}
+              placeholder="搜索引擎摘要描述..."
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              页脚版权信息 (Footer Copyright)
+            </label>
+            <input
+              type="text"
+              value={form.footer_copyright || ''}
+              onChange={(e) => setForm({ ...form, footer_copyright: e.target.value })}
+              placeholder="© 2026 大马优品 MYYouPin Malaysia Marketplace."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-5 pt-1">
+          <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={form.allow_buyer_registration !== false}
+              onChange={(e) =>
+                setForm({ ...form, allow_buyer_registration: e.target.checked })
+              }
+              className="rounded text-brand-500"
+            />
+            开放公开买家注册
+          </label>
+          <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={Boolean(form.allow_merchant_registration)}
+              onChange={(e) =>
+                setForm({ ...form, allow_merchant_registration: e.target.checked })
+              }
+              className="rounded text-brand-500"
+            />
+            展示入驻申请入口
+          </label>
         </div>
 
         <label className="inline-flex items-center gap-2 text-xs text-slate-700">

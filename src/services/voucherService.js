@@ -91,18 +91,36 @@ export async function fetchAllVouchersAdmin() {
   return data || [];
 }
 
+export async function fetchScopedVouchers({ role, merchantId, agentTeamId }) {
+  const client = assertSupabaseConfigured();
+  let query = client.from('vouchers').select('*').order('created_at', { ascending: false });
+  if (role === 'merchant' && merchantId) {
+    query = query.eq('merchant_id', merchantId).eq('scope_type', 'merchant');
+  } else if (role === 'agent_admin' && agentTeamId) {
+    query = query.eq('agent_team_id', agentTeamId).eq('scope_type', 'agent_team');
+  }
+  const { data, error } = await query;
+  if (error) throw error;
+  return data || [];
+}
+
 export async function saveVoucherAdmin(payload) {
   const client = assertSupabaseConfigured();
+  const scopeType = payload.scope_type || 'platform';
   const record = {
     code: payload.code.trim().toUpperCase(),
     title: payload.title.trim(),
     description: payload.description?.trim() || '',
-    discount_type: payload.discount_type,
-    discount_value: Number(payload.discount_value),
+    discount_type: payload.discount_type || 'fixed',
+    discount_value: Number(payload.discount_value || 0),
     min_spend_myr: Number(payload.min_spend_myr || 0),
     max_discount_myr: payload.max_discount_myr ? Number(payload.max_discount_myr) : null,
     usage_limit: payload.usage_limit ? Number(payload.usage_limit) : null,
     expires_at: payload.expires_at || null,
+    scope_type: scopeType,
+    merchant_id: scopeType === 'merchant' ? payload.merchant_id || null : null,
+    agent_team_id: scopeType === 'agent_team' ? payload.agent_team_id || null : null,
+    voucher_category: payload.voucher_category || 'discount',
     is_active: Boolean(payload.is_active ?? true),
   };
 

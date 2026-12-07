@@ -656,6 +656,13 @@ export async function updatePlatformSettingsAdmin(payload, userId) {
       platform_commission_pct: Number(payload.platform_commission_pct),
       support_email: payload.support_email.trim(),
       maintenance_mode: Boolean(payload.maintenance_mode),
+      logo_url: payload.logo_url?.trim() || '',
+      seo_title: payload.seo_title?.trim() || '',
+      seo_description: payload.seo_description?.trim() || '',
+      seo_keywords: payload.seo_keywords?.trim() || '',
+      allow_buyer_registration: payload.allow_buyer_registration !== false,
+      allow_merchant_registration: Boolean(payload.allow_merchant_registration),
+      footer_copyright: payload.footer_copyright?.trim() || '',
       updated_by: userId,
     })
     .eq('id', 1)
