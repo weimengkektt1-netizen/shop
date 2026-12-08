@@ -109,22 +109,8 @@ begin
     where id = any(v_deleted_order_ids);
   end if;
 
-  -- 清理其余引用该用户 profile 的可空外键
-  update public.after_sales_requests set reviewed_by = null where reviewed_by = v_team.agent_admin_id;
-  update public.merchants set created_by = null where created_by = v_team.agent_admin_id;
-  update public.platform_settings set updated_by = null where updated_by = v_team.agent_admin_id;
-  update public.payment_gateway_configs set updated_by = null where updated_by = v_team.agent_admin_id;
-  update public.commission_rules set updated_by = null where updated_by = v_team.agent_admin_id;
-  update public.order_financials set settled_by = null where settled_by = v_team.agent_admin_id;
-  update public.payment_transactions set verified_by = null where verified_by = v_team.agent_admin_id;
-  update public.vouchers set created_by = null where created_by = v_team.agent_admin_id;
-  update public.promotions set created_by = null where created_by = v_team.agent_admin_id;
-  update public.wallet_topups set reviewed_by = null where reviewed_by = v_team.agent_admin_id;
-  update public.wallet_withdrawals set reviewed_by = null where reviewed_by = v_team.agent_admin_id;
-  update public.wallet_transactions set created_by = null where created_by = v_team.agent_admin_id;
-  update public.product_questions set answered_by = null where answered_by = v_team.agent_admin_id;
-  update public.admin_audit_logs set admin_id = null where admin_id = v_team.agent_admin_id;
-
+  -- 清理可能触发保护触发器的表（其余含 ON DELETE SET NULL 的列由数据库外键自动置空）
+  -- 注意：仅对 merchants.created_by 与 admin_audit_logs.admin_id 等无需触发业务校验的外键交由 ON DELETE SET NULL 自动处理
   -- 删除代理团队记录
   delete from public.agent_teams where id = p_team_id;
 
@@ -314,22 +300,7 @@ begin
     where id = any(v_deleted_order_ids);
   end if;
 
-  -- 清理引用店主 profile 的可空外键
-  update public.after_sales_requests set reviewed_by = null where reviewed_by = v_merchant.owner_id;
-  update public.merchants set created_by = null where created_by = v_merchant.owner_id;
-  update public.platform_settings set updated_by = null where updated_by = v_merchant.owner_id;
-  update public.payment_gateway_configs set updated_by = null where updated_by = v_merchant.owner_id;
-  update public.commission_rules set updated_by = null where updated_by = v_merchant.owner_id;
-  update public.order_financials set settled_by = null where settled_by = v_merchant.owner_id;
-  update public.payment_transactions set verified_by = null where verified_by = v_merchant.owner_id;
-  update public.vouchers set created_by = null where created_by = v_merchant.owner_id;
-  update public.promotions set created_by = null where created_by = v_merchant.owner_id;
-  update public.wallet_topups set reviewed_by = null where reviewed_by = v_merchant.owner_id;
-  update public.wallet_withdrawals set reviewed_by = null where reviewed_by = v_merchant.owner_id;
-  update public.wallet_transactions set created_by = null where created_by = v_merchant.owner_id;
-  update public.product_questions set answered_by = null where answered_by = v_merchant.owner_id;
-  update public.admin_audit_logs set admin_id = null where admin_id = v_merchant.owner_id;
-
+  -- 清理剩余外键交由 ON DELETE SET NULL / CASCADE 自动处理
   -- 删除商家全部商品与店铺记录（级联清理图片、规格、销量计数器、评价、关注、客服对话等）
   delete from public.products where merchant_id = p_merchant_id;
   delete from public.merchants where id = p_merchant_id;
