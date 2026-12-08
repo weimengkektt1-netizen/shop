@@ -150,3 +150,25 @@ export async function toggleScopedAccountStatus(targetUserId, nextStatus) {
     next_status: nextStatus,
   });
 }
+
+export async function removeMerchantFromTeam(merchantId) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('scoped_delete_merchant', {
+    p_merchant_id: merchantId,
+    p_force_delete_orders: false,
+    p_mode: 'unlink_team',
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteTeamMerchant(merchantId) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('scoped_delete_merchant', {
+    p_merchant_id: merchantId,
+    p_force_delete_orders: false,
+    p_mode: 'delete',
+  });
+  if (error) throw error;
+  return data;
+}

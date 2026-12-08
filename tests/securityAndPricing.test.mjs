@@ -434,3 +434,16 @@ test('Regression: no direct .catch() chained onto supabase.rpc builders & sales 
     assert.equal(sfContent.includes('非真实订单'), false, `${storefrontFile} should not show simulation disclaimer banner`);
   }
 });
+
+test('Agent and merchant deletion migration enforces role scope, self-delete protection, and order guards', () => {
+  const m16Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/016_delete_agent_and_merchant.sql'),
+    'utf8'
+  );
+  assert.match(m16Sql, /admin_delete_agent_team/);
+  assert.match(m16Sql, /scoped_delete_merchant/);
+  assert.match(m16Sql, /v_role <> 'super_admin'/);
+  assert.match(m16Sql, /v_role = 'agent_admin'/);
+  assert.match(m16Sql, /v_merchant\.owner_id = v_uid/);
+  assert.match(m16Sql, /insert into public\.admin_audit_logs/);
+});

@@ -671,3 +671,24 @@ export async function updatePlatformSettingsAdmin(payload, userId) {
   if (error) throw error;
   return data;
 }
+
+export async function deleteAgentTeamAdmin(teamId, { forceDeleteOrders = false } = {}) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('admin_delete_agent_team', {
+    p_team_id: teamId,
+    p_force_delete_orders: Boolean(forceDeleteOrders),
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteMerchantAdmin(merchantId, { forceDeleteOrders = false } = {}) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('scoped_delete_merchant', {
+    p_merchant_id: merchantId,
+    p_force_delete_orders: Boolean(forceDeleteOrders),
+    p_mode: 'delete',
+  });
+  if (error) throw error;
+  return data;
+}
