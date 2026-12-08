@@ -132,6 +132,9 @@ export default function ProductDetailPage() {
           }
         }
       })
+      .catch(() => {
+        if (active) setProduct(null);
+      })
       .finally(() => {
         if (active) setLoading(false);
       });

@@ -166,16 +166,20 @@ export async function fetchProductBySlugOrId(slugOrId) {
       rawCounter?.enable_sales_counter &&
       rawCounter?.sales_display_mode !== 'actual'
     ) {
-      const { data: ticked } = await supabase
-        .rpc('sync_due_sales_counters', { p_product_id: data.id })
-        .catch(() => ({ data: 0 }));
-      if (Number(ticked || 0) > 0) {
-        const { data: refreshed } = await supabase
-          .from('product_sales_counters')
-          .select('*')
-          .eq('product_id', data.id)
-          .maybeSingle();
-        if (refreshed) data.product_sales_counters = refreshed;
+      try {
+        const { data: ticked } = await supabase.rpc('sync_due_sales_counters', {
+          p_product_id: data.id,
+        });
+        if (Number(ticked || 0) > 0) {
+          const { data: refreshed } = await supabase
+            .from('product_sales_counters')
+            .select('*')
+            .eq('product_id', data.id)
+            .maybeSingle();
+          if (refreshed) data.product_sales_counters = refreshed;
+        }
+      } catch {
+        // non-blocking auto-increment sync
       }
     }
   }

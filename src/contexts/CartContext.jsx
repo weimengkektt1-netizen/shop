@@ -177,7 +177,11 @@ export function CartProvider({ children }) {
           });
           if (error) throw error;
         }
-        supabase.rpc('track_product_cart_add', { p_product_id: product.id }).catch(() => {});
+        try {
+          await supabase.rpc('track_product_cart_add', { p_product_id: product.id });
+        } catch {
+          // non-blocking analytics counter
+        }
         await fetchDbCart();
         return;
       }

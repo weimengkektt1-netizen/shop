@@ -23,7 +23,8 @@ export async function fetchActiveFlashSales() {
         products (
           id, name, slug, price_myr, compare_at_price_myr, stock_qty, status, actual_sold_count, rating_avg,
           merchants ( id, store_name, slug ),
-          product_images ( image_url, is_primary, sort_order )
+          product_images ( image_url, is_primary, sort_order ),
+          product_sales_counters ( * )
         )
       )
     `

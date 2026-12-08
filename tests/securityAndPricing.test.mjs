@@ -385,3 +385,41 @@ test('Milestone D: promotions flash sale, scoped vouchers, loyalty points redemp
   assert.match(m15Sql, /deactivate_own_account/);
   assert.match(m15Sql, /v_voucher_cat = 'first_order'/);
 });
+
+test('Regression: no direct .catch() chained onto supabase.rpc builders & sales counter renders array/object shapes', () => {
+  const srcFiles = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(js|jsx|ts|tsx)$/.test(entry.name)) srcFiles.push(full);
+    }
+  }
+  walk(path.join(ROOT, 'src'));
+
+  for (const file of srcFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.equal(
+      /\.rpc\([\s\S]*?\)\s*\.catch\s*\(/.test(content),
+      false,
+      `${file} must not chain .catch() directly onto supabase.rpc(...) (PostgrestFilterBuilder lacks .catch)`
+    );
+  }
+
+  const info = getSalesDisplayInfo({
+    actual_sold_count: 1,
+    sold_count: 1,
+    product_sales_counters: {
+      sales_display_mode: 'simulation',
+      display_sold_count: 10,
+      enable_sales_counter: true,
+      auto_increment: true,
+      increment_interval: 60,
+      increment_amount: 2,
+      last_incremented_at: new Date().toISOString(),
+    },
+  });
+  assert.equal(info.enabled, true);
+  assert.equal(info.isSimulated, true);
+  assert.equal(info.count, 10);
+});

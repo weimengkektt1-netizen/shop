@@ -577,6 +577,16 @@ export default function HomePage() {
                       {formatMYR(item.products.price_myr)}
                     </span>
                   </div>
+                  {(() => {
+                    const salesInfo = getSalesDisplayInfo(item.products);
+                    if (!salesInfo.enabled) return null;
+                    return (
+                      <div className="text-[11px] text-slate-500">
+                        已售 {salesInfo.count}
+                        {salesInfo.isSimulated ? ` (${salesInfo.shortTag})` : ''}
+                      </div>
+                    );
+                  })()}
                 </Link>
               ))}
           </div>
