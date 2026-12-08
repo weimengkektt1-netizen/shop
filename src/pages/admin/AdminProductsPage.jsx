@@ -8,7 +8,9 @@ import {
   MessageSquare,
   Package,
   Search,
+  Sparkles,
   Star,
+  Trash2,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -17,6 +19,10 @@ import {
   updateProductStatusAdmin,
   toggleReviewVisibilityAdmin,
 } from '../../services/adminService.js';
+import {
+  clearTestProductReviews,
+  generateTestProductReview,
+} from '../../services/reviewService.js';
 import { SALES_DISPLAY_MODES, getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
@@ -34,6 +40,7 @@ export default function AdminProductsPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [counterTarget, setCounterTarget] = useState(null);
+  const [busyReviewProductId, setBusyReviewProductId] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -111,6 +118,38 @@ export default function AdminProductsPage() {
       await load();
     } catch (err) {
       setError(err.message || '更新评价可见性失败');
+    }
+  };
+
+  const handleGenerateTestReview = async (product) => {
+    setBusyReviewProductId(product.id);
+    setError('');
+    setNotice('');
+    try {
+      const res = await generateTestProductReview(product.id);
+      setNotice(
+        `已为「${product.name}」生成 1 条开发测试评价（${res?.review?.test_reviewer_label || '测试评价员'}，${res?.review?.rating || 5}★，已标注测试评价不伪造真实订单）。`
+      );
+      await load();
+    } catch (err) {
+      setError(err.message || '生成测试评价失败');
+    } finally {
+      setBusyReviewProductId(null);
+    }
+  };
+
+  const handleClearTestReviews = async (product) => {
+    setBusyReviewProductId(product.id);
+    setError('');
+    setNotice('');
+    try {
+      const res = await clearTestProductReviews(product.id);
+      setNotice(`已清理「${product.name}」的 ${res?.deleted_count || 0} 条测试评价（真实买家评价已完整保留）。`);
+      await load();
+    } catch (err) {
+      setError(err.message || '清理测试评价失败');
+    } finally {
+      setBusyReviewProductId(null);
     }
   };
 
@@ -302,6 +341,24 @@ export default function AdminProductsPage() {
                             >
                               <TrendingUp className="w-3.5 h-3.5" /> 销量设置
                             </button>
+                            <button
+                              type="button"
+                              disabled={busyReviewProductId === p.id}
+                              onClick={() => handleGenerateTestReview(p)}
+                              title="点一次生成 1 条开发/QA测试随机好评（不伪造真实订单）"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 font-semibold disabled:opacity-50"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" /> +测试好评
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyReviewProductId === p.id}
+                              onClick={() => handleClearTestReviews(p)}
+                              title="一键清空该商品的开发测试评价（不影响真实买家评价）"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> 清测试评
+                            </button>
                             {p.status !== 'suspended' ? (
                               <button
                                 type="button"
@@ -373,8 +430,17 @@ export default function AdminProductsPage() {
                           <Star key={idx} className="w-3.5 h-3.5 fill-amber-400" />
                         ))}
                       </div>
-                      <div className="text-slate-700 font-medium">
-                        {r.profiles?.full_name || '买家'}
+                      <div className="text-slate-700 font-medium flex items-center gap-1.5">
+                        <span>
+                          {r.is_test_data
+                            ? r.test_reviewer_label || 'QA测试评价员'
+                            : r.profiles?.full_name || '买家'}
+                        </span>
+                        {r.is_test_data && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                            测试数据
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] text-slate-400">
                         {formatDateTimeMY(r.created_at)}

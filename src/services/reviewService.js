@@ -156,3 +156,23 @@ export async function replyToProductReview(reviewId, merchantReply) {
   if (error) throw error;
   return data;
 }
+
+export async function generateTestProductReview(productId, { rating = null, comment = null } = {}) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('generate_test_product_review', {
+    p_product_id: productId,
+    p_rating: rating,
+    p_comment: comment,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function clearTestProductReviews(productId) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('clear_test_product_reviews', {
+    p_product_id: productId,
+  });
+  if (error) throw error;
+  return data;
+}

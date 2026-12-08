@@ -743,14 +743,29 @@ export default function ProductDetailPage() {
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center">
-                      {(rev.profiles?.full_name || 'M').slice(0, 1).toUpperCase()}
+                      {(rev.is_test_data
+                        ? rev.test_reviewer_label || 'T'
+                        : rev.profiles?.full_name || 'M'
+                      )
+                        .slice(0, 1)
+                        .toUpperCase()}
                     </div>
                     <div>
                       <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                        <span>{rev.profiles?.full_name || '认证买家'}</span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
-                          已验证购买
+                        <span>
+                          {rev.is_test_data
+                            ? rev.test_reviewer_label || 'QA测试评价员'
+                            : rev.profiles?.full_name || '认证买家'}
                         </span>
+                        {rev.is_test_data ? (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                            测试评价
+                          </span>
+                        ) : (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
+                            已验证购买
+                          </span>
+                        )}
                       </div>
                       <StarRating value={rev.rating} size="sm" />
                     </div>
