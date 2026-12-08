@@ -448,20 +448,24 @@ test('Agent and merchant deletion migration enforces role scope, self-delete pro
   assert.match(m16Sql, /insert into public\.admin_audit_logs/);
 });
 
-test('QA test review migration isolates test reviews from real orders and disables verified-purchase spoofing', () => {
-  const m17Sql = fs.readFileSync(
-    path.join(ROOT, 'supabase/migrations/017_dev_test_reviews.sql'),
+test('Verified-order reviews enforcement: 018 removes test-review generator and restores NOT NULL order/buyer checks', () => {
+  const m18Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/018_remove_dev_test_reviews.sql'),
     'utf8'
   );
-  assert.match(m17Sql, /chk_product_reviews_real_or_test/);
-  assert.match(m17Sql, /generate_test_product_review/);
-  assert.match(m17Sql, /clear_test_product_reviews/);
-  assert.match(m17Sql, /new\.is_test_data := false/);
+  assert.match(m18Sql, /drop function if exists public\.generate_test_product_review/i);
+  assert.match(m18Sql, /drop function if exists public\.clear_test_product_reviews/i);
+  assert.match(m18Sql, /alter column order_id set not null/i);
+  assert.match(m18Sql, /alter column buyer_id set not null/i);
 
-  const detailJsx = fs.readFileSync(
-    path.join(ROOT, 'src/pages/public/ProductDetailPage.jsx'),
-    'utf8'
-  );
-  assert.match(detailJsx, /rev\.is_test_data/);
-  assert.match(detailJsx, /测试评价/);
+  for (const file of [
+    'src/services/reviewService.js',
+    'src/pages/admin/AdminProductsPage.jsx',
+    'src/pages/merchant/MerchantProductsPage.jsx',
+    'src/pages/public/ProductDetailPage.jsx',
+  ]) {
+    const content = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.equal(content.includes('generateTestProductReview'), false, `${file} should not include generateTestProductReview`);
+    assert.equal(content.includes('is_test_data'), false, `${file} should not reference is_test_data`);
+  }
 });

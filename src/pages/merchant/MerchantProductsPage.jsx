@@ -1,15 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Edit3, Trash2, Package, Sparkles, TrendingUp, Download, Upload } from 'lucide-react';
+import { Plus, Edit3, Trash2, Package, TrendingUp, Download, Upload } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
   deleteMerchantProduct,
   fetchMerchantProducts,
 } from '../../services/merchantService.js';
-import {
-  clearTestProductReviews,
-  generateTestProductReview,
-} from '../../services/reviewService.js';
 import {
   fetchActiveCategories,
   getPrimaryProductImage,
@@ -33,7 +29,6 @@ export default function MerchantProductsPage() {
   const [counterTarget, setCounterTarget] = useState(null);
   const [csvStatus, setCsvStatus] = useState('');
   const [csvError, setCsvError] = useState('');
-  const [busyReviewId, setBusyReviewId] = useState(null);
 
   const load = async () => {
     if (!merchantInfo?.id) return;
@@ -83,40 +78,6 @@ export default function MerchantProductsPage() {
     if (!window.confirm(`确定要删除商品“${name}”吗？`)) return;
     await deleteMerchantProduct(merchantInfo.id, id);
     await load();
-  };
-
-  const handleGenerateTestReview = async (product) => {
-    setBusyReviewId(product.id);
-    setCsvError('');
-    setCsvStatus('');
-    try {
-      const res = await generateTestProductReview(product.id);
-      setCsvStatus(
-        `已为「${product.name}」生成 1 条开发测试评价（${res?.review?.test_reviewer_label || '测试评价员'}，${res?.review?.rating || 5}★，仅用于开发/UI测试）。`
-      );
-      await load();
-    } catch (err) {
-      setCsvError(err.message || '生成测试评价失败');
-    } finally {
-      setBusyReviewId(null);
-    }
-  };
-
-  const handleClearTestReviews = async (product) => {
-    setBusyReviewId(product.id);
-    setCsvError('');
-    setCsvStatus('');
-    try {
-      const res = await clearTestProductReviews(product.id);
-      setCsvStatus(
-        `已清理「${product.name}」的 ${res?.deleted_count || 0} 条测试评价（真实买家评价已保留）。`
-      );
-      await load();
-    } catch (err) {
-      setCsvError(err.message || '清理测试评价失败');
-    } finally {
-      setBusyReviewId(null);
-    }
   };
 
   return (
@@ -239,24 +200,6 @@ export default function MerchantProductsPage() {
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-semibold"
                         >
                           <TrendingUp className="w-3.5 h-3.5" /> 销量设置
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyReviewId === p.id}
-                          onClick={() => handleGenerateTestReview(p)}
-                          title="点一次生成 1 条开发/QA测试随机好评（不伪造真实订单）"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 font-semibold disabled:opacity-50"
-                        >
-                          <Sparkles className="w-3.5 h-3.5" /> +测试好评
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyReviewId === p.id}
-                          onClick={() => handleClearTestReviews(p)}
-                          title="一键清理该商品的全部测试评价"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold disabled:opacity-50"
-                        >
-                          清测试评
                         </button>
                         <Link
                           to={`/merchant/products/${p.id}/edit`}
