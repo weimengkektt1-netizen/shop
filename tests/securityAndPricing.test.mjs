@@ -469,3 +469,19 @@ test('Verified-order reviews enforcement: 018 removes test-review generator and 
     assert.equal(content.includes('is_test_data'), false, `${file} should not reference is_test_data`);
   }
 });
+
+test('AdminCategoriesPage supports category editing modal and saveCategoryAdmin prevents circular self-parent', () => {
+  const adminCategoriesJsx = fs.readFileSync(
+    path.join(ROOT, 'src/pages/admin/AdminCategoriesPage.jsx'),
+    'utf8'
+  );
+  assert.match(adminCategoriesJsx, /editingCategory/);
+  assert.match(adminCategoriesJsx, /openEditModal/);
+  assert.match(adminCategoriesJsx, /handleSaveEdit/);
+
+  const adminServiceJs = fs.readFileSync(
+    path.join(ROOT, 'src/services/adminService.js'),
+    'utf8'
+  );
+  assert.match(adminServiceJs, /不可将分类的所属上级设为自身/);
+});

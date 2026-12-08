@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, FolderTree } from 'lucide-react';
+import { Edit3, FolderTree, Image as ImageIcon, Plus, Trash2, X } from 'lucide-react';
 import {
   deleteCategoryAdmin,
   fetchAllCategoriesAdmin,
@@ -17,10 +17,26 @@ export default function AdminCategoriesPage() {
     is_active: true,
   });
   const [saving, setSaving] = useState(false);
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [editForm, setEditForm] = useState({
+    parent_id: '',
+    name: '',
+    slug: '',
+    image_url: '',
+    sort_order: 10,
+    is_active: true,
+  });
+  const [updating, setUpdating] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const load = async () => {
-    const list = await fetchAllCategoriesAdmin();
-    setCategories(list);
+    try {
+      const list = await fetchAllCategoriesAdmin();
+      setCategories(list);
+    } catch (err) {
+      setError(err.message || '加载分类列表失败');
+    }
   };
 
   useEffect(() => {
@@ -33,25 +49,83 @@ export default function AdminCategoriesPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
+    setError('');
+    setNotice('');
     try {
       await saveCategoryAdmin(form);
+      setNotice(`已添加分类“${form.name.trim()}”。`);
       setForm({ parent_id: '', name: '', slug: '', image_url: '', sort_order: 10, is_active: true });
       await load();
+    } catch (err) {
+      setError(err.message || '添加分类失败');
     } finally {
       setSaving(false);
     }
   };
 
+  const openEditModal = (cat) => {
+    setEditingCategory(cat);
+    setEditForm({
+      id: cat.id,
+      parent_id: cat.parent_id || '',
+      name: cat.name || '',
+      slug: cat.slug || '',
+      image_url: cat.image_url || '',
+      sort_order: cat.sort_order ?? 0,
+      is_active: cat.is_active !== false,
+    });
+    setError('');
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editingCategory) return;
+    setUpdating(true);
+    setError('');
+    setNotice('');
+    try {
+      await saveCategoryAdmin({
+        ...editForm,
+        id: editingCategory.id,
+      });
+      setNotice(`分类“${editForm.name.trim()}”已更新。`);
+      setEditingCategory(null);
+      await load();
+    } catch (err) {
+      setError(err.message || '保存分类修改失败');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   const handleToggleActive = async (cat) => {
-    await saveCategoryAdmin({ ...cat, is_active: !cat.is_active });
-    await load();
+    setError('');
+    setNotice('');
+    try {
+      await saveCategoryAdmin({ ...cat, is_active: !cat.is_active });
+      setNotice(`分类“${cat.name}”已${!cat.is_active ? '设为展示中' : '隐藏'}。`);
+      await load();
+    } catch (err) {
+      setError(err.message || '更新分类状态失败');
+    }
   };
 
   const handleDelete = async (id, name) => {
     if (!window.confirm(`确定删除分类“${name}”吗？`)) return;
-    await deleteCategoryAdmin(id);
-    await load();
+    setError('');
+    setNotice('');
+    try {
+      await deleteCategoryAdmin(id);
+      setNotice(`已删除分类“${name}”。`);
+      await load();
+    } catch (err) {
+      setError(err.message || '删除分类失败');
+    }
   };
+
+  const editingHasChildren = editingCategory
+    ? categories.some((c) => c.parent_id === editingCategory.id)
+    : false;
 
   return (
     <div className="space-y-6">
@@ -59,8 +133,19 @@ export default function AdminCategoriesPage() {
         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
           <FolderTree className="w-5 h-5 text-brand-500" /> 多级商品分类管理
         </h2>
-        <p className="text-xs text-slate-500">支持配置一级主分类及二级细分子类目、排序与展示状态</p>
+        <p className="text-xs text-slate-500">支持配置一级主分类及二级细分子类目、编辑名称/Slug/封面图、排序与展示状态</p>
       </div>
+
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+          {notice}
+        </div>
+      )}
 
       <form
         onSubmit={handleSubmit}
@@ -124,9 +209,9 @@ export default function AdminCategoriesPage() {
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold"
+          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
         >
-          <Plus className="w-4 h-4" /> 添加分类
+          <Plus className="w-4 h-4" /> {saving ? '添加中...' : '添加分类'}
         </button>
       </form>
 
@@ -143,16 +228,29 @@ export default function AdminCategoriesPage() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {categories.map((c) => (
-              <tr key={c.id}>
+              <tr key={c.id} className="hover:bg-slate-50/60">
                 <td className="px-4 py-3 font-semibold text-slate-900">
-                  {c.parent_id ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="text-slate-400">└ {nameById.get(c.parent_id) || '主分类'} /</span>
+                  <div className="flex items-center gap-2.5">
+                    {c.image_url ? (
+                      <img
+                        src={c.image_url}
+                        alt=""
+                        className="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 text-slate-400 flex items-center justify-center shrink-0">
+                        <ImageIcon className="w-4 h-4" />
+                      </div>
+                    )}
+                    {c.parent_id ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="text-slate-400">└ {nameById.get(c.parent_id) || '主分类'} /</span>
+                        <span>{c.name}</span>
+                      </span>
+                    ) : (
                       <span>{c.name}</span>
-                    </span>
-                  ) : (
-                    <span>{c.name}</span>
-                  )}
+                    )}
+                  </div>
                 </td>
                 <td className="px-4 py-3 font-mono text-slate-500">{c.slug}</td>
                 <td className="px-4 py-3">{c.sort_order}</td>
@@ -170,19 +268,164 @@ export default function AdminCategoriesPage() {
                   </button>
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(c.id, c.name)}
-                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(c)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-semibold"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" /> 编辑
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(c.id, c.name)}
+                      title="删除分类"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 font-semibold"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> 删除
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {/* Edit Category Modal */}
+      {editingCategory && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEdit}
+            className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-lg p-6 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="text-base font-bold text-slate-900">
+                编辑商品分类 · {editingCategory.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingCategory(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 mb-1">所属上级分类</label>
+                <select
+                  value={editForm.parent_id}
+                  disabled={editingHasChildren}
+                  onChange={(e) => setEditForm({ ...editForm, parent_id: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white disabled:bg-slate-50 disabled:text-slate-400"
+                >
+                  <option value="">作为一级主分类</option>
+                  {topCategories
+                    .filter((c) => c.id !== editingCategory.id)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        子属于：{c.name}
+                      </option>
+                    ))}
+                </select>
+                {editingHasChildren && (
+                  <p className="text-[11px] text-amber-600 mt-1">
+                    该一级分类下已有子分类，不能将其调整为二级分类。
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">分类名称 *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">URL Slug *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.slug}
+                  onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">排序权重</label>
+                <input
+                  type="number"
+                  value={editForm.sort_order}
+                  onChange={(e) => setEditForm({ ...editForm, sort_order: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">展示状态</label>
+                <select
+                  value={editForm.is_active ? 'active' : 'hidden'}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, is_active: e.target.value === 'active' })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                >
+                  <option value="active">展示中（前台可见）</option>
+                  <option value="hidden">已隐藏（前台不显示）</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 mb-1">封面图 URL</label>
+                <input
+                  type="url"
+                  value={editForm.image_url}
+                  onChange={(e) => setEditForm({ ...editForm, image_url: e.target.value })}
+                  placeholder="https://..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+                {editForm.image_url?.trim() && (
+                  <div className="mt-2 flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                    <img
+                      src={editForm.image_url.trim()}
+                      alt=""
+                      className="w-10 h-10 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+                    />
+                    <span className="text-[11px] text-slate-500 truncate">
+                      当前封面预览
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setEditingCategory(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={updating}
+                className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
+              >
+                {updating ? '保存中...' : '保存修改'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

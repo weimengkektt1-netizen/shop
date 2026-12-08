@@ -390,7 +390,12 @@ export async function fetchAllCategoriesAdmin() {
 export async function saveCategoryAdmin(payload) {
   const client = assertSupabaseConfigured();
   const parentId = payload.parent_id || null;
+  if (payload.id && parentId === payload.id) {
+    throw new Error('不可将分类的所属上级设为自身');
+  }
   const level = parentId ? 2 : 1;
+  const resolvedSlug =
+    payload.slug?.trim() || slugify(payload.name) || `cat-${Date.now().toString(36)}`;
   if (payload.id) {
     const { data, error } = await client
       .from('categories')
@@ -398,7 +403,7 @@ export async function saveCategoryAdmin(payload) {
         parent_id: parentId,
         level,
         name: payload.name.trim(),
-        slug: payload.slug?.trim() || slugify(payload.name),
+        slug: resolvedSlug,
         image_url: payload.image_url?.trim() || null,
         sort_order: Number(payload.sort_order || 0),
         is_active: Boolean(payload.is_active),
@@ -416,7 +421,7 @@ export async function saveCategoryAdmin(payload) {
       parent_id: parentId,
       level,
       name: payload.name.trim(),
-      slug: payload.slug?.trim() || slugify(payload.name),
+      slug: resolvedSlug,
       image_url: payload.image_url?.trim() || null,
       sort_order: Number(payload.sort_order || 0),
       is_active: Boolean(payload.is_active ?? true),
