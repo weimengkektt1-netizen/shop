@@ -367,10 +367,7 @@ export default function HomePage() {
                       return (
                         <>
                           <span>·</span>
-                          <span>
-                            已售 {salesInfo.count}
-                            {salesInfo.isSimulated ? ` (${salesInfo.shortTag})` : ''}
-                          </span>
+                          <span>已售 {salesInfo.count}</span>
                         </>
                       );
                     })()}
@@ -583,7 +580,6 @@ export default function HomePage() {
                     return (
                       <div className="text-[11px] text-slate-500">
                         已售 {salesInfo.count}
-                        {salesInfo.isSimulated ? ` (${salesInfo.shortTag})` : ''}
                       </div>
                     );
                   })()}

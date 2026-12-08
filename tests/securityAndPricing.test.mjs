@@ -422,4 +422,15 @@ test('Regression: no direct .catch() chained onto supabase.rpc builders & sales 
   assert.equal(info.enabled, true);
   assert.equal(info.isSimulated, true);
   assert.equal(info.count, 10);
+
+  for (const storefrontFile of [
+    'src/components/storefront/ProductCard.jsx',
+    'src/pages/public/HomePage.jsx',
+    'src/pages/public/ProductDetailPage.jsx',
+  ]) {
+    const sfContent = fs.readFileSync(path.join(ROOT, storefrontFile), 'utf8');
+    assert.equal(sfContent.includes('badgeLabel'), false, `${storefrontFile} should not display simulation badge labels`);
+    assert.equal(sfContent.includes('shortTag'), false, `${storefrontFile} should not display simulation short tags`);
+    assert.equal(sfContent.includes('非真实订单'), false, `${storefrontFile} should not show simulation disclaimer banner`);
+  }
 });

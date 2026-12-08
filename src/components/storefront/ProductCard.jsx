@@ -127,14 +127,7 @@ export default function ProductCard({ product }) {
                 </span>
               )}
               {salesInfo.enabled && (
-                <span>
-                  已售 {salesInfo.count}
-                  {salesInfo.isSimulated && (
-                    <span className="ml-1 text-[10px] text-amber-600 font-medium">
-                      ({salesInfo.shortTag})
-                    </span>
-                  )}
-                </span>
+                <span>已售 {salesInfo.count}</span>
               )}
             </div>
           </div>
