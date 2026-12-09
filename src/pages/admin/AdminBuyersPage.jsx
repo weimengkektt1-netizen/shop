@@ -1,15 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Edit3, MapPin, Search, Wallet, X } from 'lucide-react';
+import { ClipboardList, Edit3, MapPin, Plus, Search, ShieldCheck, Trash2, Wallet, X } from 'lucide-react';
 import {
+  deleteBuyerAddressAdmin,
   fetchAllBuyers,
   fetchBuyerAddressesAdmin,
+  fetchBuyerLoginLogsAdmin,
   fetchBuyerOrdersAdmin,
+  saveBuyerAddressAdmin,
   updateProfileBasicAdmin,
 } from '../../services/adminService.js';
 import { toggleScopedAccountStatus } from '../../services/agentService.js';
+import { MALAYSIA_STATES } from '../../lib/constants.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import AdminWalletAdjustModal from '../../components/admin/AdminWalletAdjustModal.jsx';
+
+const EMPTY_ADDRESS_FORM = {
+  id: null,
+  recipient_name: '',
+  phone: '',
+  address_line_1: '',
+  address_line_2: '',
+  postcode: '',
+  city: '',
+  state: 'W.P. Kuala Lumpur',
+  is_default: false,
+};
 
 export default function AdminBuyersPage() {
   const [buyers, setBuyers] = useState([]);
@@ -23,6 +39,10 @@ export default function AdminBuyersPage() {
   const [ordersModalBuyer, setOrdersModalBuyer] = useState(null);
   const [buyerOrders, setBuyerOrders] = useState([]);
   const [buyerAddresses, setBuyerAddresses] = useState([]);
+  const [buyerLoginLogs, setBuyerLoginLogs] = useState([]);
+  const [addressFormOpen, setAddressFormOpen] = useState(false);
+  const [addressForm, setAddressForm] = useState(EMPTY_ADDRESS_FORM);
+  const [savingAddress, setSavingAddress] = useState(false);
   const [loadingOrders, setLoadingOrders] = useState(false);
 
   const [editingBuyer, setEditingBuyer] = useState(null);
@@ -79,16 +99,53 @@ export default function AdminBuyersPage() {
     setOrdersModalBuyer(buyer);
     setBuyerOrders([]);
     setBuyerAddresses([]);
+    setBuyerLoginLogs([]);
+    setAddressFormOpen(false);
+    setAddressForm(EMPTY_ADDRESS_FORM);
     setLoadingOrders(true);
     try {
-      const [ordersList, addrList] = await Promise.all([
+      const [ordersList, addrList, logsList] = await Promise.all([
         fetchBuyerOrdersAdmin(buyer.id),
         fetchBuyerAddressesAdmin(buyer.id),
+        fetchBuyerLoginLogsAdmin(buyer.id, 15).catch(() => []),
       ]);
       setBuyerOrders(ordersList);
       setBuyerAddresses(addrList);
+      setBuyerLoginLogs(logsList);
     } finally {
       setLoadingOrders(false);
+    }
+  };
+
+  const handleSaveAddress = async (e) => {
+    e.preventDefault();
+    if (!ordersModalBuyer) return;
+    setSavingAddress(true);
+    setError('');
+    try {
+      await saveBuyerAddressAdmin(ordersModalBuyer.id, addressForm);
+      const addrList = await fetchBuyerAddressesAdmin(ordersModalBuyer.id);
+      setBuyerAddresses(addrList);
+      setAddressFormOpen(false);
+      setAddressForm(EMPTY_ADDRESS_FORM);
+      setNotice('买家收货地址已更新。');
+    } catch (err) {
+      setError(err.message || '保存收货地址失败');
+    } finally {
+      setSavingAddress(false);
+    }
+  };
+
+  const handleDeleteAddress = async (addrId) => {
+    if (!ordersModalBuyer || !window.confirm('确定删除该条买家收货地址吗？')) return;
+    setError('');
+    try {
+      await deleteBuyerAddressAdmin(addrId);
+      const addrList = await fetchBuyerAddressesAdmin(ordersModalBuyer.id);
+      setBuyerAddresses(addrList);
+      setNotice('已删除该收货地址。');
+    } catch (err) {
+      setError(err.message || '删除收货地址失败');
     }
   };
 
@@ -302,10 +359,141 @@ export default function AdminBuyersPage() {
             ) : (
               <>
                 <div className="space-y-2">
-                  <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 text-brand-500" />
-                    已保存收货地址（{buyerAddresses.length}）
+                  <div className="flex items-center justify-between">
+                    <div className="font-bold text-slate-800 flex items-center gap-1.5">
+                      <MapPin className="w-4 h-4 text-brand-500" />
+                      已保存收货地址（{buyerAddresses.length}）
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddressForm({
+                          ...EMPTY_ADDRESS_FORM,
+                          recipient_name: ordersModalBuyer.full_name || '',
+                          phone: ordersModalBuyer.phone || '',
+                        });
+                        setAddressFormOpen((v) => !v);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> {addressFormOpen ? '收起表单' : '新增地址'}
+                    </button>
                   </div>
+
+                  {addressFormOpen && (
+                    <form
+                      onSubmit={handleSaveAddress}
+                      className="p-3.5 rounded-2xl border border-brand-200 bg-brand-50/30 grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                    >
+                      <input
+                        type="text"
+                        required
+                        placeholder="收件人姓名 *"
+                        value={addressForm.recipient_name}
+                        onChange={(e) =>
+                          setAddressForm({ ...addressForm, recipient_name: e.target.value })
+                        }
+                        className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                      <input
+                        type="text"
+                        required
+                        placeholder="联系电话 *"
+                        value={addressForm.phone}
+                        onChange={(e) =>
+                          setAddressForm({ ...addressForm, phone: e.target.value })
+                        }
+                        className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                      <input
+                        type="text"
+                        required
+                        placeholder="详细地址 1 *"
+                        value={addressForm.address_line_1}
+                        onChange={(e) =>
+                          setAddressForm({ ...addressForm, address_line_1: e.target.value })
+                        }
+                        className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="详细地址 2（选填）"
+                        value={addressForm.address_line_2}
+                        onChange={(e) =>
+                          setAddressForm({ ...addressForm, address_line_2: e.target.value })
+                        }
+                        className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                      <input
+                        type="text"
+                        required
+                        placeholder="邮编 Postcode *"
+                        value={addressForm.postcode}
+                        onChange={(e) =>
+                          setAddressForm({ ...addressForm, postcode: e.target.value })
+                        }
+                        className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                      <input
+                        type="text"
+                        required
+                        placeholder="城市 City *"
+                        value={addressForm.city}
+                        onChange={(e) =>
+                          setAddressForm({ ...addressForm, city: e.target.value })
+                        }
+                        className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                      <select
+                        value={addressForm.state}
+                        onChange={(e) =>
+                          setAddressForm({ ...addressForm, state: e.target.value })
+                        }
+                        className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      >
+                        {MALAYSIA_STATES.map((s) => (
+                          <option key={s.name} value={s.name}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                      <label className="inline-flex items-center gap-2 px-2 text-slate-700 font-medium cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={addressForm.is_default}
+                          onChange={(e) =>
+                            setAddressForm({ ...addressForm, is_default: e.target.checked })
+                          }
+                          className="rounded text-brand-500"
+                        />
+                        设为默认收货地址
+                      </label>
+                      <div className="sm:col-span-2 flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddressFormOpen(false);
+                            setAddressForm(EMPTY_ADDRESS_FORM);
+                          }}
+                          className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 font-semibold"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingAddress}
+                          className="px-4 py-1.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
+                        >
+                          {savingAddress
+                            ? '保存中...'
+                            : addressForm.id
+                            ? '更新地址'
+                            : '保存新地址'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
                   {buyerAddresses.length === 0 ? (
                     <div className="p-3 rounded-xl bg-slate-50 text-slate-400">
                       暂未保存常用收货地址
@@ -315,22 +503,81 @@ export default function AdminBuyersPage() {
                       {buyerAddresses.map((addr) => (
                         <div
                           key={addr.id}
-                          className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-0.5"
+                          className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1 flex flex-col justify-between"
                         >
-                          <div className="font-bold text-slate-800">
-                            {addr.recipient_name} · {addr.phone}
-                            {addr.is_default && (
-                              <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-brand-100 text-brand-700">
-                                默认
-                              </span>
-                            )}
+                          <div className="space-y-0.5">
+                            <div className="font-bold text-slate-800">
+                              {addr.recipient_name} · {addr.phone}
+                              {addr.is_default && (
+                                <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-brand-100 text-brand-700">
+                                  默认
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-slate-600">
+                              {addr.address_line_1} {addr.address_line_2}
+                            </div>
+                            <div className="text-slate-500">
+                              {addr.postcode} {addr.city}, {addr.state}
+                            </div>
                           </div>
-                          <div className="text-slate-600">
-                            {addr.address_line_1} {addr.address_line_2}
+                          <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-200/70">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAddressForm({
+                                  id: addr.id,
+                                  recipient_name: addr.recipient_name || '',
+                                  phone: addr.phone || '',
+                                  address_line_1: addr.address_line_1 || '',
+                                  address_line_2: addr.address_line_2 || '',
+                                  postcode: addr.postcode || '',
+                                  city: addr.city || '',
+                                  state: addr.state || 'W.P. Kuala Lumpur',
+                                  is_default: Boolean(addr.is_default),
+                                });
+                                setAddressFormOpen(true);
+                              }}
+                              className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-semibold"
+                            >
+                              <Edit3 className="w-3 h-3" /> 编辑
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAddress(addr.id)}
+                              className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-rose-600 hover:bg-rose-50 font-semibold"
+                            >
+                              <Trash2 className="w-3 h-3" /> 删除
+                            </button>
                           </div>
-                          <div className="text-slate-500">
-                            {addr.postcode} {addr.city}, {addr.state}
-                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2 pt-2">
+                  <div className="font-bold text-slate-800 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    最近登录安全记录（{buyerLoginLogs.length}）
+                  </div>
+                  {buyerLoginLogs.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-slate-50 text-slate-400">
+                      暂无最近登录记录
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden max-h-40 overflow-y-auto">
+                      {buyerLoginLogs.map((log) => (
+                        <div
+                          key={log.id}
+                          className="px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <span className="font-medium text-slate-700 whitespace-nowrap">
+                            {formatDateTimeMY(log.created_at)}
+                          </span>
+                          <span className="text-slate-500 truncate max-w-md" title={log.user_agent}>
+                            {log.user_agent || 'Web Client'}
+                          </span>
                         </div>
                       ))}
                     </div>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  Edit3,
   ExternalLink,
   Eye,
   EyeOff,
@@ -9,13 +10,18 @@ import {
   Package,
   Search,
   Star,
+  Trash2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
+  deleteProductAdmin,
+  fetchAllCategoriesAdmin,
   fetchAllProductsAdmin,
   fetchAllReviewsAdmin,
-  updateProductStatusAdmin,
   toggleReviewVisibilityAdmin,
+  updateProductAdmin,
+  updateProductStatusAdmin,
 } from '../../services/adminService.js';
 import { SALES_DISPLAY_MODES, getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
@@ -25,6 +31,7 @@ import SalesCounterModal from '../../components/dashboard/SalesCounterModal.jsx'
 export default function AdminProductsPage() {
   const [tab, setTab] = useState('products');
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -32,19 +39,36 @@ export default function AdminProductsPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [counterTarget, setCounterTarget] = useState(null);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    sku: '',
+    category_id: '',
+    price_myr: '',
+    compare_at_price_myr: '',
+    stock_qty: 0,
+    low_stock_threshold: 10,
+    weight_grams: 500,
+    status: 'active',
+    description: '',
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const load = async () => {
     setLoading(true);
     setError('');
     try {
-      const [pList, rList] = await Promise.all([
+      const [pList, rList, cList] = await Promise.all([
         fetchAllProductsAdmin(),
         fetchAllReviewsAdmin(),
+        fetchAllCategoriesAdmin(),
       ]);
       setProducts(pList);
       setReviews(rList);
+      setCategories(cList);
     } catch (err) {
       setError(err.message || '加载商品与评价监管数据失败');
     } finally {
@@ -60,6 +84,7 @@ export default function AdminProductsPage() {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+      if (categoryFilter !== 'all' && (p.category_id || '') !== categoryFilter) return false;
       if (lowStockOnly && Number(p.stock_qty) > Number(p.low_stock_threshold ?? 10)) {
         return false;
       }
@@ -70,7 +95,7 @@ export default function AdminProductsPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [products, statusFilter, lowStockOnly, search]);
+  }, [products, statusFilter, categoryFilter, lowStockOnly, search]);
 
   const filteredReviews = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -114,6 +139,59 @@ export default function AdminProductsPage() {
     }
   };
 
+  const openEditProduct = (p) => {
+    setEditingProduct(p);
+    setEditForm({
+      name: p.name || '',
+      sku: p.sku || '',
+      category_id: p.category_id || '',
+      price_myr: p.price_myr ?? '',
+      compare_at_price_myr: p.compare_at_price_myr ?? '',
+      stock_qty: p.stock_qty ?? 0,
+      low_stock_threshold: p.low_stock_threshold ?? 10,
+      weight_grams: p.weight_grams ?? 500,
+      status: p.status || 'active',
+      description: p.description || '',
+    });
+  };
+
+  const handleSaveEditProduct = async (e) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+    setSavingEdit(true);
+    setError('');
+    setNotice('');
+    try {
+      await updateProductAdmin(editingProduct.id, editForm);
+      setEditingProduct(null);
+      setNotice(`商品「${editForm.name}」参数与定价已更新。`);
+      await load();
+    } catch (err) {
+      setError(err.message || '保存商品修改失败');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteProduct = async (p) => {
+    if (
+      !window.confirm(
+        `确定要永久删除商品「${p.name}」吗？如该商品已有历史订单关联，系统将阻止删除并建议改为下架。`
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setNotice('');
+    try {
+      await deleteProductAdmin(p.id);
+      setNotice(`已永久删除商品「${p.name}」。`);
+      await load();
+    } catch (err) {
+      setError(err.message || '删除商品失败');
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -148,7 +226,7 @@ export default function AdminProductsPage() {
 
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card grid grid-cols-1 md:grid-cols-12 gap-3 text-xs items-center">
-        <div className={tab === 'products' ? 'md:col-span-6 relative' : 'md:col-span-12 relative'}>
+        <div className={tab === 'products' ? 'md:col-span-4 relative' : 'md:col-span-12 relative'}>
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -166,15 +244,29 @@ export default function AdminProductsPage() {
           <>
             <div className="md:col-span-3">
               <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="all">全部分类</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.parent_id ? `↳ ${c.name}` : c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-2">
+              <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
               >
-                <option value="all">全部商品状态</option>
+                <option value="all">全部状态</option>
                 <option value="active">正常上架</option>
                 <option value="draft">草稿</option>
                 <option value="archived">商家下架</option>
-                <option value="suspended">平台强制下架</option>
+                <option value="suspended">强制下架</option>
               </select>
             </div>
             <label className="md:col-span-3 inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 cursor-pointer select-none">
@@ -294,7 +386,14 @@ export default function AdminProductsPage() {
                           <StatusBadge value={p.status} type="product" />
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditProduct(p)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 font-semibold"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" /> 编辑
+                            </button>
                             <button
                               type="button"
                               onClick={() => setCounterTarget(p)}
@@ -329,6 +428,14 @@ export default function AdminProductsPage() {
                               <option value="archived">已下架</option>
                               <option value="suspended">平台强制下架</option>
                             </select>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteProduct(p)}
+                              title="永久删除商品"
+                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -434,6 +541,177 @@ export default function AdminProductsPage() {
           onClose={() => setCounterTarget(null)}
           onSaved={load}
         />
+      )}
+
+      {editingProduct && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEditProduct}
+            className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">编辑全站商品参数</h3>
+                <p className="text-slate-500 mt-0.5">
+                  所属商家：{editingProduct.merchants?.store_name || '-'} · 真实成交：
+                  {editingProduct.actual_sold_count ?? editingProduct.sold_count ?? 0} 件
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 mb-1">商品名称 *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">SKU 编码</label>
+                <input
+                  type="text"
+                  value={editForm.sku}
+                  onChange={(e) => setEditForm({ ...editForm, sku: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">所属商品分类</label>
+                <select
+                  value={editForm.category_id}
+                  onChange={(e) => setEditForm({ ...editForm, category_id: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                >
+                  <option value="">未分类</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.parent_id ? `↳ ${c.name}` : c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">售价 (RM) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  value={editForm.price_myr}
+                  onChange={(e) => setEditForm({ ...editForm, price_myr: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  划线原价 (RM, 选填)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={editForm.compare_at_price_myr}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, compare_at_price_myr: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">当前库存数量 *</label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={editForm.stock_qty}
+                  onChange={(e) => setEditForm({ ...editForm, stock_qty: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">低库存预警阈值</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={editForm.low_stock_threshold}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, low_stock_threshold: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">商品重量 (g)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={editForm.weight_grams}
+                  onChange={(e) => setEditForm({ ...editForm, weight_grams: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">平台监管状态</label>
+                <select
+                  value={editForm.status}
+                  onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                >
+                  <option value="active">正常上架</option>
+                  <option value="draft">草稿</option>
+                  <option value="archived">已下架</option>
+                  <option value="suspended">平台强制下架</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 mb-1">商品详情描述</label>
+                <textarea
+                  rows={4}
+                  value={editForm.description}
+                  onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
+              >
+                {savingEdit ? '保存中...' : '保存商品修改'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

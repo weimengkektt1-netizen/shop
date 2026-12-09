@@ -107,6 +107,11 @@ export async function fetchScopedVouchers({ role, merchantId, agentTeamId }) {
 export async function saveVoucherAdmin(payload) {
   const client = assertSupabaseConfigured();
   const scopeType = payload.scope_type || 'platform';
+  const normalizeDate = (val) => {
+    if (!val) return null;
+    const d = new Date(val);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  };
   const record = {
     code: payload.code.trim().toUpperCase(),
     title: payload.title.trim(),
@@ -114,9 +119,14 @@ export async function saveVoucherAdmin(payload) {
     discount_type: payload.discount_type || 'fixed',
     discount_value: Number(payload.discount_value || 0),
     min_spend_myr: Number(payload.min_spend_myr || 0),
-    max_discount_myr: payload.max_discount_myr ? Number(payload.max_discount_myr) : null,
-    usage_limit: payload.usage_limit ? Number(payload.usage_limit) : null,
-    expires_at: payload.expires_at || null,
+    max_discount_myr: payload.max_discount_myr !== '' && payload.max_discount_myr != null
+      ? Number(payload.max_discount_myr)
+      : null,
+    usage_limit: payload.usage_limit !== '' && payload.usage_limit != null
+      ? Number(payload.usage_limit)
+      : null,
+    starts_at: normalizeDate(payload.starts_at),
+    expires_at: normalizeDate(payload.expires_at),
     scope_type: scopeType,
     merchant_id: scopeType === 'merchant' ? payload.merchant_id || null : null,
     agent_team_id: scopeType === 'agent_team' ? payload.agent_team_id || null : null,

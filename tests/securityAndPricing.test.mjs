@@ -485,3 +485,52 @@ test('AdminCategoriesPage supports category editing modal and saveCategoryAdmin 
   );
   assert.match(adminServiceJs, /不可将分类的所属上级设为自身/);
 });
+
+test('Super Admin management suite covers product edit/delete, voucher edit/dates, buyer addresses/logins, analytics leaderboards, and login audit logs', () => {
+  const adminServiceJs = fs.readFileSync(path.join(ROOT, 'src/services/adminService.js'), 'utf8');
+  for (const fn of [
+    'updateProductAdmin',
+    'deleteProductAdmin',
+    'fetchAllLoginLogsAdmin',
+    'fetchBuyerLoginLogsAdmin',
+    'todayOrderCount',
+    'todayGmvMYR',
+    'disputedAfterSalesCount',
+    'merchantRankings',
+    'topProducts',
+  ]) {
+    assert.ok(adminServiceJs.includes(fn), `adminService.js missing ${fn}`);
+  }
+
+  const voucherServiceJs = fs.readFileSync(path.join(ROOT, 'src/services/voucherService.js'), 'utf8');
+  assert.match(voucherServiceJs, /starts_at/);
+  assert.match(voucherServiceJs, /expires_at/);
+
+  const productsPage = fs.readFileSync(path.join(ROOT, 'src/pages/admin/AdminProductsPage.jsx'), 'utf8');
+  assert.match(productsPage, /categoryFilter/);
+  assert.match(productsPage, /openEditProduct/);
+  assert.match(productsPage, /handleDeleteProduct/);
+
+  const vouchersPage = fs.readFileSync(path.join(ROOT, 'src/pages/admin/AdminVouchersPage.jsx'), 'utf8');
+  assert.match(vouchersPage, /editingVoucher/);
+  assert.match(vouchersPage, /starts_at/);
+  assert.match(vouchersPage, /expires_at/);
+
+  const buyersPage = fs.readFileSync(path.join(ROOT, 'src/pages/admin/AdminBuyersPage.jsx'), 'utf8');
+  assert.match(buyersPage, /saveBuyerAddressAdmin/);
+  assert.match(buyersPage, /deleteBuyerAddressAdmin/);
+  assert.match(buyersPage, /fetchBuyerLoginLogsAdmin/);
+
+  const overviewPage = fs.readFileSync(path.join(ROOT, 'src/pages/admin/AdminOverviewPage.jsx'), 'utf8');
+  assert.match(overviewPage, /disputedAfterSalesCount/);
+  assert.match(overviewPage, /todayOrderCount/);
+
+  const analyticsPage = fs.readFileSync(path.join(ROOT, 'src/pages/admin/AdminAnalyticsPage.jsx'), 'utf8');
+  assert.match(analyticsPage, /merchantRankings/);
+  assert.match(analyticsPage, /topProducts/);
+  assert.match(analyticsPage, /handleExportSummaryCsv/);
+
+  const logsPage = fs.readFileSync(path.join(ROOT, 'src/pages/admin/AdminAuditLogsPage.jsx'), 'utf8');
+  assert.match(logsPage, /fetchAllLoginLogsAdmin/);
+  assert.match(logsPage, /ROLE_LABELS/);
+});

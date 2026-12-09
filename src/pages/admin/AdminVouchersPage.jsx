@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, Ticket, Flame } from 'lucide-react';
+import { Edit3, Plus, Trash2, Ticket, Flame, X } from 'lucide-react';
 import {
   deleteVoucherAdmin,
   fetchAllVouchersAdmin,
   saveVoucherAdmin,
 } from '../../services/voucherService.js';
-import { formatMYR } from '../../lib/formatters.js';
+import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import PromotionsManagePanel from '../../components/promotions/PromotionsManagePanel.jsx';
 
 const EMPTY_FORM = {
@@ -17,15 +17,30 @@ const EMPTY_FORM = {
   min_spend_myr: 50,
   max_discount_myr: '',
   usage_limit: '',
+  starts_at: '',
+  expires_at: '',
   is_active: true,
 };
+
+function toDateTimeLocalInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
 
 export default function AdminVouchersPage() {
   const [subTab, setSubTab] = useState('vouchers');
   const [vouchers, setVouchers] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [editingVoucher, setEditingVoucher] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const load = async () => {
     const list = await fetchAllVouchersAdmin();
@@ -39,15 +54,47 @@ export default function AdminVouchersPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setNotice('');
     setSaving(true);
     try {
       await saveVoucherAdmin(form);
       setForm(EMPTY_FORM);
+      setNotice('优惠券已创建并生效。');
       await load();
     } catch (err) {
       setError(err.message || '创建优惠券失败');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openEditModal = (v) => {
+    setError('');
+    setNotice('');
+    setEditingVoucher({
+      ...v,
+      max_discount_myr: v.max_discount_myr ?? '',
+      usage_limit: v.usage_limit ?? '',
+      starts_at: toDateTimeLocalInput(v.starts_at),
+      expires_at: toDateTimeLocalInput(v.expires_at),
+    });
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editingVoucher) return;
+    setError('');
+    setNotice('');
+    setSavingEdit(true);
+    try {
+      await saveVoucherAdmin(editingVoucher);
+      setNotice(`优惠码 ${editingVoucher.code} 修改已保存。`);
+      setEditingVoucher(null);
+      await load();
+    } catch (err) {
+      setError(err.message || '保存优惠券修改失败');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -59,6 +106,7 @@ export default function AdminVouchersPage() {
   const handleDelete = async (id, code) => {
     if (!window.confirm(`确定要删除优惠码 ${code} 吗？`)) return;
     await deleteVoucherAdmin(id);
+    setNotice(`优惠码 ${code} 已删除。`);
     await load();
   };
 
@@ -104,6 +152,11 @@ export default function AdminVouchersPage() {
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+          {notice}
         </div>
       )}
 
@@ -191,10 +244,28 @@ export default function AdminVouchersPage() {
             className="w-full px-3 py-2 rounded-xl border border-slate-200"
           />
         </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">生效时间 (选填)</label>
+          <input
+            type="datetime-local"
+            value={form.starts_at}
+            onChange={(e) => setForm({ ...form, starts_at: e.target.value })}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200"
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">截止时间 (选填)</label>
+          <input
+            type="datetime-local"
+            value={form.expires_at}
+            onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200"
+          />
+        </div>
         <button
           type="submit"
           disabled={saving}
-          className="sm:col-span-2 lg:col-span-2 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold"
+          className="sm:col-span-3 lg:col-span-2 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold"
         >
           <Plus className="w-4 h-4" /> {saving ? '创建中...' : '创建优惠券'}
         </button>
@@ -208,6 +279,7 @@ export default function AdminVouchersPage() {
                 <th className="px-4 py-3">优惠码</th>
                 <th className="px-4 py-3">优惠内容</th>
                 <th className="px-4 py-3">门槛</th>
+                <th className="px-4 py-3">有效期</th>
                 <th className="px-4 py-3">已核销</th>
                 <th className="px-4 py-3">状态</th>
                 <th className="px-4 py-3 text-right">操作</th>
@@ -228,6 +300,16 @@ export default function AdminVouchersPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3">满 {formatMYR(v.min_spend_myr)}</td>
+                  <td className="px-4 py-3 text-[11px] text-slate-500">
+                    {v.starts_at || v.expires_at ? (
+                      <>
+                        <div>起：{v.starts_at ? formatDateTimeMY(v.starts_at) : '立即生效'}</div>
+                        <div>止：{v.expires_at ? formatDateTimeMY(v.expires_at) : '长期有效'}</div>
+                      </>
+                    ) : (
+                      '长期有效'
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     {v.used_count} / {v.usage_limit ?? '不限'}
                   </td>
@@ -245,13 +327,24 @@ export default function AdminVouchersPage() {
                     </button>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(v.id, v.code)}
-                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(v)}
+                        title="编辑优惠券"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> 编辑
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(v.id, v.code)}
+                        title="删除优惠券"
+                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -259,6 +352,182 @@ export default function AdminVouchersPage() {
           </table>
         </div>
       </div>
+
+      {editingVoucher && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEdit}
+            className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-lg p-6 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="text-base font-bold text-slate-900">
+                编辑优惠券 · {editingVoucher.code}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingVoucher(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">优惠码 *</label>
+                <input
+                  type="text"
+                  required
+                  value={editingVoucher.code}
+                  onChange={(e) =>
+                    setEditingVoucher({
+                      ...editingVoucher,
+                      code: e.target.value.toUpperCase(),
+                    })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono uppercase"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">优惠券标题 *</label>
+                <input
+                  type="text"
+                  required
+                  value={editingVoucher.title}
+                  onChange={(e) =>
+                    setEditingVoucher({ ...editingVoucher, title: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">优惠类型</label>
+                <select
+                  value={editingVoucher.discount_type}
+                  onChange={(e) =>
+                    setEditingVoucher({ ...editingVoucher, discount_type: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                >
+                  <option value="fixed">固定减免 (RM)</option>
+                  <option value="percent">百分比折扣 (%)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {editingVoucher.discount_type === 'fixed' ? '减免金额 (RM) *' : '折扣比例 (%) *'}
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={editingVoucher.discount_value}
+                  onChange={(e) =>
+                    setEditingVoucher({ ...editingVoucher, discount_value: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">最低消费 (RM)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={editingVoucher.min_spend_myr}
+                  onChange={(e) =>
+                    setEditingVoucher({ ...editingVoucher, min_spend_myr: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  最高立减 (RM, 选填)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={editingVoucher.max_discount_myr}
+                  onChange={(e) =>
+                    setEditingVoucher({ ...editingVoucher, max_discount_myr: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  总发放次数 (选填)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={editingVoucher.usage_limit}
+                  onChange={(e) =>
+                    setEditingVoucher({ ...editingVoucher, usage_limit: e.target.value })
+                  }
+                  placeholder="不限"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div className="flex items-end pb-2">
+                <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingVoucher.is_active)}
+                    onChange={(e) =>
+                      setEditingVoucher({ ...editingVoucher, is_active: e.target.checked })
+                    }
+                    className="rounded text-brand-500"
+                  />
+                  启用该优惠券
+                </label>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">生效时间 (选填)</label>
+                <input
+                  type="datetime-local"
+                  value={editingVoucher.starts_at}
+                  onChange={(e) =>
+                    setEditingVoucher({ ...editingVoucher, starts_at: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">截止时间 (选填)</label>
+                <input
+                  type="datetime-local"
+                  value={editingVoucher.expires_at}
+                  onChange={(e) =>
+                    setEditingVoucher({ ...editingVoucher, expires_at: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setEditingVoucher(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
+              >
+                {savingEdit ? '保存中...' : '保存优惠券'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
         </>
       )}
     </div>

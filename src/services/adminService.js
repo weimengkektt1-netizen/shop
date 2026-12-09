@@ -2,6 +2,17 @@ import { assertSupabaseConfigured } from '../lib/supabase.js';
 import { invokeEdgeFunction } from './agentService.js';
 import { slugify } from '../lib/formatters.js';
 
+function toMalaysiaDateKey(isoString) {
+  if (!isoString) return '';
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(
+      new Date(isoString)
+    );
+  } catch {
+    return '';
+  }
+}
+
 export async function fetchAdminOverview() {
   const client = assertSupabaseConfigured();
   const [
@@ -15,11 +26,16 @@ export async function fetchAdminOverview() {
     { data: wallets },
     { data: topups },
     { data: withdrawals },
+    { data: afterSalesList },
   ] = await Promise.all([
     client.from('profiles').select('id, role, account_status'),
     client.from('agent_teams').select('id, name, code, region, status'),
     client.from('merchants').select('id, store_name, status, agent_team_id'),
-    client.from('products').select('id, status, stock_qty, low_stock_threshold'),
+    client
+      .from('products')
+      .select(
+        'id, name, sku, price_myr, status, stock_qty, low_stock_threshold, sold_count, actual_sold_count, merchant_id, merchants ( store_name )'
+      ),
     client
       .from('orders')
       .select(
@@ -31,11 +47,17 @@ export async function fetchAdminOverview() {
     client.from('wallets').select('user_id, balance_myr, frozen_myr'),
     client.from('wallet_topups').select('id, status, amount_myr'),
     client.from('wallet_withdrawals').select('id, status, amount_myr'),
+    client.from('after_sales_requests').select('id, status'),
   ]);
 
   const orderList = orders || [];
   const validOrders = orderList.filter((o) => o.order_status !== 'cancelled');
   const gmvMYR = validOrders.reduce((s, o) => s + Number(o.total_myr || 0), 0);
+
+  const todayKey = toMalaysiaDateKey(new Date().toISOString());
+  const todayValidOrders = validOrders.filter((o) => toMalaysiaDateKey(o.created_at) === todayKey);
+  const todayOrderCount = orderList.filter((o) => toMalaysiaDateKey(o.created_at) === todayKey).length;
+  const todayGmvMYR = todayValidOrders.reduce((s, o) => s + Number(o.total_myr || 0), 0);
 
   const teamStats = (teams || []).map((t) => {
     const teamMerchants = (merchants || []).filter((m) => m.agent_team_id === t.id);
@@ -48,11 +70,44 @@ export async function fetchAdminOverview() {
     };
   });
 
+  const merchantRankings = (merchants || [])
+    .map((m) => {
+      const mOrders = validOrders.filter((o) => o.merchant_id === m.id);
+      return {
+        id: m.id,
+        store_name: m.store_name,
+        status: m.status,
+        orderCount: mOrders.length,
+        gmvMYR: mOrders.reduce((s, o) => s + Number(o.total_myr || 0), 0),
+      };
+    })
+    .sort((a, b) => b.gmvMYR - a.gmvMYR)
+    .slice(0, 10);
+
+  const topProducts = [...(products || [])]
+    .sort(
+      (a, b) =>
+        Number(b.actual_sold_count ?? b.sold_count ?? 0) -
+        Number(a.actual_sold_count ?? a.sold_count ?? 0)
+    )
+    .slice(0, 10)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      sku: p.sku,
+      price_myr: p.price_myr,
+      actual_sold_count: Number(p.actual_sold_count ?? p.sold_count ?? 0),
+      stock_qty: p.stock_qty,
+      status: p.status,
+      store_name: p.merchants?.store_name || '',
+    }));
+
   const walletList = wallets || [];
   const totalWalletBalanceMYR = walletList.reduce(
     (s, w) => s + Number(w.balance_myr || 0),
     0
   );
+  const rmaList = afterSalesList || [];
 
   return {
     buyerCount: (profiles || []).filter((p) => p.role === 'buyer').length,
@@ -65,6 +120,8 @@ export async function fetchAdminOverview() {
     ).length,
     suspendedProductsCount: (products || []).filter((p) => p.status === 'suspended').length,
     orderCount: orderList.length,
+    todayOrderCount,
+    todayGmvMYR,
     pendingAuditOrdersCount: orderList.filter(
       (o) =>
         (o.admin_audit_status || 'pending_review') === 'pending_review' &&
@@ -72,6 +129,10 @@ export async function fetchAdminOverview() {
     ).length,
     flaggedOrdersCount: orderList.filter((o) => o.admin_audit_status === 'flagged').length,
     refundPendingOrdersCount: orderList.filter((o) => o.payment_status === 'refund_pending').length,
+    disputedAfterSalesCount: rmaList.filter((a) => a.status === 'disputed_admin').length,
+    openAfterSalesCount: rmaList.filter((a) =>
+      ['disputed_admin', 'pending_merchant', 'approved_return'].includes(a.status)
+    ).length,
     openSupportCount: (supportConvs || []).filter((c) => c.status === 'open').length,
     reviewCount: (reviews || []).length,
     pendingTopupsCount: (topups || []).filter((t) => t.status === 'pending').length,
@@ -81,6 +142,8 @@ export async function fetchAdminOverview() {
     recentOrders: orderList.slice(0, 8),
     allOrders: orderList,
     teamStats: teamStats.sort((a, b) => b.gmvMYR - a.gmvMYR),
+    merchantRankings,
+    topProducts,
   };
 }
 
@@ -349,6 +412,44 @@ export async function updateProductStatusAdmin(productId, status) {
   const client = assertSupabaseConfigured();
   const { error } = await client.from('products').update({ status }).eq('id', productId);
   if (error) throw error;
+}
+
+export async function updateProductAdmin(productId, payload) {
+  const client = assertSupabaseConfigured();
+  const updateData = {
+    name: payload.name.trim(),
+    sku: payload.sku?.trim() || null,
+    category_id: payload.category_id || null,
+    price_myr: Number(payload.price_myr || 0),
+    compare_at_price_myr:
+      payload.compare_at_price_myr !== '' && payload.compare_at_price_myr != null
+        ? Number(payload.compare_at_price_myr)
+        : null,
+    stock_qty: Math.max(0, Math.floor(Number(payload.stock_qty || 0))),
+    low_stock_threshold: Math.max(0, Math.floor(Number(payload.low_stock_threshold ?? 10))),
+    weight_grams: Math.max(0, Math.floor(Number(payload.weight_grams ?? 500))),
+    description: payload.description?.trim() || '',
+    status: payload.status || 'active',
+  };
+  const { data, error } = await client
+    .from('products')
+    .update(updateData)
+    .eq('id', productId)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteProductAdmin(productId) {
+  const client = assertSupabaseConfigured();
+  const { error } = await client.from('products').delete().eq('id', productId);
+  if (error) {
+    if (error.code === '23503') {
+      throw new Error('该商品已有历史订单关联，无法直接物理删除，请改为「平台强制下架」或「已下架」。');
+    }
+    throw error;
+  }
 }
 
 export async function fetchAllReviewsAdmin() {
@@ -645,6 +746,40 @@ export async function fetchAdminAuditLogs(limit = 100) {
     adminMap = Object.fromEntries((admins || []).map((a) => [a.id, a]));
   }
   return rows.map((r) => ({ ...r, adminProfile: adminMap[r.admin_id] || null }));
+}
+
+export async function fetchAllLoginLogsAdmin(limit = 120) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('login_logs')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+
+  const rows = data || [];
+  const userIds = [...new Set(rows.map((r) => r.user_id).filter(Boolean))];
+  let profileMap = {};
+  if (userIds.length > 0) {
+    const { data: profs } = await client
+      .from('profiles')
+      .select('id, full_name, email, role')
+      .in('id', userIds);
+    profileMap = Object.fromEntries((profs || []).map((p) => [p.id, p]));
+  }
+  return rows.map((r) => ({ ...r, profile: profileMap[r.user_id] || null }));
+}
+
+export async function fetchBuyerLoginLogsAdmin(buyerId, limit = 20) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('login_logs')
+    .select('*')
+    .eq('user_id', buyerId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data || [];
 }
 
 export async function updatePlatformSettingsAdmin(payload, userId) {

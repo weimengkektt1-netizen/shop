@@ -57,6 +57,11 @@ export default function AdminOverviewPage() {
       to: '/admin/merchants',
     },
     {
+      label: '待仲裁售后维权',
+      count: data?.disputedAfterSalesCount ?? 0,
+      to: '/admin/after-sales',
+    },
+    {
       label: '待处理在线客服',
       count: data?.openSupportCount ?? 0,
       to: '/admin/support',
@@ -103,7 +108,7 @@ export default function AdminOverviewPage() {
           </h3>
           <span className="text-[11px] text-slate-400">点击卡片直达处理页面</span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
           {actionItems.map((item) => (
             <Link
               key={item.label}
@@ -130,7 +135,7 @@ export default function AdminOverviewPage() {
         <StatCard
           title="全平台总交易额 (GMV)"
           value={formatMYR(data?.gmvMYR)}
-          subtitle={`累计有效成交订单 · 共 ${data?.orderCount ?? 0} 笔`}
+          subtitle={`今日 ${data?.todayOrderCount ?? 0} 单 (${formatMYR(data?.todayGmvMYR)}) · 共 ${data?.orderCount ?? 0} 笔`}
           icon={Wallet}
           accent="brand"
         />
