@@ -176,9 +176,9 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
                       )}
                       <div className="text-[11px] text-slate-400">{tx.gateway_provider}</div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full border font-medium ${
+                        className={`inline-flex whitespace-nowrap px-2.5 py-0.5 rounded-full border font-medium ${
                           tx.status === 'paid'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : tx.status === 'awaiting_verification'
@@ -191,9 +191,9 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
                         {PAYMENT_TX_STATUS_LABELS[tx.status] || tx.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
                       {['pending', 'awaiting_verification'].includes(tx.status) ? (
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex flex-col items-end gap-1.5">
                           <input
                             type="text"
                             placeholder="核验备注"
@@ -201,22 +201,24 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
                             onChange={(e) =>
                               setNoteDrafts({ ...noteDrafts, [tx.id]: e.target.value })
                             }
-                            className="w-24 px-2 py-1 rounded-lg border border-slate-200"
+                            className="w-36 px-2.5 py-1 rounded-lg border border-slate-200 text-xs"
                           />
-                          <button
-                            type="button"
-                            onClick={() => handleVerify(tx.id, 'paid')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" /> 确认到账
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleVerify(tx.id, 'failed')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold"
-                          >
-                            <XCircle className="w-3.5 h-3.5" /> 驳回
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleVerify(tx.id, 'paid')}
+                              className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" /> 确认到账
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleVerify(tx.id, 'failed')}
+                              className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold"
+                            >
+                              <XCircle className="w-3.5 h-3.5" /> 驳回
+                            </button>
+                          </div>
                         </div>
                       ) : (
                         <span className="text-[11px] text-slate-400">
