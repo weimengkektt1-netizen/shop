@@ -534,3 +534,40 @@ test('Super Admin management suite covers product edit/delete, voucher edit/date
   assert.match(logsPage, /fetchAllLoginLogsAdmin/);
   assert.match(logsPage, /ROLE_LABELS/);
 });
+
+test('Custom bank/QR payment gateway config and buyer payment slip proof upload flow are enforced', () => {
+  const m19Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/019_manual_bank_payment_proofs.sql'),
+    'utf8'
+  );
+  assert.match(m19Sql, /add column if not exists bank_name/i);
+  assert.match(m19Sql, /add column if not exists account_number/i);
+  assert.match(m19Sql, /add column if not exists account_holder/i);
+  assert.match(m19Sql, /add column if not exists qr_code_url/i);
+  assert.match(m19Sql, /insert into storage\.buckets[\s\S]*payment-proofs/i);
+  assert.match(m19Sql, /submit_payment_proof/i);
+
+  const finSvc = fs.readFileSync(path.join(ROOT, 'src/services/financeService.js'), 'utf8');
+  assert.match(finSvc, /createCustomBankGatewayAdmin/);
+  assert.match(finSvc, /uploadPaymentAssetFile/);
+  assert.match(finSvc, /deleteCustomBankGatewayAdmin/);
+
+  const gwTab = fs.readFileSync(
+    path.join(ROOT, 'src/components/finance/AdminPaymentGatewaysTab.jsx'),
+    'utf8'
+  );
+  assert.match(gwTab, /account_number/);
+  assert.match(gwTab, /account_holder/);
+  assert.match(gwTab, /qr_code_url/);
+
+  const payPage = fs.readFileSync(path.join(ROOT, 'src/pages/public/PaymentPage.jsx'), 'utf8');
+  assert.match(payPage, /handleUploadSlip/);
+  assert.match(payPage, /proofUrl/);
+
+  const reviewTab = fs.readFileSync(
+    path.join(ROOT, 'src/components/finance/AdminPaymentsReviewTab.jsx'),
+    'utf8'
+  );
+  assert.match(reviewTab, /previewProof/);
+  assert.match(reviewTab, /tx\.proof_url/);
+});

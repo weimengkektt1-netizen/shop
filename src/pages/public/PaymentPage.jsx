@@ -3,10 +3,15 @@ import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
+  Building2,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   CreditCard,
+  Image as ImageIcon,
   ShieldCheck,
+  Upload,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -16,6 +21,7 @@ import {
   fetchPaymentTransactionByRef,
   payPendingWithWalletViaRpc,
   submitPaymentProofViaRpc,
+  uploadPaymentAssetFile,
 } from '../../services/financeService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
@@ -29,6 +35,9 @@ export default function PaymentPage() {
   const [walletBalance, setWalletBalance] = useState(0);
   const [loading, setLoading] = useState(true);
   const [proofNote, setProofNote] = useState('');
+  const [proofUrl, setProofUrl] = useState('');
+  const [uploadingSlip, setUploadingSlip] = useState(false);
+  const [copiedAccount, setCopiedAccount] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -46,6 +55,7 @@ export default function PaymentPage() {
       setGateway(gateways.find((g) => g.code === txRow?.payment_method) || null);
       setWalletBalance(Number(wallet?.balance_myr || 0));
       if (txRow?.proof_note) setProofNote(txRow.proof_note);
+      if (txRow?.proof_url) setProofUrl(txRow.proof_url);
     } catch (err) {
       setError(err.message || '加载付款单失败');
     } finally {
@@ -72,17 +82,50 @@ export default function PaymentPage() {
     }
   };
 
+  const handleUploadSlip = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !user?.id) return;
+    setUploadingSlip(true);
+    setError('');
+    setNotice('');
+    try {
+      const uploadedUrl = await uploadPaymentAssetFile(user.id, file, 'slip');
+      setProofUrl(uploadedUrl);
+      setNotice('转账截图上传成功！请点击下方「提交付款凭证」发送给管理员审核。');
+    } catch (err) {
+      setError(err.message || '上传转账截图失败');
+    } finally {
+      setUploadingSlip(false);
+    }
+  };
+
+  const handleCopyAccount = async () => {
+    if (!gateway?.account_number) return;
+    try {
+      await navigator.clipboard.writeText(gateway.account_number);
+      setCopiedAccount(true);
+      setTimeout(() => setCopiedAccount(false), 1800);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
+
   const handleSubmitProof = async (e) => {
     e.preventDefault();
     setError('');
     setNotice('');
+    if (!proofNote.trim() && !proofUrl.trim()) {
+      setError('请先上传转账截图，或填写转账参考号备注。');
+      return;
+    }
     setSubmitting(true);
     try {
       await submitPaymentProofViaRpc({
         paymentRef,
         proofNote,
+        proofUrl: proofUrl || null,
       });
-      setNotice('付款凭证已提交，平台财务管理员核验到账后将立即放行订单。');
+      setNotice('付款凭证及转账截图已提交，平台财务管理员核验到账后将立即放行订单。');
       await load();
     } catch (err) {
       setError(err.message || '提交付款凭证失败');
@@ -190,6 +233,79 @@ export default function PaymentPage() {
           </div>
         ) : (
           <div className="space-y-5">
+            {/* Configured Bank Account & QR Code Card */}
+            {(gateway?.bank_name ||
+              gateway?.account_number ||
+              gateway?.account_holder ||
+              gateway?.qr_code_url) && (
+              <div className="p-5 rounded-2xl border-2 border-brand-200 bg-brand-50/40 space-y-4 text-xs">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <Building2 className="w-4 h-4 text-brand-600" />
+                  <span>平台官方收款银行账户与二维码</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                  <div className={gateway?.qr_code_url ? 'sm:col-span-7 space-y-2' : 'sm:col-span-12 space-y-2'}>
+                    {gateway?.bank_name && (
+                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200">
+                        <span className="text-slate-500">收款银行</span>
+                        <strong className="text-slate-900">{gateway.bank_name}</strong>
+                      </div>
+                    )}
+                    {gateway?.account_number && (
+                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200">
+                        <span className="text-slate-500">银行户口号码</span>
+                        <div className="flex items-center gap-2">
+                          <strong className="font-mono text-sm text-brand-600">
+                            {gateway.account_number}
+                          </strong>
+                          <button
+                            type="button"
+                            onClick={handleCopyAccount}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
+                          >
+                            {copiedAccount ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-600" /> 已复制
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" /> 复制
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {gateway?.account_holder && (
+                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200">
+                        <span className="text-slate-500">收款人姓名</span>
+                        <strong className="text-slate-900">{gateway.account_holder}</strong>
+                      </div>
+                    )}
+                    {gateway?.instructions && (
+                      <p className="text-[11px] text-slate-600 leading-relaxed pt-1">
+                        付款指引：{gateway.instructions}
+                      </p>
+                    )}
+                  </div>
+                  {gateway?.qr_code_url && (
+                    <div className="sm:col-span-5 flex flex-col items-center gap-2 p-3 rounded-2xl bg-white border border-slate-200">
+                      <a href={gateway.qr_code_url} target="_blank" rel="noreferrer">
+                        <img
+                          src={gateway.qr_code_url}
+                          alt="平台收款二维码"
+                          className="w-40 h-40 object-contain rounded-xl"
+                        />
+                      </a>
+                      <span className="text-[11px] text-slate-500">
+                        支持微信 / 银行 App / DuitNow QR 扫码付款
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Honest Gateway Configuration Notice */}
             {!gateway?.gateway_configured && (
               <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3 text-xs text-amber-900">
@@ -201,7 +317,7 @@ export default function PaymentPage() {
                   <p className="text-amber-800 leading-relaxed">
                     系统严格遵循金融合规准则，绝不伪造支付成功结果。您可以：
                     （1）使用<strong>大马优品站内钱包余额</strong>即时真实扣款；或
-                    （2）完成线下/银行转账后在下方提交<strong>转账参考号</strong>，由平台财务核对后真实入账放行。
+                    （2）完成线下/银行转账后在下方上传<strong>转账截图凭证</strong>或填写参考号，由平台财务核对后真实入账放行。
                   </p>
                   {gateway?.instructions && (
                     <div className="text-amber-900 font-medium pt-0.5">
@@ -243,36 +359,83 @@ export default function PaymentPage() {
               </div>
             </div>
 
-            {/* Option 2: Submit Bank Transfer / Reference Proof */}
-            <form onSubmit={handleSubmitProof} className="p-5 rounded-2xl border border-slate-200 space-y-3 text-xs">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <CreditCard className="w-4 h-4 text-indigo-600" />
-                <span>方式二：提交转账参考号 / 付款凭证（由平台财务核验入账）</span>
+            {/* Option 2: Submit Bank Transfer Screenshot & Reference Proof */}
+            <form onSubmit={handleSubmitProof} className="p-5 rounded-2xl border border-slate-200 space-y-4 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <CreditCard className="w-4 h-4 text-indigo-600" />
+                  <span>方式二：上传支付凭证 / 转账截图（提交管理员审核）</span>
+                </div>
+                {tx.status === 'awaiting_verification' && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
+                    凭证等待财务审核中
+                  </span>
+                )}
               </div>
+
+              <div className="space-y-2">
+                <label className="block font-semibold text-slate-700">
+                  上传转账截图凭证（JPG / PNG / WebP，最大 5MB）
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 font-semibold cursor-pointer transition">
+                    <Upload className="w-4 h-4" />
+                    <span>{uploadingSlip ? '正在上传截图...' : proofUrl ? '重新上传转账截图' : '选择并上传转账截图'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingSlip}
+                      onChange={handleUploadSlip}
+                      className="hidden"
+                    />
+                  </label>
+                  {proofUrl ? (
+                    <a
+                      href={proofUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 font-medium"
+                    >
+                      <img
+                        src={proofUrl}
+                        alt="已上传转账截图"
+                        className="w-8 h-8 rounded object-cover border border-emerald-200"
+                      />
+                      <span>已上传凭证截图（点击查看大图）</span>
+                    </a>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-slate-400">
+                      <ImageIcon className="w-3.5 h-3.5" /> 建议上传包含付款时间、金额与参考号的完整银行收据截图
+                    </span>
+                  )}
+                </div>
+              </div>
+
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  银行 / DuitNow / FPX 转账参考号及备注 *
+                  转账参考号 / 汇款账号备注（选填，若未传图则必填）
                 </label>
                 <input
                   type="text"
-                  required
                   value={proofNote}
                   onChange={(e) => setProofNote(e.target.value)}
-                  placeholder="例如：Maybank2u Ref #88921034 · 转账时间 2026-12-08 04:30"
+                  placeholder="例如：Maybank2u Ref #88921034 · 转账时间 2026-12-09 18:05"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
                 />
               </div>
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="inline-flex items-center gap-1 text-slate-500">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  财务核验入账后自动同步商家发货与分账记录
+                  财务管理员核验截图到账后将自动放行商家发货
                 </span>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || uploadingSlip}
                   className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition disabled:opacity-50"
                 >
-                  {tx.status === 'awaiting_verification' ? '更新付款凭证' : '提交凭证待核验'}
+                  {tx.status === 'awaiting_verification'
+                    ? '更新付款凭证与截图'
+                    : '提交支付凭证给管理员审核'}
                 </button>
               </div>
             </form>

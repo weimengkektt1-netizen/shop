@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, CreditCard, RefreshCw, Search, XCircle } from 'lucide-react';
+import { CheckCircle2, CreditCard, Eye, RefreshCw, Search, X, XCircle } from 'lucide-react';
 import {
   PAYMENT_TX_STATUS_LABELS,
   fetchAllPaymentTransactionsAdmin,
@@ -13,6 +13,7 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [noteDrafts, setNoteDrafts] = useState({});
+  const [previewProof, setPreviewProof] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -156,8 +157,23 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
                     <td className="px-4 py-3 font-extrabold text-brand-600">
                       {formatMYR(tx.amount_myr)}
                     </td>
-                    <td className="px-4 py-3 max-w-xs">
+                    <td className="px-4 py-3 max-w-xs space-y-1.5">
                       <div className="text-slate-700">{tx.proof_note || '未提交转账备注'}</div>
+                      {tx.proof_url && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewProof(tx)}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold border border-sky-200"
+                        >
+                          <img
+                            src={tx.proof_url}
+                            alt="转账凭证截图"
+                            className="w-6 h-6 rounded object-cover border border-sky-200"
+                          />
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>查看转账截图</span>
+                        </button>
+                      )}
                       <div className="text-[11px] text-slate-400">{tx.gateway_provider}</div>
                     </td>
                     <td className="px-4 py-3">
@@ -212,6 +228,42 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+      {previewProof && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-xl p-5 space-y-4 text-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  买家付款凭证截图 · {previewProof.payment_ref}
+                </h3>
+                <p className="text-slate-500 mt-0.5">
+                  买家：{previewProof.buyerProfile?.email || '-'} · 应付{' '}
+                  <strong className="text-brand-600">{formatMYR(previewProof.amount_myr)}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewProof(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex items-center justify-center max-h-[65vh] overflow-auto">
+              <img
+                src={previewProof.proof_url}
+                alt="买家付款截图"
+                className="max-h-[58vh] w-auto rounded-xl object-contain"
+              />
+            </div>
+            {previewProof.proof_note && (
+              <div className="p-2.5 rounded-xl bg-slate-50 text-slate-700">
+                买家转账备注：{previewProof.proof_note}
+              </div>
+            )}
           </div>
         </div>
       )}

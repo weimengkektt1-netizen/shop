@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MapPin, CheckCircle2, Lock, ShieldCheck, Ticket, X, Truck } from 'lucide-react';
+import { MapPin, CheckCircle2, Lock, ShieldCheck, Ticket, X, Truck, Building2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
@@ -38,6 +38,7 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState('fpx');
   const [notes, setNotes] = useState('');
   const [walletBalance, setWalletBalance] = useState(0);
+  const [gateways, setGateways] = useState([]);
   const [disabledMethods, setDisabledMethods] = useState(new Set());
   const [carriers, setCarriers] = useState([]);
   const [courierCode, setCourierCode] = useState('poslaju');
@@ -82,7 +83,8 @@ export default function CheckoutPage() {
       .catch(() => {});
     fetchPaymentGatewayConfigs()
       .then((rows) => {
-        const disabled = new Set(rows.filter((r) => !r.is_enabled).map((r) => r.code));
+        setGateways(rows || []);
+        const disabled = new Set((rows || []).filter((r) => !r.is_enabled).map((r) => r.code));
         setDisabledMethods(disabled);
       })
       .catch(() => {});
@@ -112,6 +114,34 @@ export default function CheckoutPage() {
     if (useNewAddress) return newAddress;
     return addresses.find((a) => a.id === selectedAddressId) || newAddress;
   }, [useNewAddress, addresses, selectedAddressId, newAddress]);
+
+  const availablePaymentOptions = useMemo(() => {
+    const gatewayMap = Object.fromEntries(gateways.map((g) => [g.code, g]));
+    const builtIns = PAYMENT_METHODS.filter((pm) => !disabledMethods.has(pm.id)).map((pm) => {
+      const g = gatewayMap[pm.id];
+      return {
+        ...pm,
+        label: g?.display_name || pm.label,
+        gateway: g || null,
+      };
+    });
+    const builtInIds = new Set(PAYMENT_METHODS.map((pm) => pm.id));
+    const customs = gateways
+      .filter((g) => g.is_enabled && !builtInIds.has(g.code))
+      .map((g) => ({
+        id: g.code,
+        label: g.display_name || `${g.bank_name || g.code} 转账/扫码`,
+        tag: g.bank_name || '银行/扫码转账',
+        isCustomBank: true,
+        gateway: g,
+      }));
+    return [...builtIns, ...customs];
+  }, [gateways, disabledMethods]);
+
+  const selectedPaymentOption = useMemo(
+    () => availablePaymentOptions.find((o) => o.id === paymentMethod) || null,
+    [availablePaymentOptions, paymentMethod]
+  );
 
   const selectedCarrier = useMemo(
     () => carriers.find((c) => c.code === courierCode) || carriers[0] || null,
@@ -560,7 +590,7 @@ export default function CheckoutPage() {
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {PAYMENT_METHODS.filter((pm) => !disabledMethods.has(pm.id)).map((pm) => {
+              {availablePaymentOptions.map((pm) => {
                 const badge = PAYMENT_BADGE_MAP[pm.id];
                 return (
                   <label
@@ -579,11 +609,22 @@ export default function CheckoutPage() {
                         onChange={() => setPaymentMethod(pm.id)}
                         className="text-brand-500 focus:ring-brand-500 shrink-0"
                       />
-                      {badge && <BadgeTile badge={badge} size="sm" />}
+                      {badge ? (
+                        <BadgeTile badge={badge} size="sm" />
+                      ) : (
+                        <span className="w-8 h-6 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                          <Building2 className="w-3.5 h-3.5" />
+                        </span>
+                      )}
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-slate-800 truncate">
                           {pm.label}
                         </div>
+                        {pm.isCustomBank && pm.gateway?.account_holder && (
+                          <div className="text-[11px] text-slate-500 truncate">
+                            收款人：{pm.gateway.account_holder}
+                          </div>
+                        )}
                         {pm.id === 'wallet' && isAuthenticated && (
                           <div className="text-[11px] text-slate-500 flex items-center gap-2">
                             <span>可用余额：{formatMYR(walletBalance)}</span>
@@ -608,6 +649,23 @@ export default function CheckoutPage() {
                 );
               })}
             </div>
+            {(selectedPaymentOption?.gateway?.bank_name ||
+              selectedPaymentOption?.gateway?.account_number ||
+              selectedPaymentOption?.gateway?.qr_code_url) && (
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-bold">已选银行/扫码收款：</span>
+                  {selectedPaymentOption.gateway.bank_name}{' '}
+                  {selectedPaymentOption.gateway.account_number &&
+                    `· ${selectedPaymentOption.gateway.account_number}`}{' '}
+                  {selectedPaymentOption.gateway.account_holder &&
+                    `(${selectedPaymentOption.gateway.account_holder})`}
+                </div>
+                <span className="text-[11px] text-emerald-700 font-semibold">
+                  提交订单后可查看收款码并上传转账截图
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Notes */}

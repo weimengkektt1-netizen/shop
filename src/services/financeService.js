@@ -1,4 +1,5 @@
 import { assertSupabaseConfigured, isSupabaseConfigured, supabase } from '../lib/supabase.js';
+import { validateMediaUpload } from '../lib/uploadValidation.js';
 
 export const PAYMENT_TX_STATUS_LABELS = {
   pending: '待付款',
@@ -28,20 +29,100 @@ export async function fetchPaymentGatewayConfigs() {
 
 export async function updatePaymentGatewayConfigAdmin(code, patch, adminId) {
   const client = assertSupabaseConfigured();
+  const payload = {
+    is_enabled: Boolean(patch.is_enabled),
+    gateway_configured: Boolean(patch.gateway_configured),
+    provider_name: patch.provider_name?.trim() || 'Pending Configuration',
+    instructions: patch.instructions?.trim() || '',
+    updated_by: adminId,
+  };
+  if (patch.display_name !== undefined) {
+    payload.display_name = patch.display_name.trim() || code.toUpperCase();
+  }
+  if (patch.bank_name !== undefined) payload.bank_name = patch.bank_name.trim();
+  if (patch.account_number !== undefined) payload.account_number = patch.account_number.trim();
+  if (patch.account_holder !== undefined) payload.account_holder = patch.account_holder.trim();
+  if (patch.qr_code_url !== undefined) payload.qr_code_url = patch.qr_code_url.trim();
+
   const { data, error } = await client
     .from('payment_gateway_configs')
-    .update({
-      is_enabled: Boolean(patch.is_enabled),
-      gateway_configured: Boolean(patch.gateway_configured),
-      provider_name: patch.provider_name?.trim() || 'Pending Configuration',
-      instructions: patch.instructions?.trim() || '',
-      updated_by: adminId,
-    })
+    .update(payload)
     .eq('code', code)
     .select()
     .single();
   if (error) throw error;
   return data;
+}
+
+export async function createCustomBankGatewayAdmin(payload, adminId) {
+  const client = assertSupabaseConfigured();
+  const bankName = String(payload.bank_name || '').trim();
+  const accountNumber = String(payload.account_number || '').trim();
+  const accountHolder = String(payload.account_holder || '').trim();
+  if (!bankName || !accountNumber || !accountHolder) {
+    throw new Error('请填写银行名称、银行户口号码与收款人姓名');
+  }
+
+  const cleanSlug =
+    String(payload.code || bankName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 24) || 'custom';
+  const code = payload.code?.trim()
+    ? cleanSlug
+    : `bank_${cleanSlug}_${Date.now().toString(36).slice(-4)}`;
+
+  const displayName =
+    String(payload.display_name || '').trim() || `${bankName} 银行转账 / 扫码付款`;
+
+  const { data, error } = await client
+    .from('payment_gateway_configs')
+    .insert({
+      code,
+      display_name: displayName,
+      category: 'manual_bank',
+      is_enabled: payload.is_enabled !== false,
+      gateway_configured: true,
+      provider_name: `${bankName}（人工审核）`,
+      bank_name: bankName,
+      account_number: accountNumber,
+      account_holder: accountHolder,
+      qr_code_url: String(payload.qr_code_url || '').trim(),
+      instructions:
+        String(payload.instructions || '').trim() ||
+        '请转账至上方银行户口或扫描收款二维码，付款后务必上传转账截图凭证待管理员审核。',
+      sort_order: Number(payload.sort_order ?? 30),
+      is_custom: true,
+      updated_by: adminId,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteCustomBankGatewayAdmin(code) {
+  const client = assertSupabaseConfigured();
+  const { error } = await client
+    .from('payment_gateway_configs')
+    .delete()
+    .eq('code', code)
+    .eq('is_custom', true);
+  if (error) throw error;
+}
+
+export async function uploadPaymentAssetFile(userId, file, prefix = 'slip') {
+  const client = assertSupabaseConfigured();
+  const { ext, isVideo } = validateMediaUpload(file);
+  if (isVideo) throw new Error('仅支持上传 JPG / PNG / WebP / GIF 格式图片');
+  const path = `${userId}/${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+  const { error } = await client.storage
+    .from('payment-proofs')
+    .upload(path, file, { upsert: true, contentType: file.type });
+  if (error) throw error;
+  const { data } = client.storage.from('payment-proofs').getPublicUrl(path);
+  return data.publicUrl;
 }
 
 export async function fetchPaymentTransactionByRef(paymentRef) {
