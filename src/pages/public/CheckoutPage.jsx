@@ -116,8 +116,15 @@ export default function CheckoutPage() {
   }, [useNewAddress, addresses, selectedAddressId, newAddress]);
 
   const availablePaymentOptions = useMemo(() => {
+    const hasServerGateways = gateways.length > 0;
     const gatewayMap = Object.fromEntries(gateways.map((g) => [g.code, g]));
-    const builtIns = PAYMENT_METHODS.filter((pm) => !disabledMethods.has(pm.id)).map((pm) => {
+    const builtIns = PAYMENT_METHODS.filter((pm) => {
+      if (hasServerGateways) {
+        const g = gatewayMap[pm.id];
+        return Boolean(g && g.is_enabled);
+      }
+      return !disabledMethods.has(pm.id);
+    }).map((pm) => {
       const g = gatewayMap[pm.id];
       return {
         ...pm,
@@ -137,6 +144,15 @@ export default function CheckoutPage() {
       }));
     return [...builtIns, ...customs];
   }, [gateways, disabledMethods]);
+
+  useEffect(() => {
+    if (
+      availablePaymentOptions.length > 0 &&
+      !availablePaymentOptions.some((o) => o.id === paymentMethod)
+    ) {
+      setPaymentMethod(availablePaymentOptions[0].id);
+    }
+  }, [availablePaymentOptions, paymentMethod]);
 
   const selectedPaymentOption = useMemo(
     () => availablePaymentOptions.find((o) => o.id === paymentMethod) || null,

@@ -550,7 +550,7 @@ test('Custom bank/QR payment gateway config and buyer payment slip proof upload 
   const finSvc = fs.readFileSync(path.join(ROOT, 'src/services/financeService.js'), 'utf8');
   assert.match(finSvc, /createCustomBankGatewayAdmin/);
   assert.match(finSvc, /uploadPaymentAssetFile/);
-  assert.match(finSvc, /deleteCustomBankGatewayAdmin/);
+  assert.match(finSvc, /deletePaymentGatewayAdmin/);
 
   const gwTab = fs.readFileSync(
     path.join(ROOT, 'src/components/finance/AdminPaymentGatewaysTab.jsx'),

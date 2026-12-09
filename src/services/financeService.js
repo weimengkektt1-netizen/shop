@@ -102,15 +102,19 @@ export async function createCustomBankGatewayAdmin(payload, adminId) {
   return data;
 }
 
-export async function deleteCustomBankGatewayAdmin(code) {
+export async function deletePaymentGatewayAdmin(code) {
   const client = assertSupabaseConfigured();
+  if (code === 'wallet') {
+    throw new Error('站内钱包为系统核心资金通道，不可删除，如暂不使用请取消勾选启用。');
+  }
   const { error } = await client
     .from('payment_gateway_configs')
     .delete()
-    .eq('code', code)
-    .eq('is_custom', true);
+    .eq('code', code);
   if (error) throw error;
 }
+
+export const deleteCustomBankGatewayAdmin = deletePaymentGatewayAdmin;
 
 export async function uploadPaymentAssetFile(userId, file, prefix = 'slip') {
   const client = assertSupabaseConfigured();

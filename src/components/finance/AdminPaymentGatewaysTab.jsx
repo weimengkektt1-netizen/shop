@@ -12,7 +12,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
   createCustomBankGatewayAdmin,
-  deleteCustomBankGatewayAdmin,
+  deletePaymentGatewayAdmin,
   fetchPaymentGatewayConfigs,
   updatePaymentGatewayConfigAdmin,
   uploadPaymentAssetFile,
@@ -120,16 +120,22 @@ export default function AdminPaymentGatewaysTab() {
     }
   };
 
-  const handleDeleteCustom = async (g) => {
-    if (!window.confirm(`确定删除自定义收款选项「${g.display_name}」吗？`)) return;
+  const handleDeleteGateway = async (g) => {
+    if (
+      !window.confirm(
+        `确定要彻底删除支付方式「${g.display_name}」吗？删除后买家结账页将不再显示该选项。`
+      )
+    ) {
+      return;
+    }
     setError('');
     setNotice('');
     try {
-      await deleteCustomBankGatewayAdmin(g.code);
-      setNotice(`已删除收款方式「${g.display_name}」。`);
+      await deletePaymentGatewayAdmin(g.code);
+      setNotice(`已删除支付方式「${g.display_name}」。`);
       await load();
     } catch (err) {
-      setError(err.message || '删除收款方式失败');
+      setError(err.message || '删除支付方式失败');
     }
   };
 
@@ -382,7 +388,7 @@ export default function AdminPaymentGatewaysTab() {
                           {d.gateway_configured ? '已配置就绪' : '待配置 / 人工审核'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 space-y-2 min-w-[320px]">
+                      <td className="px-3 py-3 space-y-2 min-w-[260px]">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                           <input
                             type="text"
@@ -477,24 +483,38 @@ export default function AdminPaymentGatewaysTab() {
                                 className="flex-1 min-w-[160px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white"
                               />
                               {d.qr_code_url && (
-                                <a
-                                  href={d.qr_code_url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  title="点击查看收款二维码原图"
-                                >
-                                  <img
-                                    src={d.qr_code_url}
-                                    alt="收款码"
-                                    className="w-8 h-8 rounded object-cover border border-slate-200"
-                                  />
-                                </a>
+                                <div className="inline-flex items-center gap-1">
+                                  <a
+                                    href={d.qr_code_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title="点击查看收款二维码原图"
+                                  >
+                                    <img
+                                      src={d.qr_code_url}
+                                      alt="收款码"
+                                      className="w-8 h-8 rounded object-cover border border-slate-200"
+                                    />
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDrafts({
+                                        ...drafts,
+                                        [g.code]: { ...d, qr_code_url: '' },
+                                      })
+                                    }
+                                    className="text-[11px] text-rose-600 hover:underline font-medium"
+                                  >
+                                    清除二维码
+                                  </button>
+                                </div>
                               )}
                             </div>
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-3 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
@@ -504,14 +524,14 @@ export default function AdminPaymentGatewaysTab() {
                           >
                             {savingCode === g.code ? '保存中...' : '保存'}
                           </button>
-                          {g.is_custom && (
+                          {g.code !== 'wallet' && (
                             <button
                               type="button"
-                              onClick={() => handleDeleteCustom(g)}
-                              title="删除自定义收款方式"
-                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
+                              onClick={() => handleDeleteGateway(g)}
+                              title="删除该支付方式"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5" /> 删除
                             </button>
                           )}
                         </div>
