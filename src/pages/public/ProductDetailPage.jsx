@@ -39,6 +39,7 @@ import { calcDiscountPercent, formatDateTimeMY, formatMYR } from '../../lib/form
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useWishlist } from '../../contexts/WishlistContext.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import StarRating from '../../components/common/StarRating.jsx';
 import ProductQnaSection from '../../components/storefront/ProductQnaSection.jsx';
@@ -49,6 +50,7 @@ export default function ProductDetailPage() {
   const { user, isAuthenticated, isSupabaseConfigured } = useAuth();
   const { addToCart } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
+  const { t, categoryName } = useLanguage();
 
   const [product, setProduct] = useState(null);
   const [variants, setVariants] = useState([]);
@@ -382,7 +384,7 @@ export default function ProductDetailPage() {
               <div className="flex items-center gap-2">
                 {category && (
                   <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
-                    {category.name}
+                    {categoryName(category)}
                   </span>
                 )}
                 {effectiveSku && (
@@ -396,7 +398,7 @@ export default function ProductDetailPage() {
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-semibold transition"
                 >
                   <Share2 className="w-3.5 h-3.5" />
-                  {copiedLink ? '已复制链接' : '分享'}
+                  {copiedLink ? t('copied') : t('share')}
                 </button>
                 <button
                   type="button"
@@ -408,7 +410,7 @@ export default function ProductDetailPage() {
                   }`}
                 >
                   <Heart className={`w-3.5 h-3.5 ${wishlisted ? 'fill-rose-500' : ''}`} />
-                  {wishlisted ? '已收藏' : '加入收藏'}
+                  {wishlisted ? t('favorited') : t('favorite')}
                 </button>
               </div>
             </div>
@@ -421,15 +423,15 @@ export default function ProductDetailPage() {
               <div className="flex items-center gap-1.5">
                 <StarRating value={ratingStats.avg} size="sm" />
                 <span className="font-bold text-slate-900">
-                  {ratingStats.avg > 0 ? ratingStats.avg.toFixed(1) : '5.0'}
+                  {ratingStats.avg > 0 ? ratingStats.avg.toFixed(1) : t('noRating')}
                 </span>
               </div>
               <span className="text-slate-300">|</span>
-              <span>{ratingStats.total} 条买家评价</span>
+              <span>{t('reviewCountText', { count: ratingStats.total })}</span>
               {salesInfo.enabled && (
                 <>
                   <span className="text-slate-300">|</span>
-                  <span>已售 {salesInfo.count} 件</span>
+                  <span>{t('soldCountText', { count: salesInfo.count })}</span>
                 </>
               )}
             </div>
@@ -546,11 +548,11 @@ export default function ProductDetailPage() {
               >
                 {addedFeedback ? (
                   <>
-                    <Check className="w-4 h-4" /> 已加入购物车
+                    <Check className="w-4 h-4" /> {t('copied')}
                   </>
                 ) : (
                   <>
-                    <ShoppingCart className="w-4 h-4" /> 加入购物车
+                    <ShoppingCart className="w-4 h-4" /> {t('addToCart')}
                   </>
                 )}
               </button>
@@ -560,7 +562,7 @@ export default function ProductDetailPage() {
                 onClick={handleBuyNow}
                 className="flex-1 px-6 py-3.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm shadow-sm transition disabled:opacity-50"
               >
-                {outOfStock ? '暂时缺货' : '立即购买'}
+                {outOfStock ? t('outOfStock') : t('buyNow')}
               </button>
             </div>
           </div>

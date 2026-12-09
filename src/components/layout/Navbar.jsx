@@ -103,7 +103,9 @@ export default function Navbar() {
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
               <Sparkles className="w-3.5 h-3.5" />
-              {settings?.announcement_text || '全马本地直发 · 单店满 RM 69 免运费'}
+              {lang === 'zh' && settings?.announcement_text
+                ? settings.announcement_text
+                : t('announcementDefault')}
             </span>
             <span className="hidden sm:inline text-slate-600">|</span>
             <span className="hidden sm:inline text-slate-300">
@@ -140,7 +142,7 @@ export default function Navbar() {
               onClick={openSupportChatWidget}
               className="inline-flex items-center gap-1 text-amber-300 hover:text-white transition"
             >
-              <Headphones className="w-3.5 h-3.5" /> 联系客服
+              <Headphones className="w-3.5 h-3.5" /> {t('support')}
             </button>
           </div>
         </div>
@@ -148,7 +150,7 @@ export default function Navbar() {
 
       {settings?.maintenance_mode && (
         <div className="bg-amber-500 text-white text-center text-xs font-semibold py-1.5 px-4">
-          系统当前处于维护模式（Maintenance Mode），部分交易功能可能暂停，感谢理解！
+          {t('maintenanceBanner')}
         </div>
       )}
 
@@ -160,10 +162,18 @@ export default function Navbar() {
           </div>
           <div>
             <div className="text-lg font-extrabold tracking-tight text-slate-900 leading-none">
-              大马<span className="text-brand-600">优品</span>
+              {lang === 'zh' ? (
+                <>
+                  大马<span className="text-brand-600">优品</span>
+                </>
+              ) : (
+                <>
+                  MY<span className="text-brand-600">YouPin</span>
+                </>
+              )}
             </div>
             <div className="text-[10px] font-semibold text-slate-500 tracking-wider mt-0.5">
-              MYYouPin · 严选商城
+              {t('brandSub')}
             </div>
           </div>
         </Link>
@@ -176,7 +186,7 @@ export default function Navbar() {
             onFocus={() => setSearchFocused(true)}
             onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="搜索大马好物、品牌商家、白咖啡、数码家电..."
+            placeholder={t('searchPlaceholder')}
             className="w-full pl-4 pr-12 py-2.5 rounded-xl bg-slate-100 border border-transparent focus:bg-white focus:border-brand-500 focus:outline-none text-sm transition"
           />
           {searchFocused && (suggestions.length > 0 || searchHistory.length > 0) && (
@@ -252,7 +262,7 @@ export default function Navbar() {
               to="/categories"
               className="px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100 transition"
             >
-              分类浏览
+              {t('categories')}
             </Link>
           </nav>
 
@@ -272,7 +282,7 @@ export default function Navbar() {
           )}
           <Link
             to="/cart"
-            aria-label="购物车"
+            aria-label={t('cart')}
             className="relative p-2.5 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-600 transition"
           >
             <ShoppingCart className="w-5 h-5" />
@@ -290,7 +300,7 @@ export default function Navbar() {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
-                <span>{role === 'buyer' ? '买家中心' : '管理后台'}</span>
+                <span>{role === 'buyer' ? t('buyerCenter') : t('dashboard')}</span>
               </Link>
               <div className="flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200">
                 <div className="w-6 h-6 rounded-lg bg-brand-500 text-white text-xs font-bold flex items-center justify-center">
@@ -298,14 +308,14 @@ export default function Navbar() {
                 </div>
                 <div className="text-left leading-tight">
                   <div className="text-xs font-semibold text-slate-900 max-w-[90px] truncate">
-                    {profile?.full_name || '会员'}
+                    {profile?.full_name || 'Member'}
                   </div>
                   <div className="text-[10px] text-slate-500">{ROLE_LABELS[role]}</div>
                 </div>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  title="退出登录"
+                  title={t('logout')}
                   className="p-1 text-slate-400 hover:text-rose-600 transition"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -318,13 +328,13 @@ export default function Navbar() {
                 to="/login"
                 className="px-3.5 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100 transition"
               >
-                登录
+                {t('login')}
               </Link>
               <Link
                 to="/register"
                 className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-brand-500 hover:bg-brand-600 shadow-sm transition"
               >
-                买家注册
+                {t('register')}
               </Link>
             </div>
           )}
@@ -361,19 +371,37 @@ export default function Navbar() {
 
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-2">
+          <div className="flex items-center gap-2 pb-1">
+            {[
+              { id: 'zh', label: '中文' },
+              { id: 'en', label: 'EN' },
+              { id: 'ms', label: 'BM' },
+            ].map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => setLang(l.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${
+                  lang === l.id ? 'bg-brand-500 text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
           <Link
             to="/products"
             onClick={() => setMobileMenuOpen(false)}
             className="block px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
-            全部商品
+            {t('allProducts')}
           </Link>
           <Link
             to="/categories"
             onClick={() => setMobileMenuOpen(false)}
             className="block px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
-            商品分类
+            {t('categories')}
           </Link>
           {isAuthenticated ? (
             <>

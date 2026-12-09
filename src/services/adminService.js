@@ -832,3 +832,23 @@ export async function deleteMerchantAdmin(merchantId, { forceDeleteOrders = fals
   if (error) throw error;
   return data;
 }
+
+export async function fetchOrderAutomationSummaryAdmin(unpaidHours = 24, autoConfirmDays = 7) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('get_automation_candidates_summary', {
+    p_unpaid_hours: Number(unpaidHours || 24),
+    p_auto_confirm_days: Number(autoConfirmDays || 7),
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function runOrderAutomationAdmin(unpaidHours = 24, autoConfirmDays = 7) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('run_marketplace_order_automation', {
+    p_unpaid_hours: Number(unpaidHours || 24),
+    p_auto_confirm_days: Number(autoConfirmDays || 7),
+  });
+  if (error) throw error;
+  return data;
+}

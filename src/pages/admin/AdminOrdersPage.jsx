@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Bot,
   CheckCircle2,
   ClipboardCheck,
   Download,
@@ -14,7 +15,9 @@ import {
 } from 'lucide-react';
 import {
   fetchAllOrdersAdmin,
+  fetchOrderAutomationSummaryAdmin,
   processOrderAdmin,
+  runOrderAutomationAdmin,
 } from '../../services/adminService.js';
 import {
   ADMIN_AUDIT_STATUS_LABELS,
@@ -54,12 +57,22 @@ export default function AdminOrdersPage() {
   const [draftTracking, setDraftTracking] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Automation lifecycle inspection state
+  const [unpaidHours, setUnpaidHours] = useState(24);
+  const [autoConfirmDays, setAutoConfirmDays] = useState(7);
+  const [autoSummary, setAutoSummary] = useState(null);
+  const [runningAuto, setRunningAuto] = useState(false);
+
   const load = async () => {
     setLoading(true);
     setError('');
     try {
-      const list = await fetchAllOrdersAdmin();
+      const [list, summary] = await Promise.all([
+        fetchAllOrdersAdmin(),
+        fetchOrderAutomationSummaryAdmin(unpaidHours, autoConfirmDays).catch(() => null),
+      ]);
       setOrders(list);
+      setAutoSummary(summary);
       if (selectedOrder) {
         const refreshed = list.find((o) => o.id === selectedOrder.id) || null;
         if (refreshed) openModal(refreshed);
@@ -229,13 +242,30 @@ export default function AdminOrdersPage() {
     URL.revokeObjectURL(url);
   };
 
+  const handleRunAutomation = async () => {
+    setRunningAuto(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await runOrderAutomationAdmin(unpaidHours, autoConfirmDays);
+      setNotice(
+        `自动化巡检完成：关闭超时未付订单 ${res?.cancelled_count ?? 0} 笔（已退还库存），自动确认收货并结算 ${res?.confirmed_count ?? 0} 笔。`
+      );
+      await load();
+    } catch (err) {
+      setError(err.message || '执行自动化订单巡检失败');
+    } finally {
+      setRunningAuto(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900">全平台订单审核与物流监管中心</h2>
           <p className="text-xs text-slate-500">
-            审核全站商家与代理团队订单、核查收货/付款详情、拦截异常单并退回库存、处理退款及导出报表
+            审核全站商家与代理团队订单、核查收货/付款详情、拦截异常单并退回库存、执行自动关单与收货结算闭环
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -255,6 +285,59 @@ export default function AdminOrdersPage() {
             <RefreshCw className="w-3.5 h-3.5" /> 刷新
           </button>
         </div>
+      </div>
+
+      {/* Automation Closed-Loop Console */}
+      <div className="bg-slate-900 text-slate-100 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className="flex items-start gap-3">
+          <Bot className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="font-bold text-white flex flex-wrap items-center gap-2">
+              <span>运营自动化闭环巡检（自动关单释放库存 + 超期发货自动收货结算）</span>
+              {autoSummary && (
+                <span className="px-2 py-0.5 rounded-full bg-white/10 text-amber-300 text-[11px]">
+                  待关单 {autoSummary.unpaid_expired_count ?? 0} 笔 · 待自动确认收货{' '}
+                  {autoSummary.auto_confirm_count ?? 0} 笔
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-slate-300">
+              <label className="inline-flex items-center gap-1.5">
+                <span>未付款超时关单：</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="720"
+                  value={unpaidHours}
+                  onChange={(e) => setUnpaidHours(Math.max(1, Number(e.target.value) || 24))}
+                  className="w-16 px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-center"
+                />
+                <span>小时（跳过已传凭证订单）</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <span>发货自动确认收货：</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="90"
+                  value={autoConfirmDays}
+                  onChange={(e) => setAutoConfirmDays(Math.max(1, Number(e.target.value) || 7))}
+                  className="w-14 px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-center"
+                />
+                <span>天（跳过售后纠纷中订单）</span>
+              </label>
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={runningAuto}
+          onClick={handleRunAutomation}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50 shrink-0"
+        >
+          <Bot className="w-4 h-4" />
+          {runningAuto ? '执行巡检中...' : '立即执行一次自动化巡检'}
+        </button>
       </div>
 
       {/* Audit Queue Tabs */}

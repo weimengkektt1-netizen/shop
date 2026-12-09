@@ -9,6 +9,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import {
   BadgeTile,
   LOGISTICS_BADGES,
@@ -16,6 +17,7 @@ import {
 } from './PaymentLogisticsBadges.jsx';
 
 export default function Footer() {
+  const { t } = useLanguage();
   return (
     <footer className="bg-slate-50 border-t border-slate-200 text-slate-600 mt-14">
       <div className="max-w-7xl mx-auto px-4 py-12">
@@ -23,7 +25,7 @@ export default function Footer() {
           {/* Column 1: Customer Service */}
           <div className="lg:col-span-2 space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-              买家服务 · CUSTOMER SERVICE
+              {t('footerCustService')}
             </h4>
             <ul className="space-y-2 text-xs text-slate-500">
               <li>
@@ -32,32 +34,32 @@ export default function Footer() {
                   onClick={openSupportChatWidget}
                   className="hover:text-brand-600 transition text-left"
                 >
-                  帮助中心与在线客服
+                  {t('helpSupport')}
                 </button>
               </li>
               <li>
                 <Link to="/products" className="hover:text-brand-600 transition">
-                  全部严选好物
+                  {t('allProducts')}
                 </Link>
               </li>
               <li>
                 <Link to="/cart" className="hover:text-brand-600 transition">
-                  我的购物车
+                  {t('myCartTitle')}
                 </Link>
               </li>
               <li>
                 <Link to="/checkout" className="hover:text-brand-600 transition">
-                  结账与付款指引
+                  {t('checkoutTitle')}
                 </Link>
               </li>
               <li>
                 <Link to="/buyer/orders" className="hover:text-brand-600 transition">
-                  查询订单与物流追踪
+                  {t('ordersTitle')}
                 </Link>
               </li>
               <li>
                 <Link to="/buyer/addresses" className="hover:text-brand-600 transition">
-                  马来西亚收货地址管理
+                  {t('shippingAddressTitle')}
                 </Link>
               </li>
               <li>
@@ -71,27 +73,27 @@ export default function Footer() {
           {/* Column 2: About MYYouPin */}
           <div className="lg:col-span-2 space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-              关于大马优品 · ABOUT
+              {t('footerAbout')}
             </h4>
             <ul className="space-y-2 text-xs text-slate-500">
               <li>
                 <Link to="/" className="hover:text-brand-600 transition">
-                  平台首页与简介
+                  {t('backHome')}
                 </Link>
               </li>
               <li>
                 <Link to="/categories" className="hover:text-brand-600 transition">
-                  商品分类总览
+                  {t('categories')}
                 </Link>
               </li>
               <li>
                 <Link to="/register" className="hover:text-brand-600 transition">
-                  免费注册买家账号
+                  {t('registerTitle')}
                 </Link>
               </li>
               <li>
                 <Link to="/login" className="hover:text-brand-600 transition">
-                  买家 / 商家登录入口
+                  {t('loginTitle')}
                 </Link>
               </li>
               <li>

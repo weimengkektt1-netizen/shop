@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { MapPin, CheckCircle2, Lock, ShieldCheck, Ticket, X, Truck, Building2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { fetchBuyerAddresses, saveBuyerAddress } from '../../services/buyerService.js';
 import { placeOrderViaRpc } from '../../services/orderService.js';
@@ -28,8 +29,20 @@ import {
 
 export default function CheckoutPage() {
   const { user, isAuthenticated, isSupabaseConfigured } = useAuth();
-  const { items, groupedByMerchant, subtotalMYR, refreshCart } = useCart();
+  const {
+    items,
+    selectedItems,
+    selectedCartItemIds,
+    selectedGroupedByMerchant,
+    selectedSubtotalMYR,
+    refreshCart,
+  } = useCart();
+  const { t } = useLanguage();
   const navigate = useNavigate();
+
+  const checkoutItems = selectedItems;
+  const checkoutGroups = selectedGroupedByMerchant;
+  const checkoutSubtotalMYR = selectedSubtotalMYR;
 
   const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
   const [addresses, setAddresses] = useState([]);
@@ -179,10 +192,10 @@ export default function CheckoutPage() {
   };
 
   const totalShippingMYR = useMemo(() => {
-    return groupedByMerchant.reduce((sum, g) => sum + calcGroupShipping(g), 0);
-  }, [groupedByMerchant, activeShippingAddress.state, selectedCarrier, settings]);
+    return checkoutGroups.reduce((sum, g) => sum + calcGroupShipping(g), 0);
+  }, [checkoutGroups, activeShippingAddress.state, selectedCarrier, settings]);
 
-  const grandTotalMYR = Math.max(0, subtotalMYR - voucherDiscountMYR) + totalShippingMYR;
+  const grandTotalMYR = Math.max(0, checkoutSubtotalMYR - voucherDiscountMYR) + totalShippingMYR;
 
   const handleApplyVoucher = async (codeOverride) => {
     const code = (codeOverride ?? voucherInput).trim().toUpperCase();
@@ -194,7 +207,7 @@ export default function CheckoutPage() {
     }
     setApplyingVoucher(true);
     try {
-      const { voucher, discountMYR } = await validateVoucherCode(code, subtotalMYR);
+      const { voucher, discountMYR } = await validateVoucherCode(code, checkoutSubtotalMYR);
       setVoucherInput(voucher.code);
       setAppliedVoucher(voucher);
       setVoucherDiscountMYR(discountMYR);
@@ -228,8 +241,8 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (items.length === 0) {
-      setError('购物车为空，请先选择商品。');
+    if (checkoutItems.length === 0) {
+      setError('请先在购物车勾选至少一件需要结算的商品。');
       return;
     }
 
@@ -276,6 +289,10 @@ export default function CheckoutPage() {
         voucherCode: appliedVoucher?.code || null,
         idempotencyKey,
         courierCode: selectedCarrier?.code || courierCode,
+        cartItemIds:
+          selectedItems.length < items.length && selectedCartItemIds.length > 0
+            ? selectedCartItemIds
+            : null,
       });
 
       await refreshCart();
@@ -326,24 +343,30 @@ export default function CheckoutPage() {
       <SupabaseNoticeBanner />
 
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">确认订单与结账</h1>
-        <p className="text-xs text-slate-500 mt-1">
-          所有商品价格、优惠折扣、库存与运费均在提交时由服务端数据库统一核验计算
-        </p>
+        <h1 className="text-2xl font-bold text-slate-900">{t('checkoutTitle')}</h1>
+        <p className="text-xs text-slate-500 mt-1">{t('checkoutSubtitle')}</p>
+        {items.length > checkoutItems.length && checkoutItems.length > 0 && (
+          <p className="text-xs text-brand-600 font-medium mt-1">
+            {t('partialCheckoutTip', {
+              selected: checkoutItems.length,
+              remaining: items.length - checkoutItems.length,
+            })}
+          </p>
+        )}
       </div>
 
       {!isAuthenticated && isSupabaseConfigured && (
         <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-sm text-sky-900">
             <Lock className="w-4 h-4 text-sky-600 shrink-0" />
-            <span>请先登录买家账号后再提交订单（登录后购物车商品会自动保留）。</span>
+            <span>{t('loginToCheckout')}</span>
           </div>
           <Link
             to="/login"
             state={{ from: '/checkout' }}
             className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold text-center shrink-0"
           >
-            前往登录
+            {t('goToLogin')}
           </Link>
         </div>
       )}
@@ -600,10 +623,8 @@ export default function CheckoutPage() {
           {/* Payment Method */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-slate-900">支付方式</h2>
-              <span className="text-[11px] text-slate-500">
-                支持全马主流银行、电子钱包、银行卡、便利店代收及货到付款
-              </span>
+              <h2 className="text-base font-bold text-slate-900">{t('paymentMethodTitle')}</h2>
+              <span className="text-[11px] text-slate-500">{t('paymentMethodHint')}</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {availablePaymentOptions.map((pm) => {
@@ -700,9 +721,11 @@ export default function CheckoutPage() {
         {/* Summary */}
         <aside className="lg:col-span-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card sticky top-24 space-y-4">
-            <h2 className="text-base font-bold text-slate-900">结账清单</h2>
+            <h2 className="text-base font-bold text-slate-900">
+              {t('checkoutListTitle', { count: checkoutItems.length })}
+            </h2>
             <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
-              {groupedByMerchant.map((group) => {
+              {checkoutGroups.map((group) => {
                 const shipFee = calcGroupShipping(group);
                 return (
                   <div
@@ -711,7 +734,7 @@ export default function CheckoutPage() {
                   >
                     <div className="font-bold text-slate-900">{group.merchantName}</div>
                     {group.items.map((item) => (
-                      <div key={item.product_id} className="flex justify-between text-slate-600">
+                      <div key={item.id || item.product_id} className="flex justify-between text-slate-600">
                         <span className="truncate pr-2">
                           {item.product?.name} × {item.quantity}
                         </span>
@@ -721,8 +744,8 @@ export default function CheckoutPage() {
                       </div>
                     ))}
                     <div className="flex justify-between text-slate-500 pt-1 border-t border-slate-200">
-                      <span>店铺运费</span>
-                      <span>{shipFee === 0 ? '免运费' : formatMYR(shipFee)}</span>
+                      <span>{t('storeShippingFee')}</span>
+                      <span>{shipFee === 0 ? t('freeShipping') : formatMYR(shipFee)}</span>
                     </div>
                   </div>
                 );
@@ -731,36 +754,36 @@ export default function CheckoutPage() {
 
             <div className="space-y-2 pt-3 border-t border-slate-200 text-sm">
               <div className="flex justify-between text-slate-600">
-                <span>商品总额</span>
-                <span>{formatMYR(subtotalMYR)}</span>
+                <span>{t('subtotalLabel')}</span>
+                <span>{formatMYR(checkoutSubtotalMYR)}</span>
               </div>
               {voucherDiscountMYR > 0 && (
                 <div className="flex justify-between text-emerald-600 font-medium">
-                  <span>优惠券抵扣 ({appliedVoucher?.code})</span>
+                  <span>{t('voucherDiscountLabel', { code: appliedVoucher?.code })}</span>
                   <span>-{formatMYR(voucherDiscountMYR)}</span>
                 </div>
               )}
               <div className="flex justify-between text-slate-600">
-                <span>总运费</span>
-                <span>{totalShippingMYR === 0 ? 'RM 0.00 (免邮)' : formatMYR(totalShippingMYR)}</span>
+                <span>{t('totalShippingLabel')}</span>
+                <span>{totalShippingMYR === 0 ? `RM 0.00 (${t('freeShipping')})` : formatMYR(totalShippingMYR)}</span>
               </div>
               <div className="flex justify-between text-base font-extrabold text-slate-900 pt-2 border-t border-slate-200">
-                <span>应付总额</span>
+                <span>{t('grandTotalLabel')}</span>
                 <span className="text-brand-600">{formatMYR(grandTotalMYR)}</span>
               </div>
             </div>
 
             <button
               type="submit"
-              disabled={submitting || items.length === 0}
+              disabled={submitting || checkoutItems.length === 0}
               className="w-full py-3.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition disabled:opacity-50"
             >
-              {submitting ? '正在安全提交订单...' : `提交订单 (${formatMYR(grandTotalMYR)})`}
+              {submitting ? t('submittingOrderBtn') : t('submitOrderBtn', { amount: formatMYR(grandTotalMYR) })}
             </button>
 
             <div className="flex items-center gap-2 text-[11px] text-slate-500 justify-center">
               <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>价格、优惠券与库存由 Supabase PostgreSQL 事务严格校验</span>
+              <span>{t('dbVerifyNote')}</span>
             </div>
           </div>
         </aside>

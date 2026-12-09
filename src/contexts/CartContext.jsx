@@ -4,12 +4,31 @@ import { useAuth } from './AuthContext.jsx';
 
 const CartContext = createContext(null);
 const GUEST_CART_STORAGE_KEY = 'myyoupin_guest_cart_v1';
+const CART_UNSELECTED_STORAGE_KEY = 'myyoupin_cart_unselected_v1';
+
+const getItemRowKey = (item) => item?.id || item?.product_id;
 
 export function CartProvider({ children }) {
   const { user, isAuthenticated } = useAuth();
   const [items, setItems] = useState([]);
   const [cartId, setCartId] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [unselectedKeys, setUnselectedKeys] = useState(() => {
+    try {
+      const raw = localStorage.getItem(CART_UNSELECTED_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const persistUnselected = useCallback((nextList) => {
+    try {
+      localStorage.setItem(CART_UNSELECTED_STORAGE_KEY, JSON.stringify(nextList));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
 
   const loadGuestCart = useCallback(() => {
     try {
@@ -270,11 +289,76 @@ export function CartProvider({ children }) {
     if (isSupabaseConfigured && isAuthenticated && cartId) {
       await supabase.from('cart_items').delete().eq('cart_id', cartId);
       setItems([]);
+      setUnselectedKeys([]);
+      persistUnselected([]);
       return;
     }
     localStorage.removeItem(GUEST_CART_STORAGE_KEY);
     setItems([]);
-  }, [isAuthenticated, cartId]);
+    setUnselectedKeys([]);
+    persistUnselected([]);
+  }, [isAuthenticated, cartId, persistUnselected]);
+
+  const unselectedSet = useMemo(() => new Set(unselectedKeys), [unselectedKeys]);
+
+  const isItemSelected = useCallback(
+    (itemOrKey) => {
+      const key = typeof itemOrKey === 'string' ? itemOrKey : getItemRowKey(itemOrKey);
+      return Boolean(key) && !unselectedSet.has(key);
+    },
+    [unselectedSet]
+  );
+
+  const toggleSelectItem = useCallback(
+    (rowKey) => {
+      if (!rowKey) return;
+      setUnselectedKeys((prev) => {
+        const has = prev.includes(rowKey);
+        const next = has ? prev.filter((k) => k !== rowKey) : [...prev, rowKey];
+        persistUnselected(next);
+        return next;
+      });
+    },
+    [persistUnselected]
+  );
+
+  const toggleSelectMerchant = useCallback(
+    (merchantId) => {
+      const storeItems = items.filter((item) => {
+        const m = item.product?.merchants || item.product?.merchant;
+        const mId = item.product?.merchant_id || m?.id || 'unknown';
+        return mId === merchantId;
+      });
+      const storeKeys = storeItems.map(getItemRowKey).filter(Boolean);
+      const allStoreSelected = storeKeys.length > 0 && storeKeys.every((k) => !unselectedSet.has(k));
+      setUnselectedKeys((prev) => {
+        const nextSet = new Set(prev);
+        for (const k of storeKeys) {
+          if (allStoreSelected) nextSet.add(k);
+          else nextSet.delete(k);
+        }
+        const next = Array.from(nextSet);
+        persistUnselected(next);
+        return next;
+      });
+    },
+    [items, unselectedSet, persistUnselected]
+  );
+
+  const isAllSelected = useMemo(
+    () => items.length > 0 && items.every((it) => !unselectedSet.has(getItemRowKey(it))),
+    [items, unselectedSet]
+  );
+
+  const toggleSelectAll = useCallback(() => {
+    setUnselectedKeys((prev) => {
+      const prevSet = new Set(prev);
+      const allSelectedNow = items.length > 0 && items.every((it) => !prevSet.has(getItemRowKey(it)));
+      const next = allSelectedNow ? items.map(getItemRowKey).filter(Boolean) : [];
+      persistUnselected(next);
+      return next;
+    });
+  }, [items, persistUnselected]);
 
   const totalCount = useMemo(
     () => items.reduce((sum, item) => sum + (item.quantity || 0), 0),
@@ -290,10 +374,36 @@ export function CartProvider({ children }) {
     [items]
   );
 
-  // Group cart items by merchant for multi-vendor checkout display
-  const groupedByMerchant = useMemo(() => {
+  const selectedItems = useMemo(
+    () => items.filter((it) => !unselectedSet.has(getItemRowKey(it))),
+    [items, unselectedSet]
+  );
+
+  const selectedTotalCount = useMemo(
+    () => selectedItems.reduce((sum, item) => sum + (item.quantity || 0), 0),
+    [selectedItems]
+  );
+
+  const selectedSubtotalMYR = useMemo(
+    () =>
+      selectedItems.reduce(
+        (sum, item) => sum + Number(item.product?.price_myr || 0) * (item.quantity || 0),
+        0
+      ),
+    [selectedItems]
+  );
+
+  const selectedCartItemIds = useMemo(
+    () =>
+      selectedItems
+        .map((it) => it.id)
+        .filter((id) => typeof id === 'string' && !id.startsWith('guest-')),
+    [selectedItems]
+  );
+
+  const groupItemsList = useCallback((list) => {
     const groups = new Map();
-    for (const item of items) {
+    for (const item of list) {
       const merchant = item.product?.merchants || item.product?.merchant;
       const mId = item.product?.merchant_id || merchant?.id || 'unknown';
       if (!groups.has(mId)) {
@@ -311,15 +421,32 @@ export function CartProvider({ children }) {
       group.subtotal += Number(item.product?.price_myr || 0) * (item.quantity || 0);
     }
     return Array.from(groups.values());
-  }, [items]);
+  }, []);
+
+  // Group cart items by merchant for multi-vendor display
+  const groupedByMerchant = useMemo(() => groupItemsList(items), [items, groupItemsList]);
+  const selectedGroupedByMerchant = useMemo(
+    () => groupItemsList(selectedItems),
+    [selectedItems, groupItemsList]
+  );
 
   const value = {
     items,
+    selectedItems,
+    selectedCartItemIds,
     cartId,
     loading,
     totalCount,
+    selectedTotalCount,
     subtotalMYR,
+    selectedSubtotalMYR,
     groupedByMerchant,
+    selectedGroupedByMerchant,
+    isAllSelected,
+    isItemSelected,
+    toggleSelectItem,
+    toggleSelectMerchant,
+    toggleSelectAll,
     addToCart,
     updateQuantity,
     removeFromCart,

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { fetchActiveCategories } from '../../services/catalogService.js';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
 export default function CategoriesPage() {
+  const { t, categoryName } = useLanguage();
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -23,10 +25,8 @@ export default function CategoriesPage() {
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
       <SupabaseNoticeBanner compact />
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">全部分类导航</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          探索大马优品 MYYouPin 严选多级生活类目
-        </p>
+        <h1 className="text-2xl font-bold text-slate-900">{t('categories')}</h1>
+        <p className="text-sm text-slate-500 mt-1">{t('brand')}</p>
       </div>
 
       {loading ? (
@@ -63,11 +63,11 @@ export default function CategoriesPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <h2 className="text-base font-bold text-slate-900 group-hover:text-brand-600 transition">
-                      {cat.name}
+                      {categoryName(cat)}
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">查看该类目下所有严选商品</p>
+                    <p className="text-xs text-slate-500 mt-0.5">{t('viewAll')}</p>
                     <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand-600">
-                      立即逛逛 <ArrowRight className="w-3.5 h-3.5" />
+                      {t('browseProducts')} <ArrowRight className="w-3.5 h-3.5" />
                     </span>
                   </div>
                 </Link>
@@ -80,7 +80,7 @@ export default function CategoriesPage() {
                         to={`/products?category=${encodeURIComponent(sub.slug)}`}
                         className="px-2.5 py-1 rounded-full bg-slate-50 hover:bg-brand-50 text-slate-600 hover:text-brand-700 border border-slate-200 text-[11px] font-medium transition"
                       >
-                        {sub.name}
+                        {categoryName(sub)}
                       </Link>
                     ))}
                   </div>

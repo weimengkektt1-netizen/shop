@@ -10,25 +10,26 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { fetchBuyerOrders } from '../../services/orderService.js';
 import { supabase } from '../../lib/supabase.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 
-const ORDER_TABS = [
-  { key: 'all', label: '全部订单' },
-  { key: 'pending', label: '待付款' },
-  { key: 'paid_prep', label: '已付款/备货' },
-  { key: 'shipped', label: '已发货' },
-  { key: 'delivered', label: '已完成' },
-  { key: 'refunded', label: '退款/售后' },
-  { key: 'cancelled', label: '已取消' },
-];
-
 export default function BuyerOrdersPage() {
   const { user } = useAuth();
   const { addToCart } = useCart();
+  const { t, orderStatusLabel } = useLanguage();
+  const ORDER_TABS = [
+    { key: 'all', label: t('ordersTitle') },
+    { key: 'pending', label: orderStatusLabel('pending') },
+    { key: 'paid_prep', label: `${orderStatusLabel('paid')} / ${orderStatusLabel('processing')}` },
+    { key: 'shipped', label: orderStatusLabel('shipped') },
+    { key: 'delivered', label: orderStatusLabel('delivered') },
+    { key: 'refunded', label: orderStatusLabel('refunded') },
+    { key: 'cancelled', label: orderStatusLabel('cancelled') },
+  ];
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [paymentRefByOrderId, setPaymentRefByOrderId] = useState({});
@@ -105,31 +106,31 @@ export default function BuyerOrdersPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">我的订单记录</h2>
-          <p className="text-xs text-slate-500">查看历史下单记录、物流追踪、一键再次购买或申请售后</p>
+          <h2 className="text-lg font-bold text-slate-900">{t('ordersTitle')}</h2>
+          <p className="text-xs text-slate-500">{t('myOrders')}</p>
         </div>
         <Link
           to="/buyer/after-sales"
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
         >
-          <ShieldAlert className="w-3.5 h-3.5 text-brand-500" /> 售后维权进度
+          <ShieldAlert className="w-3.5 h-3.5 text-brand-500" /> {t('trustSupportTitle')}
         </Link>
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
-          {ORDER_TABS.map((t) => (
+          {ORDER_TABS.map((tabItem) => (
             <button
-              key={t.key}
+              key={tabItem.key}
               type="button"
-              onClick={() => setStatusTab(t.key)}
+              onClick={() => setStatusTab(tabItem.key)}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-                statusTab === t.key
+                statusTab === tabItem.key
                   ? 'bg-slate-900 text-white'
                   : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
               }`}
             >
-              {t.label}
+              {tabItem.label}
             </button>
           ))}
         </div>

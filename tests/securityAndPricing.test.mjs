@@ -571,3 +571,36 @@ test('Custom bank/QR payment gateway config and buyer payment slip proof upload 
   assert.match(reviewTab, /previewProof/);
   assert.match(reviewTab, /tx\.proof_url/);
 });
+
+test('Order automation closed-loop, partial cart checkout, and trilingual (ZH/EN/BM) coverage are enforced', () => {
+  const m20Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/020_automation_loop_and_partial_checkout.sql'),
+    'utf8'
+  );
+  assert.match(m20Sql, /p_cart_item_ids uuid\[\] default null/i);
+  assert.match(m20Sql, /run_marketplace_order_automation/i);
+  assert.match(m20Sql, /get_automation_candidates_summary/i);
+  assert.match(m20Sql, /pg_cron/i);
+  assert.match(m20Sql, /settle_order_financials/i);
+
+  const cartCtx = fs.readFileSync(path.join(ROOT, 'src/contexts/CartContext.jsx'), 'utf8');
+  assert.match(cartCtx, /selectedCartItemIds/);
+  assert.match(cartCtx, /toggleSelectMerchant/);
+  assert.match(cartCtx, /toggleSelectAll/);
+
+  const cartPage = fs.readFileSync(path.join(ROOT, 'src/pages/public/CartPage.jsx'), 'utf8');
+  assert.match(cartPage, /freeShippingGap/);
+  assert.match(cartPage, /selectedSubtotalMYR/);
+
+  const adminOrders = fs.readFileSync(path.join(ROOT, 'src/pages/admin/AdminOrdersPage.jsx'), 'utf8');
+  assert.match(adminOrders, /runOrderAutomationAdmin/);
+  assert.match(adminOrders, /fetchOrderAutomationSummaryAdmin/);
+
+  const langCtx = fs.readFileSync(path.join(ROOT, 'src/contexts/LanguageContext.jsx'), 'utf8');
+  assert.match(langCtx, /CATEGORY_TRANSLATIONS/);
+  assert.match(langCtx, /ORDER_STATUS_I18N/);
+  assert.match(langCtx, /PAYMENT_STATUS_I18N/);
+  assert.match(langCtx, /beauty-cosmetics/);
+  assert.match(langCtx, /menswear/);
+  assert.match(langCtx, /womenswear/);
+});

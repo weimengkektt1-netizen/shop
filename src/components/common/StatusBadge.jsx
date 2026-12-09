@@ -5,6 +5,7 @@ import {
   PAYMENT_STATUS_LABELS,
   ROLE_LABELS,
 } from '../../lib/constants.js';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 
 const STYLE_MAP = {
   active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -31,12 +32,13 @@ const STYLE_MAP = {
 };
 
 export default function StatusBadge({ value, type = 'generic' }) {
+  const { orderStatusLabel, paymentStatusLabel } = useLanguage();
   let label = value;
-  if (type === 'order') label = ORDER_STATUS_LABELS[value] || value;
+  if (type === 'order') label = orderStatusLabel(value) || ORDER_STATUS_LABELS[value] || value;
   else if (type === 'account') label = ACCOUNT_STATUS_LABELS[value] || value;
   else if (type === 'role') label = ROLE_LABELS[value] || value;
   else if (type === 'audit') label = ADMIN_AUDIT_STATUS_LABELS[value] || value;
-  else if (type === 'payment') label = PAYMENT_STATUS_LABELS[value] || value;
+  else if (type === 'payment') label = paymentStatusLabel(value) || PAYMENT_STATUS_LABELS[value] || value;
   else if (type === 'product') {
     const pMap = {
       active: '已上架',

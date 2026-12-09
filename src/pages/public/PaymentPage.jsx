@@ -15,6 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import {
   PAYMENT_TX_STATUS_LABELS,
   fetchPaymentGatewayConfigs,
@@ -29,6 +30,7 @@ import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 export default function PaymentPage() {
   const { paymentRef } = useParams();
   const { user } = useAuth();
+  const { t } = useLanguage();
 
   const [tx, setTx] = useState(null);
   const [gateway, setGateway] = useState(null);
@@ -165,23 +167,25 @@ export default function PaymentPage() {
         to="/buyer/orders"
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
       >
-        <ArrowLeft className="w-4 h-4" /> 返回我的订单
+        <ArrowLeft className="w-4 h-4" /> {t('paymentPageBack')}
       </Link>
 
       <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-card space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200">
           <div>
-            <div className="text-xs text-slate-500 font-mono">支付单号：{tx.payment_ref}</div>
+            <div className="text-xs text-slate-500 font-mono">
+              {t('paymentRefLabel', { ref: tx.payment_ref })}
+            </div>
             <h1 className="text-2xl font-extrabold text-slate-900 mt-1">
-              {isPaid ? '付款已完成' : '收银台 · 等待真实付款'}
+              {isPaid ? t('paymentCompleted') : t('paymentPendingTitle')}
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              创建时间：{formatDateTimeMY(tx.created_at)} · 所选方式：
+              {formatDateTimeMY(tx.created_at)} ·{' '}
               <strong className="uppercase">{gateway?.display_name || tx.payment_method}</strong>
             </p>
           </div>
           <div className="text-right">
-            <div className="text-xs text-slate-500">应付金额</div>
+            <div className="text-xs text-slate-500">{t('amountPayable')}</div>
             <div className="text-2xl font-extrabold text-brand-600">
               {formatMYR(tx.amount_myr)}
             </div>
@@ -241,19 +245,19 @@ export default function PaymentPage() {
               <div className="p-5 rounded-2xl border-2 border-brand-200 bg-brand-50/40 space-y-4 text-xs">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                   <Building2 className="w-4 h-4 text-brand-600" />
-                  <span>平台官方收款银行账户与二维码</span>
+                  <span>{t('bankCardTitle')}</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                   <div className={gateway?.qr_code_url ? 'sm:col-span-7 space-y-2' : 'sm:col-span-12 space-y-2'}>
                     {gateway?.bank_name && (
                       <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200">
-                        <span className="text-slate-500">收款银行</span>
+                        <span className="text-slate-500">{t('bankNameLabel')}</span>
                         <strong className="text-slate-900">{gateway.bank_name}</strong>
                       </div>
                     )}
                     {gateway?.account_number && (
                       <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200">
-                        <span className="text-slate-500">银行户口号码</span>
+                        <span className="text-slate-500">{t('bankAccountLabel')}</span>
                         <div className="flex items-center gap-2">
                           <strong className="font-mono text-sm text-brand-600">
                             {gateway.account_number}
@@ -265,11 +269,11 @@ export default function PaymentPage() {
                           >
                             {copiedAccount ? (
                               <>
-                                <Check className="w-3 h-3 text-emerald-600" /> 已复制
+                                <Check className="w-3 h-3 text-emerald-600" /> {t('copied')}
                               </>
                             ) : (
                               <>
-                                <Copy className="w-3 h-3" /> 复制
+                                <Copy className="w-3 h-3" /> {t('copyAccount')}
                               </>
                             )}
                           </button>
@@ -278,13 +282,13 @@ export default function PaymentPage() {
                     )}
                     {gateway?.account_holder && (
                       <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200">
-                        <span className="text-slate-500">收款人姓名</span>
+                        <span className="text-slate-500">{t('bankHolderLabel')}</span>
                         <strong className="text-slate-900">{gateway.account_holder}</strong>
                       </div>
                     )}
                     {gateway?.instructions && (
                       <p className="text-[11px] text-slate-600 leading-relaxed pt-1">
-                        付款指引：{gateway.instructions}
+                        {gateway.instructions}
                       </p>
                     )}
                   </div>
@@ -293,12 +297,12 @@ export default function PaymentPage() {
                       <a href={gateway.qr_code_url} target="_blank" rel="noreferrer">
                         <img
                           src={gateway.qr_code_url}
-                          alt="平台收款二维码"
+                          alt={t('bankCardTitle')}
                           className="w-40 h-40 object-contain rounded-xl"
                         />
                       </a>
-                      <span className="text-[11px] text-slate-500">
-                        支持微信 / 银行 App / DuitNow QR 扫码付款
+                      <span className="text-[11px] text-slate-500 text-center">
+                        {t('qrScanHint')}
                       </span>
                     </div>
                   )}
@@ -333,10 +337,10 @@ export default function PaymentPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                   <Wallet className="w-4 h-4 text-brand-500" />
-                  <span>方式一：使用大马优品钱包余额立即付款</span>
+                  <span>{t('walletOptionTitle')}</span>
                 </div>
                 <span className="text-xs text-slate-600">
-                  当前可用余额：<strong className="text-brand-600">{formatMYR(walletBalance)}</strong>
+                  {t('availableBalance', { amount: formatMYR(walletBalance) })}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -346,14 +350,14 @@ export default function PaymentPage() {
                   onClick={handleWalletPay}
                   className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition disabled:opacity-50"
                 >
-                  {submitting ? '扣款中...' : `钱包实付 ${formatMYR(tx.amount_myr)}`}
+                  {submitting ? '...' : t('walletPayNow', { amount: formatMYR(tx.amount_myr) })}
                 </button>
                 {walletBalance < Number(tx.amount_myr) && (
                   <Link
                     to="/buyer/wallet"
                     className="text-xs font-semibold text-brand-600 underline"
                   >
-                    余额不足？前往申请钱包充值 →
+                    {t('goTopUp')} →
                   </Link>
                 )}
               </div>
@@ -364,23 +368,29 @@ export default function PaymentPage() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                   <CreditCard className="w-4 h-4 text-indigo-600" />
-                  <span>方式二：上传支付凭证 / 转账截图（提交管理员审核）</span>
+                  <span>{t('slipOptionTitle')}</span>
                 </div>
                 {tx.status === 'awaiting_verification' && (
                   <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                    凭证等待财务审核中
+                    {PAYMENT_TX_STATUS_LABELS[tx.status]}
                   </span>
                 )}
               </div>
 
               <div className="space-y-2">
                 <label className="block font-semibold text-slate-700">
-                  上传转账截图凭证（JPG / PNG / WebP，最大 5MB）
+                  {t('uploadSlipLabel')}
                 </label>
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 font-semibold cursor-pointer transition">
                     <Upload className="w-4 h-4" />
-                    <span>{uploadingSlip ? '正在上传截图...' : proofUrl ? '重新上传转账截图' : '选择并上传转账截图'}</span>
+                    <span>
+                      {uploadingSlip
+                        ? '...'
+                        : proofUrl
+                        ? t('reuploadSlipBtn')
+                        : t('chooseSlipBtn')}
+                    </span>
                     <input
                       type="file"
                       accept="image/*"
@@ -389,7 +399,7 @@ export default function PaymentPage() {
                       className="hidden"
                     />
                   </label>
-                  {proofUrl ? (
+                  {proofUrl && (
                     <a
                       href={proofUrl}
                       target="_blank"
@@ -398,35 +408,31 @@ export default function PaymentPage() {
                     >
                       <img
                         src={proofUrl}
-                        alt="已上传转账截图"
+                        alt={t('slipUploadedPreview')}
                         className="w-8 h-8 rounded object-cover border border-emerald-200"
                       />
-                      <span>已上传凭证截图（点击查看大图）</span>
+                      <span>{t('slipUploadedPreview')}</span>
                     </a>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-slate-400">
-                      <ImageIcon className="w-3.5 h-3.5" /> 建议上传包含付款时间、金额与参考号的完整银行收据截图
-                    </span>
                   )}
                 </div>
               </div>
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  转账参考号 / 汇款账号备注（选填，若未传图则必填）
+                  {t('proofNoteLabel')}
                 </label>
                 <input
                   type="text"
                   value={proofNote}
                   onChange={(e) => setProofNote(e.target.value)}
-                  placeholder="例如：Maybank2u Ref #88921034 · 转账时间 2026-12-09 18:05"
+                  placeholder="Maybank2u Ref #88921034 · 2026-12-09 18:05"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="inline-flex items-center gap-1 text-slate-500">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  财务管理员核验截图到账后将自动放行商家发货
+                  {t('dbVerifyNote')}
                 </span>
                 <button
                   type="submit"
@@ -434,8 +440,8 @@ export default function PaymentPage() {
                   className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition disabled:opacity-50"
                 >
                   {tx.status === 'awaiting_verification'
-                    ? '更新付款凭证与截图'
-                    : '提交支付凭证给管理员审核'}
+                    ? t('updateProofBtn')
+                    : t('submitProofBtn')}
                 </button>
               </div>
             </form>

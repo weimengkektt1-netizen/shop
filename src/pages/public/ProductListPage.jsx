@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { fetchActiveCategories, fetchProducts } from '../../services/catalogService.js';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
 export default function ProductListPage() {
+  const { t, categoryName } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
@@ -59,26 +61,26 @@ export default function ProductListPage() {
 
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">全部严选商品</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{t('allProductsTitle')}</h1>
           <p className="text-xs text-slate-500 mt-1">
-            共找到 {displayedProducts.length} 件在售商品 · 货币单位 MYR (RM)
+            {t('foundProductsCount', { count: displayedProducts.length })}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex items-center gap-1.5 text-xs text-slate-500">
             <SlidersHorizontal className="w-4 h-4" />
-            <span>排序：</span>
+            <span>{t('sortLabel')}</span>
           </div>
           <select
             value={sort}
             onChange={(e) => updateParam('sort', e.target.value)}
             className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm text-slate-700 focus:outline-none focus:border-brand-500"
           >
-            <option value="popular">销量优先</option>
-            <option value="newest">最新上架</option>
-            <option value="price_asc">价格由低到高</option>
-            <option value="price_desc">价格由高到低</option>
+            <option value="popular">{t('sortPopular')}</option>
+            <option value="newest">{t('sortNewest')}</option>
+            <option value="price_asc">{t('sortPriceAsc')}</option>
+            <option value="price_desc">{t('sortPriceDesc')}</option>
           </select>
         </div>
       </div>
@@ -87,7 +89,7 @@ export default function ProductListPage() {
         {/* Filter Sidebar */}
         <aside className="bg-white border border-slate-200 rounded-2xl p-5 h-fit space-y-5">
           <div>
-            <h2 className="text-sm font-bold text-slate-900 mb-3">商品分类</h2>
+            <h2 className="text-sm font-bold text-slate-900 mb-3">{t('categories')}</h2>
             <div className="space-y-1">
               <button
                 type="button"
@@ -98,7 +100,7 @@ export default function ProductListPage() {
                     : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                全部分类
+                {t('allCategories')}
               </button>
               {categories.map((cat) => (
                 <button
@@ -111,19 +113,19 @@ export default function ProductListPage() {
                       : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  {cat.name}
+                  {categoryName(cat)}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="pt-4 border-t border-slate-200">
-            <h2 className="text-sm font-bold text-slate-900 mb-3">价格区间 (RM)</h2>
+            <h2 className="text-sm font-bold text-slate-900 mb-3">{t('priceRange')}</h2>
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="number"
                 min="0"
-                placeholder="最低 RM"
+                placeholder={t('minPricePh')}
                 value={minPrice}
                 onChange={(e) => updateParam('min', e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-brand-500"
@@ -131,23 +133,25 @@ export default function ProductListPage() {
               <input
                 type="number"
                 min="0"
-                placeholder="最高 RM"
+                placeholder={t('maxPricePh')}
                 value={maxPrice}
                 onChange={(e) => updateParam('max', e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-brand-500"
               />
             </div>
             <div className="mt-3">
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">评分筛选</label>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                {t('ratingFilter')}
+              </label>
               <select
                 value={minRating}
                 onChange={(e) => updateParam('rating', e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
               >
-                <option value="">全部评分</option>
-                <option value="4.5">4.5 分及以上</option>
-                <option value="4">4.0 分及以上</option>
-                <option value="3">3.0 分及以上</option>
+                <option value="">{t('allRatings')}</option>
+                <option value="4.5">{t('rating45Plus')}</option>
+                <option value="4">{t('rating4Plus')}</option>
+                <option value="3">3.0+</option>
               </select>
             </div>
             {(selectedCategory || minPrice || maxPrice || minRating) && (
@@ -156,7 +160,7 @@ export default function ProductListPage() {
                 onClick={() => setSearchParams({})}
                 className="mt-3 w-full py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
               >
-                重置筛选条件
+                {t('resetFilters')}
               </button>
             )}
           </div>
@@ -175,8 +179,8 @@ export default function ProductListPage() {
             </div>
           ) : displayedProducts.length === 0 ? (
             <EmptyState
-              title="没有符合条件的商品"
-              description="请尝试切换分类或调整 RM 价格区间。"
+              title={t('noMatchingProducts')}
+              description={t('noMatchingProductsDesc')}
             />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">

@@ -6,10 +6,12 @@ import { getPrimaryProductImage } from '../../services/catalogService.js';
 import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useWishlist } from '../../contexts/WishlistContext.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 
 export default function ProductCard({ product }) {
   const { addToCart } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [added, setAdded] = useState(false);
 
@@ -78,7 +80,7 @@ export default function ProductCard({ product }) {
         {outOfStock && (
           <div className="absolute inset-0 bg-slate-900/45 flex items-center justify-center pointer-events-none">
             <span className="px-3 py-1 rounded-full bg-white text-slate-900 text-xs font-bold">
-              暂时缺货
+              {t('outOfStock')}
             </span>
           </div>
         )}
@@ -107,10 +109,12 @@ export default function ProductCard({ product }) {
           <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
             <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
             <span className="font-semibold text-slate-700">
-              {Number(product.rating_avg || 0) > 0 ? Number(product.rating_avg).toFixed(1) : '暂无评分'}
+              {Number(product.rating_avg || 0) > 0 ? Number(product.rating_avg).toFixed(1) : t('noRating')}
             </span>
             {(product.review_count ?? 0) > 0 && (
-              <span className="text-slate-400">({product.review_count} 条评价)</span>
+              <span className="text-slate-400">
+                {t('reviewCountText', { count: product.review_count })}
+              </span>
             )}
           </div>
         </div>
@@ -127,7 +131,7 @@ export default function ProductCard({ product }) {
                 </span>
               )}
               {salesInfo.enabled && (
-                <span>已售 {salesInfo.count}</span>
+                <span>{t('soldCountText', { count: salesInfo.count })}</span>
               )}
             </div>
           </div>
@@ -136,7 +140,7 @@ export default function ProductCard({ product }) {
             type="button"
             disabled={outOfStock}
             onClick={handleQuickAdd}
-            title="加入购物车"
+            title={t('addToCart')}
             className={`p-2 rounded-xl border transition-all ${
               outOfStock
                 ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'

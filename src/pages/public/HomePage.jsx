@@ -27,62 +27,60 @@ import { fetchActiveVouchers } from '../../services/voucherService.js';
 import { fetchActiveFlashSales } from '../../services/promotionLoyaltyService.js';
 import { formatMYR } from '../../lib/formatters.js';
 import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { openSupportChatWidget } from '../../components/support/SupportChatWidget.jsx';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
-const HERO_SLIDES = [
-  {
-    id: 'slide-1',
-    badge: '大马华人首选 · MYR 全场明码直购',
-    title: '严选大马好物，轻松带回家',
-    subtitle:
-      '汇聚雪隆、槟城、怡保、新山及东马认证好店。单店满 RM 69 即享全马免邮，正品保障更省心。',
-    ctaLabel: '立即逛严选好物',
-    ctaTo: '/products',
-    secondaryLabel: '全部分类',
-    secondaryTo: '/categories',
-    bgClass: 'bg-gradient-to-br from-[#FFF5F2] via-white to-[#FFEAE3] border-brand-100',
-    badgeClass: 'bg-brand-50 text-brand-700 border-brand-200',
-    image:
-      'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=900&q=80',
-    imageCaption: '全马本地直发 · 次日闪电出库',
-  },
-  {
-    id: 'slide-2',
-    badge: '南洋风味馆 · 老字号产地直发',
-    title: '怡保炭烧白咖啡与功夫茶具',
-    subtitle:
-      '地道南洋茶室伴手礼、金马伦高原好茶与品质居家器具，送礼自用皆体面。',
-    ctaLabel: '逛美食与茶叶',
-    ctaTo: '/products?category=nanyang-food',
-    secondaryLabel: '逛居家好物',
-    secondaryTo: '/products?category=home-living',
-    bgClass: 'bg-gradient-to-br from-[#FFFBEB] via-white to-[#FEF3C7] border-amber-200/80',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-    image:
-      'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=900&q=80',
-    imageCaption: '地道风味 · 马来西亚现货直发',
-  },
-  {
-    id: 'slide-3',
-    badge: '数码生活节 · 原厂保修保障',
-    title: '高效办公桌面与 SIRIM 快充装备',
-    subtitle:
-      '专为马来西亚三脚插头与日常通勤打造的无线键盘、快充头及防泼水收纳好物。',
-    ctaLabel: '逛数码与家电',
-    ctaTo: '/products?category=electronics',
-    secondaryLabel: '看热销榜单',
-    secondaryTo: '/products?sort=popular',
-    bgClass: 'bg-gradient-to-br from-[#F0F9FF] via-white to-[#E0F2FE] border-sky-200/80',
-    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
-    image:
-      'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=900&q=80',
-    imageCaption: '本地保修 · 支持 FPX 与 eWallet',
-  },
-];
-
 export default function HomePage() {
+  const { t, categoryName } = useLanguage();
+  const HERO_SLIDES = [
+    {
+      id: 'slide-1',
+      badge: t('heroBadge1'),
+      title: t('heroTitle1'),
+      subtitle: t('heroSub1'),
+      ctaLabel: t('heroCta1'),
+      ctaTo: '/products',
+      secondaryLabel: t('heroSecondary1'),
+      secondaryTo: '/categories',
+      bgClass: 'bg-gradient-to-br from-[#FFF5F2] via-white to-[#FFEAE3] border-brand-100',
+      badgeClass: 'bg-brand-50 text-brand-700 border-brand-200',
+      image:
+        'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=900&q=80',
+      imageCaption: t('heroCaption1'),
+    },
+    {
+      id: 'slide-2',
+      badge: t('heroBadge2'),
+      title: t('heroTitle2'),
+      subtitle: t('heroSub2'),
+      ctaLabel: t('heroCta2'),
+      ctaTo: '/products?category=nanyang-food',
+      secondaryLabel: t('heroSecondary2'),
+      secondaryTo: '/products?category=home-living',
+      bgClass: 'bg-gradient-to-br from-[#FFFBEB] via-white to-[#FEF3C7] border-amber-200/80',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      image:
+        'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=900&q=80',
+      imageCaption: t('heroCaption2'),
+    },
+    {
+      id: 'slide-3',
+      badge: t('heroBadge3'),
+      title: t('heroTitle3'),
+      subtitle: t('heroSub3'),
+      ctaLabel: t('heroCta3'),
+      ctaTo: '/products?category=electronics',
+      secondaryLabel: t('heroSecondary3'),
+      secondaryTo: '/products?sort=popular',
+      bgClass: 'bg-gradient-to-br from-[#F0F9FF] via-white to-[#E0F2FE] border-sky-200/80',
+      badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+      image:
+        'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=900&q=80',
+      imageCaption: t('heroCaption3'),
+    },
+  ];
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [recentViewed] = useState(() => {
@@ -391,8 +389,8 @@ export default function HomePage() {
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs sm:text-sm font-bold text-slate-900">实名严选商家</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">平台与区域团队审核开通</div>
+            <div className="text-xs sm:text-sm font-bold text-slate-900">{t('trustAuthTitle')}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">{t('trustAuthDesc')}</div>
           </div>
         </div>
 
@@ -401,8 +399,8 @@ export default function HomePage() {
             <Truck className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs sm:text-sm font-bold text-slate-900">东西马全境直达</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">西马 RM 8 · 东马 RM 15</div>
+            <div className="text-xs sm:text-sm font-bold text-slate-900">{t('trustShippingTitle')}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">{t('trustShippingDesc')}</div>
           </div>
         </div>
 
@@ -411,8 +409,8 @@ export default function HomePage() {
             <CreditCard className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs sm:text-sm font-bold text-slate-900">本地主流支付</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">FPX · TNG · GrabPay · COD</div>
+            <div className="text-xs sm:text-sm font-bold text-slate-900">{t('trustPayTitle')}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">{t('trustPayDesc')}</div>
           </div>
         </div>
 
@@ -425,8 +423,8 @@ export default function HomePage() {
             <Headphones className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs sm:text-sm font-bold text-slate-900">站内在线客服</div>
-            <div className="text-[11px] text-brand-600 font-medium mt-0.5">点击立即咨询 →</div>
+            <div className="text-xs sm:text-sm font-bold text-slate-900">{t('trustSupportTitle')}</div>
+            <div className="text-[11px] text-brand-600 font-medium mt-0.5">{t('trustSupportDesc')}</div>
           </div>
         </button>
       </section>
@@ -437,9 +435,8 @@ export default function HomePage() {
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <Ticket className="w-4 h-4 text-brand-500" />
-              限时平台优惠券 · 结账立减
+              {t('vouchersSection')}
             </h2>
-            <span className="text-xs text-slate-500">点击复制优惠码，结账页输入即可使用</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {vouchers.slice(0, 3).map((v) => (
@@ -453,7 +450,7 @@ export default function HomePage() {
                   </div>
                   <div className="text-sm font-bold text-slate-900 mt-1.5 truncate">{v.title}</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
-                    最低消费 {formatMYR(v.min_spend_myr)}
+                    {t('minSpendText', { amount: formatMYR(v.min_spend_myr) })}
                   </div>
                 </div>
                 <button
@@ -463,11 +460,11 @@ export default function HomePage() {
                 >
                   {copiedCode === v.code ? (
                     <>
-                      <Check className="w-3.5 h-3.5" /> 已复制
+                      <Check className="w-3.5 h-3.5" /> {t('copied')}
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3.5 h-3.5" /> 复制
+                      <Copy className="w-3.5 h-3.5" /> {t('copyCode')}
                     </>
                   )}
                 </button>
@@ -481,14 +478,13 @@ export default function HomePage() {
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">精选分类</h2>
-            <p className="text-xs text-slate-500 mt-0.5">按生活场景快速挑选心仪商品</p>
+            <h2 className="text-xl font-bold text-slate-900">{t('categories')}</h2>
           </div>
           <Link
             to="/categories"
             className="text-sm font-semibold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"
           >
-            全部分类 <ArrowRight className="w-4 h-4" />
+            {t('allCategories')} <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
@@ -503,17 +499,17 @@ export default function HomePage() {
                 {cat.image_url ? (
                   <img
                     src={cat.image_url}
-                    alt={cat.name}
+                    alt={categoryName(cat)}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-slate-400 text-xs">
-                    {cat.name.slice(0, 2)}
+                    {categoryName(cat).slice(0, 2)}
                   </div>
                 )}
               </div>
               <span className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-brand-600 transition">
-                {cat.name}
+                {categoryName(cat)}
               </span>
             </Link>
           ))}
@@ -526,15 +522,15 @@ export default function HomePage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="px-2.5 py-1 rounded-full bg-rose-500 text-white text-xs font-bold">
-                限时闪购
+                {t('flashSale')}
               </span>
-              <h2 className="text-xl font-bold text-slate-900">正在疯抢 · 限时特惠活动</h2>
+              <h2 className="text-xl font-bold text-slate-900">{t('flashSale')}</h2>
             </div>
             <Link
               to="/products"
               className="text-sm font-semibold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"
             >
-              全部特惠 <ArrowRight className="w-4 h-4" />
+              {t('viewAll')} <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -593,12 +589,12 @@ export default function HomePage() {
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-xl font-bold text-slate-900">精选好物推荐</h2>
+            <h2 className="text-xl font-bold text-slate-900">{t('featuredProducts')}</h2>
             <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl text-xs">
               {[
-                { id: 'popular', label: '全马热销' },
-                { id: 'newest', label: '最新上架' },
-                { id: 'price_asc', label: '实惠优选' },
+                { id: 'popular', label: t('sortPopular') },
+                { id: 'newest', label: t('sortNewest') },
+                { id: 'price_asc', label: t('sortPriceAsc') },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -619,7 +615,7 @@ export default function HomePage() {
             to="/products"
             className="text-sm font-semibold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"
           >
-            查看更多 <ArrowRight className="w-4 h-4" />
+            {t('viewAll')} <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
@@ -644,12 +640,12 @@ export default function HomePage() {
       {recentViewed.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900">最近浏览商品</h2>
+            <h2 className="text-lg font-bold text-slate-900">{t('recentViewed')}</h2>
             <Link
               to="/products"
               className="text-xs font-semibold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"
             >
-              发现更多好物 <ArrowRight className="w-3.5 h-3.5" />
+              {t('viewAll')} <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
