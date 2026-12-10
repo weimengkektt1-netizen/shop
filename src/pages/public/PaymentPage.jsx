@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -10,12 +10,15 @@ import {
   Copy,
   CreditCard,
   Image as ImageIcon,
+  RefreshCw,
   ShieldCheck,
   Upload,
   Wallet,
+  XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
+import { supabase } from '../../lib/supabase.js';
 import {
   PAYMENT_TX_STATUS_LABELS,
   fetchPaymentGatewayConfigs,
@@ -29,10 +32,13 @@ import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 
 export default function PaymentPage() {
   const { paymentRef } = useParams();
-  const { user } = useAuth();
+  const { user, loading: authLoading, isAuthenticated } = useAuth();
   const { t } = useLanguage();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const [tx, setTx] = useState(null);
+  const [linkedOrders, setLinkedOrders] = useState([]);
   const [gateway, setGateway] = useState(null);
   const [walletBalance, setWalletBalance] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -44,8 +50,17 @@ export default function PaymentPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      navigate('/login', {
+        state: { from: `${location.pathname}${location.search}` },
+        replace: true,
+      });
+    }
+  }, [authLoading, isAuthenticated, navigate, location.pathname, location.search]);
+
   const load = useCallback(async () => {
-    if (!paymentRef) return;
+    if (!paymentRef || !user?.id) return;
     setLoading(true);
     try {
       const [txRow, gateways, wallet] = await Promise.all([
@@ -58,6 +73,15 @@ export default function PaymentPage() {
       setWalletBalance(Number(wallet?.balance_myr || 0));
       if (txRow?.proof_note) setProofNote(txRow.proof_note);
       if (txRow?.proof_url) setProofUrl(txRow.proof_url);
+      if (supabase && Array.isArray(txRow?.order_ids) && txRow.order_ids.length > 0) {
+        const { data: ordRows } = await supabase
+          .from('orders')
+          .select('id, order_number, total_myr, order_status')
+          .in('id', txRow.order_ids);
+        setLinkedOrders(ordRows || []);
+      } else {
+        setLinkedOrders([]);
+      }
     } catch (err) {
       setError(err.message || '加载付款单失败');
     } finally {
@@ -98,6 +122,7 @@ export default function PaymentPage() {
       setError(err.message || '上传转账截图失败');
     } finally {
       setUploadingSlip(false);
+      e.target.value = '';
     }
   };
 
@@ -160,15 +185,38 @@ export default function PaymentPage() {
   }
 
   const isPaid = tx.status === 'paid';
+  const isExpired = tx.status === 'expired';
+  const isRefunded = tx.status === 'refunded';
+  const isFailed = tx.status === 'failed';
+  const isTerminalBlocked = isExpired || isRefunded;
+
+  const statusHeading = isPaid
+    ? t('paymentCompleted')
+    : isExpired
+      ? t('paymentExpiredTitle')
+      : isRefunded
+        ? t('paymentRefundedTitle')
+        : isFailed
+          ? t('paymentFailedTitle')
+          : t('paymentPendingTitle');
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-10 space-y-6">
-      <Link
-        to="/buyer/orders"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
-      >
-        <ArrowLeft className="w-4 h-4" /> {t('paymentPageBack')}
-      </Link>
+      <div className="flex items-center justify-between gap-2">
+        <Link
+          to="/buyer/orders"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+        >
+          <ArrowLeft className="w-4 h-4" /> {t('paymentPageBack')}
+        </Link>
+        <button
+          type="button"
+          onClick={load}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+        >
+          <RefreshCw className="w-3.5 h-3.5" /> {t('refreshStatus')}
+        </button>
+      </div>
 
       <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-card space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200">
@@ -176,13 +224,24 @@ export default function PaymentPage() {
             <div className="text-xs text-slate-500 font-mono">
               {t('paymentRefLabel', { ref: tx.payment_ref })}
             </div>
-            <h1 className="text-2xl font-extrabold text-slate-900 mt-1">
-              {isPaid ? t('paymentCompleted') : t('paymentPendingTitle')}
-            </h1>
+            <h1 className="text-2xl font-extrabold text-slate-900 mt-1">{statusHeading}</h1>
             <p className="text-xs text-slate-500 mt-1">
               {formatDateTimeMY(tx.created_at)} ·{' '}
               <strong className="uppercase">{gateway?.display_name || tx.payment_method}</strong>
             </p>
+            {linkedOrders.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {linkedOrders.map((o) => (
+                  <Link
+                    key={o.id}
+                    to={`/buyer/orders/${o.id}`}
+                    className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 transition"
+                  >
+                    订单 {o.order_number}
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
           <div className="text-right">
             <div className="text-xs text-slate-500">{t('amountPayable')}</div>
@@ -193,16 +252,36 @@ export default function PaymentPage() {
               className={`inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                 isPaid
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : tx.status === 'awaiting_verification'
-                    ? 'bg-sky-50 text-sky-700 border-sky-200'
-                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                  : isExpired || isFailed
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : isRefunded
+                      ? 'bg-slate-100 text-slate-700 border-slate-200'
+                      : tx.status === 'awaiting_verification'
+                        ? 'bg-sky-50 text-sky-700 border-sky-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200'
               }`}
             >
-              {isPaid ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+              {isPaid ? (
+                <CheckCircle2 className="w-3 h-3" />
+              ) : isExpired || isFailed ? (
+                <XCircle className="w-3 h-3" />
+              ) : (
+                <Clock className="w-3 h-3" />
+              )}
               {PAYMENT_TX_STATUS_LABELS[tx.status] || tx.status}
             </span>
           </div>
         </div>
+
+        {isFailed && tx.failure_reason && (
+          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-1">
+            <div className="font-bold flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 shrink-0" /> 平台核验驳回原因：
+            </div>
+            <p>{tx.failure_reason}</p>
+            <p className="text-[11px] text-rose-600">您可以重新上传清晰的转账凭证截图后再次提交审核，或改用钱包余额立即支付。</p>
+          </div>
+        )}
 
         {error && (
           <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
@@ -216,7 +295,31 @@ export default function PaymentPage() {
           </div>
         )}
 
-        {isPaid ? (
+        {isTerminalBlocked ? (
+          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-center">
+            <XCircle className="w-10 h-10 text-slate-400 mx-auto" />
+            <div className="text-sm font-bold text-slate-900">
+              {isExpired ? '该支付单已超时取消或关闭，无法继续付款' : '该支付单已完成退款处理'}
+            </div>
+            {tx.failure_reason && (
+              <p className="text-xs text-slate-500">{tx.failure_reason}</p>
+            )}
+            <div className="flex justify-center gap-3 pt-1">
+              <Link
+                to="/buyer/orders"
+                className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+              >
+                查看我的订单
+              </Link>
+              <Link
+                to="/products"
+                className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold"
+              >
+                重新选购商品
+              </Link>
+            </div>
+          </div>
+        ) : isPaid ? (
           <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3 text-center">
             <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
             <div className="text-sm font-bold text-emerald-900">订单已成功入账并通知商家备货</div>

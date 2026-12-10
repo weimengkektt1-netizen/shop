@@ -19,10 +19,12 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 export default function AdminOverviewPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     fetchAdminOverview()
       .then(setData)
+      .catch((err) => setError(err.message || '加载平台总览数据失败'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -32,14 +34,19 @@ export default function AdminOverviewPage() {
 
   const actionItems = [
     {
+      label: '待核验转账凭证',
+      count: data?.pendingPaymentProofsCount ?? 0,
+      to: '/admin/finance?tab=payments',
+    },
+    {
       label: '待审核钱包充值',
       count: data?.pendingTopupsCount ?? 0,
-      to: '/admin/finance',
+      to: '/admin/finance?tab=topups',
     },
     {
       label: '待打款提现申请',
       count: data?.pendingWithdrawalsCount ?? 0,
-      to: '/admin/finance',
+      to: '/admin/finance?tab=withdrawals',
     },
     {
       label: '待平台审核订单',
@@ -99,6 +106,12 @@ export default function AdminOverviewPage() {
         </div>
       </div>
 
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+          {error}
+        </div>
+      )}
+
       {/* Actionable Audit & Risk Queue */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-card space-y-3">
         <div className="flex items-center justify-between">
@@ -108,7 +121,7 @@ export default function AdminOverviewPage() {
           </h3>
           <span className="text-[11px] text-slate-400">点击卡片直达处理页面</span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {actionItems.map((item) => (
             <Link
               key={item.label}

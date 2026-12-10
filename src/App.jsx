@@ -33,6 +33,7 @@ import { ROLES } from './lib/constants.js';
 import StorefrontLayout from './components/layout/StorefrontLayout.jsx';
 import DashboardLayout from './components/layout/DashboardLayout.jsx';
 import RoleGuard from './components/guards/RoleGuard.jsx';
+import ErrorBoundary from './components/common/ErrorBoundary.jsx';
 
 // Public Pages
 import HomePage from './pages/public/HomePage.jsx';
@@ -88,6 +89,7 @@ import AgentAnalyticsPage from './pages/agent/AgentAnalyticsPage.jsx';
 import AgentFinancePage from './pages/agent/AgentFinancePage.jsx';
 import AgentSupportPage from './pages/agent/AgentSupportPage.jsx';
 import AgentPromotionsPage from './pages/agent/AgentPromotionsPage.jsx';
+import AgentAfterSalesPage from './pages/agent/AgentAfterSalesPage.jsx';
 
 // Super Admin Dashboard
 import AdminOverviewPage from './pages/admin/AdminOverviewPage.jsx';
@@ -122,7 +124,7 @@ const BUYER_NAV = [
 const MERCHANT_NAV = [
   { to: '/merchant', label: '经营概览', icon: LayoutDashboard, end: true },
   { to: '/merchant/store', label: '店铺资料', icon: Store },
-  { to: '/merchant/products', label: '商品管理', icon: Package },
+  { to: '/merchant/products', label: '商品管理', icon: Package, end: true },
   { to: '/merchant/products/new', label: '发布新商品', icon: UserPlus },
   { to: '/merchant/inventory', label: '库存管理', icon: Boxes },
   { to: '/merchant/orders', label: '订单管理', icon: ClipboardList },
@@ -137,10 +139,11 @@ const MERCHANT_NAV = [
 
 const AGENT_NAV = [
   { to: '/agent', label: '团队概览', icon: LayoutDashboard, end: true },
-  { to: '/agent/merchants', label: '团队商家', icon: Store },
+  { to: '/agent/merchants', label: '团队商家', icon: Store, end: true },
   { to: '/agent/merchants/new', label: '开通商家账号', icon: UserPlus },
   { to: '/agent/products', label: '团队商品', icon: Package },
   { to: '/agent/orders', label: '团队订单', icon: ClipboardList },
+  { to: '/agent/after-sales', label: '团队售后监控', icon: Gavel },
   { to: '/agent/finance', label: '团队佣金钱包', icon: Wallet },
   { to: '/agent/promotions', label: '团队促销发券', icon: Flame },
   { to: '/agent/analytics', label: '团队销售分析', icon: BarChart3 },
@@ -150,9 +153,9 @@ const AGENT_NAV = [
 
 const ADMIN_NAV = [
   { to: '/admin', label: '平台总览', icon: LayoutDashboard, end: true },
-  { to: '/admin/agents', label: '代理管理员', icon: Shield },
+  { to: '/admin/agents', label: '代理管理员', icon: Shield, end: true },
   { to: '/admin/agents/new', label: '创建代理账号', icon: UserPlus },
-  { to: '/admin/merchants', label: '商家管理', icon: Store },
+  { to: '/admin/merchants', label: '商家管理', icon: Store, end: true },
   { to: '/admin/merchants/new', label: '创建商家账号', icon: UserPlus },
   { to: '/admin/buyers', label: '买家管理', icon: Users },
   { to: '/admin/products', label: '商品与评价', icon: Package },
@@ -175,6 +178,7 @@ export default function App() {
       <AuthProvider>
         <CartProvider>
           <WishlistProvider>
+          <ErrorBoundary>
           <Routes>
             {/* Public Storefront */}
             <Route element={<StorefrontLayout />}>
@@ -267,6 +271,7 @@ export default function App() {
               <Route path="merchants/:id" element={<AgentMerchantDetailPage />} />
               <Route path="products" element={<AgentProductsPage />} />
               <Route path="orders" element={<AgentOrdersPage />} />
+              <Route path="after-sales" element={<AgentAfterSalesPage />} />
               <Route path="finance" element={<AgentFinancePage />} />
               <Route path="promotions" element={<AgentPromotionsPage />} />
               <Route path="notifications" element={<NotificationCenterPanel />} />
@@ -308,6 +313,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </ErrorBoundary>
           </WishlistProvider>
         </CartProvider>
       </AuthProvider>

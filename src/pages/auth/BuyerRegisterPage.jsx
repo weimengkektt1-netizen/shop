@@ -18,6 +18,7 @@ export default function BuyerRegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [autoSignedIn, setAutoSignedIn] = useState(false);
 
   useEffect(() => {
     fetchPlatformSettings()
@@ -48,12 +49,13 @@ export default function BuyerRegisterPage() {
     setLoading(true);
     try {
       // 不发送任何 role 字段；服务端触发器强制创建 buyer 账号
-      await registerBuyer({
+      const res = await registerBuyer({
         fullName: form.fullName,
         email: form.email,
         phone: form.phone,
         password: form.password,
       });
+      setAutoSignedIn(Boolean(res?.session));
       setSuccess(true);
     } catch (err) {
       setError(err.message || '注册失败，请检查输入信息后重试。');
@@ -90,13 +92,15 @@ export default function BuyerRegisterPage() {
           </div>
           <h1 className="text-xl font-bold text-slate-900">买家账号注册成功</h1>
           <p className="text-sm text-slate-600">
-            如果您的 Supabase 项目启用了邮箱验证，请前往邮箱点击验证链接后再登录。
+            {autoSignedIn
+              ? '您的账号已自动激活并登录，现在即可开始选购商品。'
+              : '如果您的 Supabase 项目启用了邮箱验证，请前往邮箱点击验证链接后再登录。'}
           </p>
           <Link
-            to="/login"
+            to={autoSignedIn ? '/buyer' : '/login'}
             className="inline-block px-6 py-2.5 rounded-xl bg-brand-500 text-white text-sm font-semibold"
           >
-            前往登录
+            {autoSignedIn ? '进入买家中心' : '前往登录'}
           </Link>
         </div>
       </div>

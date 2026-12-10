@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Send, Plus, MessageCircle, ImagePlus, Store } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Send, Plus, MessageCircle, ImagePlus, Store, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { supabase } from '../../lib/supabase.js';
+import { ROLE_LABELS } from '../../lib/constants.js';
 import { formatDateTimeMY } from '../../lib/formatters.js';
 import {
   CONVERSATION_TYPE_LABELS,
@@ -11,25 +13,32 @@ import {
   fetchMyConversations,
   markIncomingMessagesRead,
   sendSupportMessage,
+  updateConversationStatus,
   uploadSupportAttachment,
 } from '../../services/supportService.js';
 
 export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
   const { user, merchantInfo, agentTeamInfo } = useAuth();
+  const [searchParams] = useSearchParams();
+  const preselectMerchantId = searchParams.get('merchantId') || '';
+
   const [conversations, setConversations] = useState([]);
   const [stores, setStores] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [messages, setMessages] = useState([]);
-  const [showNew, setShowNew] = useState(false);
+  const [showNew, setShowNew] = useState(Boolean(preselectMerchantId));
 
-  const [newType, setNewType] = useState(
+  const defaultNewType =
     roleMode === 'buyer'
       ? 'buyer_merchant'
       : roleMode === 'merchant'
-        ? 'merchant_agent'
-        : 'agent_admin'
-  );
-  const [selectedMerchantId, setSelectedMerchantId] = useState('');
+        ? merchantInfo?.agent_team_id
+          ? 'merchant_agent'
+          : 'buyer_admin'
+        : 'agent_admin';
+
+  const [newType, setNewType] = useState(defaultNewType);
+  const [selectedMerchantId, setSelectedMerchantId] = useState(preselectMerchantId);
   const [subject, setSubject] = useState('');
   const [firstBody, setFirstBody] = useState('');
   const [replyText, setReplyText] = useState('');
@@ -39,9 +48,61 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const bottomRef = useRef(null);
+  const selectedIdRef = useRef(selectedId);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (preselectMerchantId && roleMode === 'buyer') {
+      setNewType('buyer_merchant');
+      setSelectedMerchantId(preselectMerchantId);
+      setShowNew(true);
+    }
+  }, [preselectMerchantId, roleMode]);
+
+  useEffect(() => {
+    if (roleMode === 'merchant') {
+      setNewType(merchantInfo?.agent_team_id ? 'merchant_agent' : 'buyer_admin');
+    }
+  }, [roleMode, merchantInfo?.agent_team_id]);
+
+  // Load merchant list once (for buyer to pick any active store, or agent to pick their team's stores)
+  useEffect(() => {
+    if (!supabase) return;
+    if (roleMode === 'buyer') {
+      supabase
+        .from('merchants')
+        .select('id, store_name, slug')
+        .eq('status', 'active')
+        .order('store_name')
+        .then(({ data }) => {
+          const list = data || [];
+          setStores(list);
+          setSelectedMerchantId((prev) => prev || list[0]?.id || '');
+        })
+        .catch(() => {});
+    } else if (roleMode === 'agent_admin' && agentTeamInfo?.id) {
+      supabase
+        .from('merchants')
+        .select('id, store_name, slug')
+        .eq('agent_team_id', agentTeamInfo.id)
+        .order('store_name')
+        .then(({ data }) => {
+          const list = data || [];
+          setStores(list);
+          setSelectedMerchantId((prev) => prev || list[0]?.id || '');
+        })
+        .catch(() => {});
+    }
+  }, [roleMode, agentTeamInfo?.id]);
 
   const loadConversations = useCallback(async () => {
-    if (!user?.id) return;
+    if (!user?.id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const list = await fetchMyConversations(user.id, roleMode, {
@@ -50,23 +111,12 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
       });
       setConversations(list);
       setSelectedId((prev) => prev || list[0]?.id || null);
-      if (roleMode === 'buyer' && supabase) {
-        const { data: sList } = await supabase
-          .from('merchants')
-          .select('id, store_name, slug')
-          .eq('status', 'active')
-          .order('store_name');
-        setStores(sList || []);
-        if (sList?.[0]?.id && !selectedMerchantId) {
-          setSelectedMerchantId(sList[0].id);
-        }
-      }
     } catch (err) {
       setError(err.message || '加载对话列表失败');
     } finally {
       setLoading(false);
     }
-  }, [user?.id, roleMode, merchantInfo?.id, agentTeamInfo?.id, selectedMerchantId]);
+  }, [user?.id, roleMode, merchantInfo?.id, agentTeamInfo?.id]);
 
   const loadMessages = useCallback(
     async (convId) => {
@@ -97,28 +147,67 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  // Realtime updates for incoming messages
+  useEffect(() => {
+    if (!supabase || !user?.id) return;
+    const channel = supabase
+      .channel(`multiparty-chat-${roleMode}-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'support_messages' },
+        (payload) => {
+          const convId = payload.new?.conversation_id;
+          if (selectedIdRef.current && convId === selectedIdRef.current) {
+            loadMessages(selectedIdRef.current);
+          }
+          loadConversations();
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, roleMode, loadMessages, loadConversations]);
+
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!firstBody.trim()) return;
     setError('');
     setSending(true);
     try {
-      const opts =
-        roleMode === 'buyer'
-          ? {
-              conversationType: newType,
-              merchantId: newType === 'buyer_merchant' ? selectedMerchantId : null,
-            }
-          : roleMode === 'merchant'
-            ? {
-                conversationType: 'merchant_agent',
-                merchantId: merchantInfo?.id || null,
-                agentTeamId: merchantInfo?.agent_team_id || null,
-              }
-            : {
-                conversationType: 'agent_admin',
-                agentTeamId: agentTeamInfo?.id || null,
-              };
+      let opts;
+      if (roleMode === 'buyer') {
+        opts = {
+          conversationType: newType,
+          merchantId: newType === 'buyer_merchant' ? selectedMerchantId || null : null,
+        };
+      } else if (roleMode === 'merchant') {
+        if (newType === 'merchant_agent' && merchantInfo?.agent_team_id) {
+          opts = {
+            conversationType: 'merchant_agent',
+            merchantId: merchantInfo.id,
+            agentTeamId: merchantInfo.agent_team_id,
+          };
+        } else {
+          opts = {
+            conversationType: 'buyer_admin',
+            merchantId: merchantInfo?.id || null,
+          };
+        }
+      } else {
+        if (newType === 'merchant_agent' && selectedMerchantId) {
+          opts = {
+            conversationType: 'merchant_agent',
+            merchantId: selectedMerchantId,
+            agentTeamId: agentTeamInfo?.id || null,
+          };
+        } else {
+          opts = {
+            conversationType: 'agent_admin',
+            agentTeamId: agentTeamInfo?.id || null,
+          };
+        }
+      }
 
       const conv = await createSupportConversation(
         user.id,
@@ -172,6 +261,16 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
     }
   };
 
+  const handleStatusChange = async (convId, nextStatus) => {
+    setError('');
+    try {
+      await updateConversationStatus(convId, nextStatus);
+      await loadConversations();
+    } catch (err) {
+      setError(err.message || '更新会话状态失败');
+    }
+  };
+
   const activeConv = conversations.find((c) => c.id === selectedId);
 
   return (
@@ -184,17 +283,27 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
 
       <div className="grid grid-cols-1 md:grid-cols-12 min-h-[520px]">
         <div className="md:col-span-4 border-r border-slate-200 flex flex-col">
-          <div className="p-3.5 border-b border-slate-100 flex items-center justify-between">
+          <div className="p-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-900">
               会话列表 ({conversations.length})
             </span>
-            <button
-              type="button"
-              onClick={() => setShowNew((v) => !v)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-[11px] font-semibold"
-            >
-              <Plus className="w-3.5 h-3.5" /> 发起沟通
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={loadConversations}
+                title="刷新会话"
+                className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowNew((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-[11px] font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" /> 发起沟通
+              </button>
+            </div>
           </div>
 
           <div className="divide-y divide-slate-100 overflow-y-auto flex-1 max-h-[520px]">
@@ -205,39 +314,45 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                 暂无会话，点击右上角「发起沟通」
               </div>
             ) : (
-              conversations.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => {
-                    setShowNew(false);
-                    setSelectedId(c.id);
-                  }}
-                  className={`w-full text-left p-3.5 transition ${
-                    selectedId === c.id && !showNew
-                      ? 'bg-brand-50/70 border-l-2 border-brand-500'
-                      : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
-                      {CONVERSATION_TYPE_LABELS[c.conversation_type] || c.conversation_type}
-                    </span>
-                    {c.unreadCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-brand-500 text-white text-[10px] font-bold">
-                        {c.unreadCount}
+              conversations.map((c) => {
+                const peerPrefix =
+                  roleMode === 'merchant' && c.conversation_type === 'buyer_merchant'
+                    ? c.profiles?.full_name || '买家'
+                    : c.merchants?.store_name || c.agent_teams?.name || '';
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setShowNew(false);
+                      setSelectedId(c.id);
+                    }}
+                    className={`w-full text-left p-3.5 transition ${
+                      selectedId === c.id && !showNew
+                        ? 'bg-brand-50/70 border-l-2 border-brand-500'
+                        : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
+                        {CONVERSATION_TYPE_LABELS[c.conversation_type] || c.conversation_type}
                       </span>
-                    )}
-                  </div>
-                  <div className="text-xs font-bold text-slate-900 mt-1 truncate">
-                    {c.merchants?.store_name ? `${c.merchants.store_name} · ` : ''}
-                    {c.subject}
-                  </div>
-                  <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                    {c.last_message_preview || '暂无消息'}
-                  </div>
-                </button>
-              ))
+                      {c.unreadCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-brand-500 text-white text-[10px] font-bold">
+                          {c.unreadCount}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 mt-1 truncate">
+                      {peerPrefix ? `${peerPrefix} · ` : ''}
+                      {c.subject}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                      {c.last_message_preview || '暂无消息'}
+                    </div>
+                  </button>
+                );
+              })
             )}
           </div>
         </div>
@@ -262,6 +377,56 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                   {newType === 'buyer_merchant' && (
                     <div>
                       <label className="block text-slate-600 font-semibold mb-1">选择店铺</label>
+                      <select
+                        value={selectedMerchantId}
+                        onChange={(e) => setSelectedMerchantId(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      >
+                        {stores.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.store_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {roleMode === 'merchant' && (
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">沟通对象</label>
+                  <select
+                    value={newType}
+                    onChange={(e) => setNewType(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                  >
+                    {merchantInfo?.agent_team_id && (
+                      <option value="merchant_agent">联系所属代理团队负责人</option>
+                    )}
+                    <option value="buyer_admin">联系平台官方总部客服</option>
+                  </select>
+                </div>
+              )}
+
+              {roleMode === 'agent_admin' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">沟通对象</label>
+                    <select
+                      value={newType}
+                      onChange={(e) => setNewType(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    >
+                      <option value="agent_admin">联系平台总部管理员</option>
+                      {stores.length > 0 && (
+                        <option value="merchant_agent">主动联系旗下商家</option>
+                      )}
+                    </select>
+                  </div>
+                  {newType === 'merchant_agent' && stores.length > 0 && (
+                    <div>
+                      <label className="block text-slate-600 font-semibold mb-1">选择团队商家</label>
                       <select
                         value={selectedMerchantId}
                         onChange={(e) => setSelectedMerchantId(e.target.value)}
@@ -305,7 +470,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                 <button
                   type="submit"
                   disabled={sending}
-                  className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold"
+                  className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
                 >
                   {sending ? '发送中...' : '发送并创建会话'}
                 </button>
@@ -325,7 +490,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
             </div>
           ) : (
             <>
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between text-xs bg-slate-50/70">
+              <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50/70">
                 <div>
                   <div className="font-bold text-slate-900 flex items-center gap-1.5">
                     {activeConv.merchants?.store_name && (
@@ -336,10 +501,20 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                     {activeConv.subject}
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    {CONVERSATION_TYPE_LABELS[activeConv.conversation_type] || activeConv.conversation_type} ·{' '}
-                    {SUPPORT_STATUS_LABELS[activeConv.status] || activeConv.status}
+                    {CONVERSATION_TYPE_LABELS[activeConv.conversation_type] ||
+                      activeConv.conversation_type}{' '}
+                    · {SUPPORT_STATUS_LABELS[activeConv.status] || activeConv.status}
                   </div>
                 </div>
+                {activeConv.status !== 'closed' && (
+                  <button
+                    type="button"
+                    onClick={() => handleStatusChange(activeConv.id, 'resolved')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 font-semibold"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" /> 标记已解决
+                  </button>
+                )}
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 space-y-3 max-h-[380px]">
@@ -359,7 +534,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                       >
                         <div className="whitespace-pre-wrap">{m.body}</div>
                         {m.attachment_url && (
-                          <a href={m.attachment_url} target="_blank" rel="noreferrer">
+                          <a href={m.attachment_url} target="_blank" rel="noreferrer" className="block">
                             <img
                               src={m.attachment_url}
                               alt="聊天附件"
@@ -369,7 +544,8 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                         )}
                       </div>
                       <span className="text-[10px] text-slate-400 mt-1">
-                        {m.sender_role} · {formatDateTimeMY(m.created_at)}
+                        {mine ? '我' : ROLE_LABELS[m.sender_role] || m.sender_role} ·{' '}
+                        {formatDateTimeMY(m.created_at)}
                       </span>
                     </div>
                   );
@@ -377,49 +553,55 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                 <div ref={bottomRef} />
               </div>
 
-              <form
-                onSubmit={handleSendReply}
-                className="p-3 border-t border-slate-100 space-y-2 bg-slate-50/40"
-              >
-                {attachmentUrl && (
-                  <div className="flex items-center gap-2 text-xs text-slate-600">
-                    <img src={attachmentUrl} alt="" className="w-10 h-10 rounded object-cover" />
+              {activeConv.status === 'closed' ? (
+                <div className="p-3.5 border-t border-slate-100 bg-slate-50 text-center text-xs text-slate-500">
+                  该会话已关闭，如需继续沟通请点击左上角「发起沟通」开启新会话。
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleSendReply}
+                  className="p-3 border-t border-slate-100 space-y-2 bg-slate-50/40"
+                >
+                  {attachmentUrl && (
+                    <div className="flex items-center gap-2 text-xs text-slate-600">
+                      <img src={attachmentUrl} alt="" className="w-10 h-10 rounded object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setAttachmentUrl('')}
+                        className="text-rose-600 underline"
+                      >
+                        移除图片
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <label className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer text-slate-600">
+                      <ImagePlus className="w-4 h-4" />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleUploadImage}
+                        disabled={uploadingImg}
+                        className="hidden"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      placeholder={uploadingImg ? '图片上传中...' : '输入回复内容...'}
+                      className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-brand-500"
+                    />
                     <button
-                      type="button"
-                      onClick={() => setAttachmentUrl('')}
-                      className="text-rose-600 underline"
+                      type="submit"
+                      disabled={sending || uploadingImg || (!replyText.trim() && !attachmentUrl)}
+                      className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold disabled:opacity-50"
                     >
-                      移除图片
+                      <Send className="w-3.5 h-3.5" /> 发送
                     </button>
                   </div>
-                )}
-                <div className="flex items-center gap-2">
-                  <label className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer text-slate-600">
-                    <ImagePlus className="w-4 h-4" />
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleUploadImage}
-                      disabled={uploadingImg}
-                      className="hidden"
-                    />
-                  </label>
-                  <input
-                    type="text"
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder={uploadingImg ? '图片上传中...' : '输入回复内容...'}
-                    className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-brand-500"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sending || uploadingImg}
-                    className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
-                  >
-                    <Send className="w-3.5 h-3.5" /> 发送
-                  </button>
-                </div>
-              </form>
+                </form>
+              )}
             </>
           )}
         </div>

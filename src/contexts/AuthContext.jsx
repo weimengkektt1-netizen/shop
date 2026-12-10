@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
 
 const AuthContext = createContext(null);
@@ -10,9 +10,11 @@ export function AuthProvider({ children }) {
   const [agentTeamInfo, setAgentTeamInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
+  const hydratedUserIdRef = useRef(null);
 
   const hydrateUserContext = useCallback(async (currentSession) => {
     if (!supabase || !currentSession?.user) {
+      hydratedUserIdRef.current = null;
       setProfile(null);
       setMerchantInfo(null);
       setAgentTeamInfo(null);
@@ -26,12 +28,21 @@ export function AuthProvider({ children }) {
         .from('profiles')
         .select('*')
         .eq('id', currentSession.user.id)
-        .single();
+        .maybeSingle();
 
       if (profileError) throw profileError;
+      if (!profileData) {
+        hydratedUserIdRef.current = null;
+        setProfile(null);
+        setMerchantInfo(null);
+        setAgentTeamInfo(null);
+        setLoading(false);
+        return;
+      }
 
       if (profileData?.account_status === 'suspended') {
         await supabase.auth.signOut();
+        hydratedUserIdRef.current = null;
         setSession(null);
         setProfile(null);
         setMerchantInfo(null);
@@ -41,6 +52,7 @@ export function AuthProvider({ children }) {
         return;
       }
 
+      hydratedUserIdRef.current = profileData.id;
       setProfile(profileData);
 
       if (profileData?.role === 'merchant') {
@@ -77,8 +89,10 @@ export function AuthProvider({ children }) {
     }
 
     let mounted = true;
+    let initialHandled = false;
     supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
+      if (!mounted || initialHandled) return;
+      initialHandled = true;
       setSession(data.session ?? null);
       hydrateUserContext(data.session ?? null);
     });
@@ -87,14 +101,27 @@ export function AuthProvider({ children }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return;
+      if (_event === 'INITIAL_SESSION' && initialHandled) {
+        return;
+      }
+      initialHandled = true;
       setSession(nextSession ?? null);
-      if (nextSession?.user) {
+
+      const nextUid = nextSession?.user?.id || null;
+      const isSameUser = nextUid && hydratedUserIdRef.current === nextUid;
+
+      if (_event === 'TOKEN_REFRESHED' && isSameUser) {
+        // Silent JWT refresh: never unmount protected routes or discard active form state
+        return;
+      }
+
+      if (nextUid && !isSameUser) {
         setLoading(true);
-        if (_event === 'SIGNED_IN') {
-          import('../services/promotionLoyaltyService.js')
-            .then((m) => m.recordLoginLog())
-            .catch(() => {});
-        }
+      }
+      if (_event === 'SIGNED_IN' && nextUid) {
+        import('../services/promotionLoyaltyService.js')
+          .then((m) => m.recordLoginLog())
+          .catch(() => {});
       }
       hydrateUserContext(nextSession ?? null);
     });
@@ -114,6 +141,7 @@ export function AuthProvider({ children }) {
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
+    hydratedUserIdRef.current = null;
     setSession(null);
     setProfile(null);
     setMerchantInfo(null);

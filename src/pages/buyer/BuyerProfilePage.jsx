@@ -7,10 +7,11 @@ import {
   KeyRound,
   History,
   AlertTriangle,
+  Upload,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { supabase } from '../../lib/supabase.js';
-import { updateBuyerProfile } from '../../services/buyerService.js';
+import { updateBuyerProfile, uploadBuyerAvatar } from '../../services/buyerService.js';
 import {
   TIER_META,
   deactivateOwnAccountViaRpc,
@@ -27,6 +28,7 @@ export default function BuyerProfilePage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ full_name: '', phone: '', avatar_url: '' });
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -34,9 +36,15 @@ export default function BuyerProfilePage() {
   const [loyalty, setLoyalty] = useState({ points_balance: 0, lifetime_points: 0, tier: 'bronze' });
   const [loyaltyTx, setLoyaltyTx] = useState([]);
   const [redeemPoints, setRedeemPoints] = useState(100);
+  const [redeemBusy, setRedeemBusy] = useState(false);
   const [redeemMsg, setRedeemMsg] = useState('');
+  const [redeemErr, setRedeemErr] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
   const [pwMsg, setPwMsg] = useState('');
+  const [pwErr, setPwErr] = useState('');
+  const [deactivating, setDeactivating] = useState(false);
   const [loginLogs, setLoginLogs] = useState([]);
 
   const loadAccountExtras = async () => {
@@ -81,14 +89,45 @@ export default function BuyerProfilePage() {
     }
   };
 
+  const handleAvatarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !user?.id) return;
+    setUploadingAvatar(true);
+    setError('');
+    setMessage('');
+    try {
+      const url = await uploadBuyerAvatar(user.id, file);
+      setForm((prev) => ({ ...prev, avatar_url: url }));
+      await updateBuyerProfile(user.id, { ...form, avatar_url: url });
+      await refreshProfile();
+      setMessage('头像上传并更新成功。');
+    } catch (err) {
+      setError(err.message || '头像上传失败');
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
+
   return (
     <div className="max-w-2xl space-y-6">
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center">
-              <User className="w-6 h-6" />
-            </div>
+            {form.avatar_url || profile?.avatar_url ? (
+              <img
+                src={form.avatar_url || profile?.avatar_url}
+                alt={profile?.full_name || '头像'}
+                className="w-12 h-12 rounded-2xl object-cover border border-slate-200"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                <User className="w-6 h-6" />
+              </div>
+            )}
             <div>
               <h2 className="text-lg font-bold text-slate-900">我的个人资料</h2>
               <p className="text-xs text-slate-500">{profile?.email}</p>
@@ -137,15 +176,28 @@ export default function BuyerProfilePage() {
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              头像图片链接（选填）
+              头像图片（支持直接上传或填写图片链接）
             </label>
-            <input
-              type="url"
-              value={form.avatar_url}
-              onChange={(e) => setForm({ ...form, avatar_url: e.target.value })}
-              placeholder="https://..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-brand-500"
-            />
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={form.avatar_url}
+                onChange={(e) => setForm({ ...form, avatar_url: e.target.value })}
+                placeholder="https://..."
+                className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-brand-500"
+              />
+              <label className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer shrink-0">
+                <Upload className="w-3.5 h-3.5" />
+                {uploadingAvatar ? '上传中...' : '上传头像'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingAvatar}
+                  onChange={handleAvatarUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
           </div>
           <button
             type="submit"
@@ -204,32 +256,59 @@ export default function BuyerProfilePage() {
             {redeemMsg}
           </div>
         )}
+        {redeemErr && (
+          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+            {redeemErr}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <input
             type="number"
             min="100"
             step="100"
+            max={Math.max(100, Math.floor(loyalty.points_balance / 100) * 100)}
             value={redeemPoints}
             onChange={(e) => setRedeemPoints(Number(e.target.value))}
             className="w-32 px-3 py-2 rounded-xl border border-slate-200"
           />
+          {loyalty.points_balance >= 100 && (
+            <button
+              type="button"
+              onClick={() => setRedeemPoints(Math.floor(loyalty.points_balance / 100) * 100)}
+              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
+            >
+              全部可兑
+            </button>
+          )}
           <button
             type="button"
-            disabled={loyalty.points_balance < 100}
+            disabled={redeemBusy || loyalty.points_balance < 100}
             onClick={async () => {
               setRedeemMsg('');
+              setRedeemErr('');
+              if (!redeemPoints || redeemPoints < 100 || redeemPoints % 100 !== 0) {
+                setRedeemErr('兑换积分必须是 100 的整数倍。');
+                return;
+              }
+              if (redeemPoints > loyalty.points_balance) {
+                setRedeemErr('兑换积分不能超过当前可用积分余额。');
+                return;
+              }
+              setRedeemBusy(true);
               try {
                 const res = await redeemLoyaltyPointsViaRpc(redeemPoints);
                 setRedeemMsg(`兑换成功！已充入 ${formatMYR(res.wallet_credited_myr)} 至您的钱包余额。`);
                 await loadAccountExtras();
               } catch (err) {
-                setRedeemMsg(err.message || '兑换失败');
+                setRedeemErr(err.message || '兑换失败');
+              } finally {
+                setRedeemBusy(false);
               }
             }}
             className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
           >
-            兑换为钱包余额 ({formatMYR((redeemPoints || 0) / 100)})
+            {redeemBusy ? '兑换中...' : `兑换为钱包余额 (${formatMYR((redeemPoints || 0) / 100)})`}
           </button>
         </div>
 
@@ -254,38 +333,65 @@ export default function BuyerProfilePage() {
         </div>
 
         {pwMsg && (
-          <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs">
+          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
             {pwMsg}
           </div>
         )}
+        {pwErr && (
+          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+            {pwErr}
+          </div>
+        )}
 
-        <div className="flex flex-wrap gap-2 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
           <input
             type="password"
             minLength={8}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             placeholder="输入新密码（至少 8 位）"
-            className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200"
+            className="px-3 py-2 rounded-xl border border-slate-200"
+          />
+          <input
+            type="password"
+            minLength={8}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="再次确认新密码"
+            className="px-3 py-2 rounded-xl border border-slate-200"
           />
           <button
             type="button"
+            disabled={pwBusy}
             onClick={async () => {
               setPwMsg('');
+              setPwErr('');
               if (newPassword.length < 8) {
-                setPwMsg('新密码长度至少为 8 位字符。');
+                setPwErr('新密码长度至少为 8 位字符。');
                 return;
               }
-              const { error: pwErr } = await supabase.auth.updateUser({ password: newPassword });
-              if (pwErr) setPwMsg(pwErr.message || '修改密码失败');
-              else {
-                setNewPassword('');
-                setPwMsg('登录密码已修改生效。');
+              if (newPassword !== confirmPassword) {
+                setPwErr('两次输入的新密码不一致。');
+                return;
+              }
+              setPwBusy(true);
+              try {
+                const { error: updateErr } = await supabase.auth.updateUser({
+                  password: newPassword,
+                });
+                if (updateErr) setPwErr(updateErr.message || '修改密码失败');
+                else {
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  setPwMsg('登录密码已修改生效。');
+                }
+              } finally {
+                setPwBusy(false);
               }
             }}
-            className="px-4 py-2 rounded-xl bg-slate-900 text-white font-semibold"
+            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold disabled:opacity-50"
           >
-            修改登录密码
+            {pwBusy ? '保存中...' : '修改登录密码'}
           </button>
         </div>
 
@@ -314,15 +420,24 @@ export default function BuyerProfilePage() {
             </span>
             <button
               type="button"
+              disabled={deactivating}
               onClick={async () => {
                 if (!window.confirm('确定要停用并注销当前账号吗？停用后需联系管理员解封。')) return;
-                await deactivateOwnAccountViaRpc('买家个人中心自助停用');
-                await signOut();
-                navigate('/', { replace: true });
+                setDeactivating(true);
+                setError('');
+                try {
+                  await deactivateOwnAccountViaRpc('买家个人中心自助停用');
+                  await signOut();
+                  navigate('/', { replace: true });
+                } catch (err) {
+                  setError(err.message || '停用账号失败');
+                } finally {
+                  setDeactivating(false);
+                }
               }}
-              className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold"
+              className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold disabled:opacity-50"
             >
-              申请停用账号
+              {deactivating ? '处理中...' : '申请停用账号'}
             </button>
           </div>
         )}

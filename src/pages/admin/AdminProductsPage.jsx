@@ -6,19 +6,25 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  HelpCircle,
   MessageSquare,
   Package,
   Search,
+  Send,
   Star,
   Trash2,
   TrendingUp,
   X,
 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
+  answerQuestionAdmin,
   deleteProductAdmin,
   fetchAllCategoriesAdmin,
+  fetchAllProductQuestionsAdmin,
   fetchAllProductsAdmin,
   fetchAllReviewsAdmin,
+  toggleQuestionVisibilityAdmin,
   toggleReviewVisibilityAdmin,
   updateProductAdmin,
   updateProductStatusAdmin,
@@ -29,19 +35,24 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 import SalesCounterModal from '../../components/dashboard/SalesCounterModal.jsx';
 
 export default function AdminProductsPage() {
+  const { user } = useAuth();
   const [tab, setTab] = useState('products');
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [questions, setQuestions] = useState([]);
+  const [qnaDrafts, setQnaDrafts] = useState({});
+  const [reportedOnly, setReportedOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [notice, setNotice] = useState('');
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [lowStockOnly, setLowStockOnly] = useState(false);
-  const [counterTarget, setCounterTarget] = useState(null);
+  const [counterTargetId, setCounterTargetId] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [editForm, setEditForm] = useState({
     name: '',
@@ -61,14 +72,16 @@ export default function AdminProductsPage() {
     setLoading(true);
     setError('');
     try {
-      const [pList, rList, cList] = await Promise.all([
+      const [pList, rList, cList, qList] = await Promise.all([
         fetchAllProductsAdmin(),
         fetchAllReviewsAdmin(),
         fetchAllCategoriesAdmin(),
+        fetchAllProductQuestionsAdmin().catch(() => []),
       ]);
       setProducts(pList);
       setReviews(rList);
       setCategories(cList);
+      setQuestions(qList);
     } catch (err) {
       setError(err.message || '加载商品与评价监管数据失败');
     } finally {
@@ -79,6 +92,11 @@ export default function AdminProductsPage() {
   useEffect(() => {
     load();
   }, []);
+
+  const counterTarget = useMemo(
+    () => products.find((p) => p.id === counterTargetId) || null,
+    [products, counterTargetId]
+  );
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -99,8 +117,9 @@ export default function AdminProductsPage() {
 
   const filteredReviews = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return reviews;
     return reviews.filter((r) => {
+      if (reportedOnly && Number(r.report_count || 0) <= 0) return false;
+      if (!q) return true;
       const hay = [
         r.products?.name,
         r.merchants?.store_name,
@@ -113,9 +132,30 @@ export default function AdminProductsPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [reviews, search]);
+  }, [reviews, search, reportedOnly]);
+
+  const filteredQuestions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return questions;
+    return questions.filter((item) => {
+      const hay = [
+        item.products?.name,
+        item.merchants?.store_name,
+        item.profiles?.full_name,
+        item.question,
+        item.answer,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [questions, search]);
 
   const handleStatusChange = async (productId, status) => {
+    if (status === 'suspended' && !window.confirm('确定对该商品执行「平台强制违规下架」吗？')) {
+      return;
+    }
     setError('');
     setNotice('');
     try {
@@ -124,6 +164,33 @@ export default function AdminProductsPage() {
       await load();
     } catch (err) {
       setError(err.message || '更新商品状态失败');
+    }
+  };
+
+  const handleToggleQuestion = async (qItem) => {
+    setError('');
+    setNotice('');
+    try {
+      await toggleQuestionVisibilityAdmin(qItem.id, !qItem.is_visible);
+      setNotice(!qItem.is_visible ? '该商品问答已恢复显示。' : '已屏蔽该商品问答。');
+      await load();
+    } catch (err) {
+      setError(err.message || '更新问答可见性失败');
+    }
+  };
+
+  const handleAnswerQuestion = async (qItem) => {
+    const text = qnaDrafts[qItem.id] || '';
+    if (!text.trim()) return;
+    setError('');
+    setNotice('');
+    try {
+      await answerQuestionAdmin(qItem.id, text, user?.id);
+      setQnaDrafts((prev) => ({ ...prev, [qItem.id]: '' }));
+      setNotice('管理员官方解答已发布。');
+      await load();
+    } catch (err) {
+      setError(err.message || '回复商品问答失败');
     }
   };
 
@@ -140,6 +207,7 @@ export default function AdminProductsPage() {
   };
 
   const openEditProduct = (p) => {
+    setModalError('');
     setEditingProduct(p);
     setEditForm({
       name: p.name || '',
@@ -159,7 +227,7 @@ export default function AdminProductsPage() {
     e.preventDefault();
     if (!editingProduct) return;
     setSavingEdit(true);
-    setError('');
+    setModalError('');
     setNotice('');
     try {
       await updateProductAdmin(editingProduct.id, editForm);
@@ -167,7 +235,7 @@ export default function AdminProductsPage() {
       setNotice(`商品「${editForm.name}」参数与定价已更新。`);
       await load();
     } catch (err) {
-      setError(err.message || '保存商品修改失败');
+      setModalError(err.message || '保存商品修改失败');
     } finally {
       setSavingEdit(false);
     }
@@ -221,12 +289,29 @@ export default function AdminProductsPage() {
           >
             <MessageSquare className="w-3.5 h-3.5" /> 评价监管 ({reviews.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('qna')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg transition ${
+              tab === 'qna' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <HelpCircle className="w-3.5 h-3.5" /> 问答监管 ({questions.length})
+          </button>
         </div>
       </div>
 
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card grid grid-cols-1 md:grid-cols-12 gap-3 text-xs items-center">
-        <div className={tab === 'products' ? 'md:col-span-4 relative' : 'md:col-span-12 relative'}>
+        <div
+          className={
+            tab === 'products'
+              ? 'md:col-span-4 relative'
+              : tab === 'reviews'
+                ? 'md:col-span-9 relative'
+                : 'md:col-span-12 relative'
+          }
+        >
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -235,11 +320,24 @@ export default function AdminProductsPage() {
             placeholder={
               tab === 'products'
                 ? '搜索商品名称、SKU、所属店铺或分类...'
-                : '搜索商品名、店铺名、买家姓名/邮箱或评价内容...'
+                : tab === 'reviews'
+                  ? '搜索商品名、店铺名、买家姓名/邮箱或评价内容...'
+                  : '搜索商品名称、店铺名、提问或回答内容...'
             }
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
           />
         </div>
+        {tab === 'reviews' && (
+          <label className="md:col-span-3 inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={reportedOnly}
+              onChange={(e) => setReportedOnly(e.target.checked)}
+              className="rounded text-rose-500"
+            />
+            <span>仅看被举报评价 ({reviews.filter((r) => Number(r.report_count || 0) > 0).length})</span>
+          </label>
+        )}
         {tab === 'products' && (
           <>
             <div className="md:col-span-3">
@@ -396,7 +494,7 @@ export default function AdminProductsPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => setCounterTarget(p)}
+                              onClick={() => setCounterTargetId(p.id)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-semibold"
                             >
                               <TrendingUp className="w-3.5 h-3.5" /> 销量设置
@@ -446,11 +544,12 @@ export default function AdminProductsPage() {
             </div>
           </div>
         )
-      ) : filteredReviews.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
-          暂无匹配的评价记录
-        </div>
-      ) : (
+      ) : tab === 'reviews' ? (
+        filteredReviews.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
+            暂无匹配的评价记录
+          </div>
+        ) : (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -487,10 +586,32 @@ export default function AdminProductsPage() {
                         {formatDateTimeMY(r.created_at)}
                       </div>
                     </td>
-                    <td className="px-4 py-3 max-w-sm">
+                    <td className="px-4 py-3 max-w-sm space-y-1.5">
                       <div className="text-slate-800">{r.comment || '（仅评分无文字）'}</div>
+                      {Number(r.report_count || 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">
+                          <AlertTriangle className="w-3 h-3" /> 被举报 {r.report_count} 次
+                        </span>
+                      )}
+                      {Array.isArray(r.media_urls) && r.media_urls.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {r.media_urls.map((m, i) => {
+                            const url = typeof m === 'string' ? m : m?.url;
+                            return url ? (
+                              <a key={i} href={url} target="_blank" rel="noreferrer">
+                                <img src={url} alt="" className="w-10 h-10 rounded object-cover border" />
+                              </a>
+                            ) : null;
+                          })}
+                        </div>
+                      )}
+                      {r.follow_up_comment && (
+                        <div className="px-2 py-1 rounded bg-amber-50 text-amber-800 text-[11px]">
+                          买家追评：{r.follow_up_comment}
+                        </div>
+                      )}
                       {r.merchant_reply && (
-                        <div className="mt-1 px-2 py-1 rounded bg-slate-100 text-slate-600 text-[11px]">
+                        <div className="px-2 py-1 rounded bg-slate-100 text-slate-600 text-[11px]">
                           商家回复：{r.merchant_reply}
                         </div>
                       )}
@@ -533,12 +654,81 @@ export default function AdminProductsPage() {
             </table>
           </div>
         </div>
+        )
+      ) : null}
+
+      {!loading && tab === 'qna' && (
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-card">
+          {filteredQuestions.length === 0 ? (
+            <div className="p-10 text-center text-xs text-slate-500">暂无商品问答记录</div>
+          ) : (
+            <div className="divide-y divide-slate-100 text-xs">
+              {filteredQuestions.map((q) => (
+                <div key={q.id} className="p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-slate-900">{q.products?.name || '商品'}</span>
+                      <span className="ml-2 text-slate-500">({q.merchants?.store_name || '-'})</span>
+                      <span className="ml-2 text-slate-400">
+                        提问：{q.profiles?.full_name || '买家'} · {formatDateTimeMY(q.created_at)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleQuestion(q)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold ${
+                        q.is_visible !== false
+                          ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                          : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {q.is_visible !== false ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" /> 屏蔽问答
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5" /> 恢复显示
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <div className="font-semibold text-slate-800">问：{q.question}</div>
+                  {q.answer ? (
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">
+                      答：{q.answer}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={qnaDrafts[q.id] || ''}
+                        onChange={(e) =>
+                          setQnaDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
+                        }
+                        placeholder="管理员可代为回复此问题..."
+                        className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAnswerQuestion(q)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-brand-600 text-white font-semibold"
+                      >
+                        <Send className="w-3.5 h-3.5" /> 发布解答
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {counterTarget && (
         <SalesCounterModal
           product={counterTarget}
-          onClose={() => setCounterTarget(null)}
+          onClose={() => setCounterTargetId(null)}
           onSaved={load}
         />
       )}
@@ -565,6 +755,12 @@ export default function AdminProductsPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                {modalError}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">

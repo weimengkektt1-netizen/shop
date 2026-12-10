@@ -16,18 +16,55 @@ export function downloadCSVFile(filename, csvText) {
   URL.revokeObjectURL(url);
 }
 
+export function downloadProductImportTemplateCSV() {
+  const header = 'name,sku,category_name,price_myr,compare_at_price_myr,stock_qty,weight_grams,status,description';
+  const sample = '"南洋炭烤白咖啡 15条装","SKU-COFFEE-01","南洋美食与茶叶",28.90,36.00,100,600,active,"怡保传统风味，香浓顺滑"';
+  downloadCSVFile('myyoupin-products-template.csv', `\uFEFF${header}\n${sample}\n`);
+}
+
+function parseCsvRows(csvText) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  const text = String(csvText || '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      if (inQuotes && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      row.push(field);
+      field = '';
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(field);
+      field = '';
+      if (row.some((c) => c.trim() !== '')) rows.push(row);
+      row = [];
+    } else {
+      field += ch;
+    }
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field);
+    if (row.some((c) => c.trim() !== '')) rows.push(row);
+  }
+  return rows;
+}
+
 export async function importMerchantProductsFromCSV(merchantId, csvText, categories = []) {
   const client = assertSupabaseConfigured();
-  const clean = String(csvText || '').replace(/^\uFEFF/, '');
-  const lines = clean
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (lines.length < 2) {
+  const rows = parseCsvRows(csvText);
+  if (rows.length < 2) {
     throw new Error('CSV 至少需要表头和一行商品数据');
   }
 
-  const headers = parseCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
+  const headers = rows[0].map((h) => h.trim().toLowerCase());
   const catMap = new Map(
     (categories || []).map((c) => [c.name.trim().toLowerCase(), c.id])
   );
@@ -37,8 +74,8 @@ export async function importMerchantProductsFromCSV(merchantId, csvText, categor
   }
 
   const toInsert = [];
-  for (let idx = 1; idx < lines.length; idx++) {
-    const cols = parseCsvLine(lines[idx]);
+  for (let idx = 1; idx < rows.length; idx++) {
+    const cols = rows[idx];
     const row = {};
     headers.forEach((h, i) => {
       row[h] = (cols[i] ?? '').trim();
@@ -50,9 +87,13 @@ export async function importMerchantProductsFromCSV(merchantId, csvText, categor
     const compareAt = row.compare_at_price_myr ? Number(row.compare_at_price_myr) : null;
     const stock = Math.max(0, parseInt(row.stock_qty || '10', 10) || 0);
     const weight = Math.max(1, parseInt(row.weight_grams || '500', 10) || 500);
-    const allowedStatus = ['active', 'inactive', 'draft'].includes(row.status)
-      ? row.status
-      : 'active';
+    const rawStatus = (row.status || '').toLowerCase();
+    const allowedStatus =
+      rawStatus === 'inactive'
+        ? 'archived'
+        : ['active', 'draft', 'archived'].includes(rawStatus)
+          ? rawStatus
+          : 'active';
 
     toInsert.push({
       merchant_id: merchantId,

@@ -12,14 +12,20 @@ import {
   RotateCcw,
   ShieldAlert,
   ImagePlus,
+  CreditCard,
+  Printer,
+  MessageCircle,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import {
   cancelBuyerOrderViaRpc,
   confirmBuyerDeliveryViaRpc,
   fetchBuyerOrderById,
+  fetchPaymentTransactionForOrder,
 } from '../../services/orderService.js';
+import { PAYMENT_STATUS_LABELS } from '../../lib/constants.js';
 import {
   AFTER_SALES_REASONS,
   AFTER_SALES_TYPE_LABELS,
@@ -38,8 +44,10 @@ export default function BuyerOrderDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
   const { addToCart } = useCart();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [order, setOrder] = useState(null);
+  const [paymentTx, setPaymentTx] = useState(null);
   const [carriers, setCarriers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -56,15 +64,19 @@ export default function BuyerOrderDetailPage() {
     if (!user?.id) return;
     setLoading(true);
     try {
-      const [data, carrierList] = await Promise.all([
+      const [data, carrierList, txRow] = await Promise.all([
         fetchBuyerOrderById(user.id, id),
         fetchEnabledShippingCarriers().catch(() => []),
+        fetchPaymentTransactionForOrder(id).catch(() => null),
       ]);
       setOrder(data);
       setCarriers(carrierList);
+      setPaymentTx(txRow);
       if (data?.total_myr != null) {
         setRmaAmount(String(data.total_myr));
       }
+    } catch (err) {
+      setError(err.message || '加载订单详情失败');
     } finally {
       setLoading(false);
     }
@@ -132,22 +144,45 @@ export default function BuyerOrderDetailPage() {
   const trackingUrl = buildCarrierTrackingUrl(matchedCarrier, order.tracking_number);
 
   const handleReorder = async () => {
+    setError('');
     setActionLoading(true);
+    let addedCount = 0;
     try {
       for (const item of order.order_items || []) {
         if (!item.product_id) continue;
-        await addToCart(
-          {
-            id: item.product_id,
-            name: item.product_name_snapshot,
-            price_myr: item.unit_price_myr,
-            merchant_id: order.merchant_id,
-            merchants: order.merchants,
-          },
-          item.quantity
-        );
+        try {
+          const variantObj = item.variant_id
+            ? {
+                id: item.variant_id,
+                option_name: (item.variant_label || '').split(':')[0] || '规格',
+                option_value:
+                  (item.variant_label || '').split(':').slice(1).join(':').trim() ||
+                  item.variant_label ||
+                  '',
+                price_myr: item.unit_price_myr,
+              }
+            : null;
+          await addToCart(
+            {
+              id: item.product_id,
+              name: item.product_name_snapshot,
+              price_myr: item.unit_price_myr,
+              merchant_id: order.merchant_id,
+              merchants: order.merchants,
+            },
+            item.quantity,
+            variantObj
+          );
+          addedCount += 1;
+        } catch {
+          // skip unavailable items
+        }
       }
-      navigate('/cart');
+      if (addedCount > 0) {
+        navigate('/cart');
+      } else {
+        setError('原订单商品当前可能已下架或库存不足，无法重新加入购物车。');
+      }
     } finally {
       setActionLoading(false);
     }
@@ -190,16 +225,41 @@ export default function BuyerOrderDetailPage() {
     }
   };
 
+  const timelineSteps = [
+    { key: 'pending', label: '提交订单', time: order.created_at },
+    { key: 'paid', label: '付款完成', time: null },
+    { key: 'processing', label: '商家备货', time: null },
+    { key: 'shipped', label: '物流发货', time: order.shipped_at },
+    { key: 'delivered', label: '确认收货', time: order.delivered_at },
+  ];
+  const stepOrder = ['pending', 'paid', 'processing', 'shipped', 'delivered'];
+  const currentStepIdx = stepOrder.indexOf(order.order_status);
+  const canPayNow =
+    order.order_status === 'pending' &&
+    order.payment_status === 'unpaid' &&
+    paymentTx?.payment_ref &&
+    paymentTx?.status !== 'expired' &&
+    paymentTx?.status !== 'paid';
+
   return (
     <div className="space-y-6 max-w-4xl">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link
           to="/buyer/orders"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="w-4 h-4" /> 返回我的订单
         </Link>
-        <StatusBadge value={order.order_status} type="order" />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+          >
+            <Printer className="w-3.5 h-3.5" /> {t('printReceipt')}
+          </button>
+          <StatusBadge value={order.order_status} type="order" />
+        </div>
       </div>
 
       {error && (
@@ -216,14 +276,66 @@ export default function BuyerOrderDetailPage() {
             </h2>
             <p className="text-xs text-slate-500 mt-1">
               下单时间：{formatDateTimeMY(order.created_at)} · 支付方式：
-              {order.payment_method?.toUpperCase()}
+              {order.payment_method?.toUpperCase()} · 支付状态：
+              <strong>{PAYMENT_STATUS_LABELS[order.payment_status] || order.payment_status}</strong>
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs text-slate-600">
             <Store className="w-4 h-4 text-brand-500" />
-            <span>{order.merchants?.store_name}</span>
+            {order.merchants?.slug ? (
+              <Link to={`/stores/${order.merchants.slug}`} className="font-semibold hover:text-brand-600">
+                {order.merchants?.store_name}
+              </Link>
+            ) : (
+              <span>{order.merchants?.store_name}</span>
+            )}
+            {order.merchant_id && (
+              <Link
+                to={`/buyer/support?merchantId=${order.merchant_id}`}
+                className="ml-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 font-semibold print:hidden"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> {t('contactMerchant')}
+              </Link>
+            )}
           </div>
         </div>
+
+        {/* Visual Order Progress Timeline */}
+        {currentStepIdx >= 0 && (
+          <div className="grid grid-cols-5 gap-2 py-2">
+            {timelineSteps.map((st, idx) => {
+              const reached = idx <= currentStepIdx;
+              return (
+                <div key={st.key} className="text-center space-y-1">
+                  <div
+                    className={`h-1.5 rounded-full ${
+                      reached ? 'bg-brand-500' : 'bg-slate-200'
+                    }`}
+                  />
+                  <div
+                    className={`text-[11px] font-semibold ${
+                      reached ? 'text-slate-900' : 'text-slate-400'
+                    }`}
+                  >
+                    {st.label}
+                  </div>
+                  {st.time && (
+                    <div className="text-[10px] text-slate-400">
+                      {new Date(st.time).toLocaleDateString('zh-MY')}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {order.admin_audit_note && (
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+            <strong>平台审核备注：</strong>
+            {order.admin_audit_note}
+          </div>
+        )}
 
         {/* Tracking Info */}
         {(order.courier_name || order.tracking_number) && (
@@ -264,8 +376,15 @@ export default function BuyerOrderDetailPage() {
             {ship.recipient_name} · {ship.phone}
           </div>
           <div className="text-slate-600">
-            {ship.address_line_1}, {ship.postcode} {ship.city}, {ship.state}, Malaysia
+            {ship.address_line_1}
+            {ship.address_line_2 ? `, ${ship.address_line_2}` : ''}, {ship.postcode} {ship.city},{' '}
+            {ship.state}, Malaysia
           </div>
+          {order.notes && (
+            <div className="text-slate-500 pt-1 border-t border-slate-200/70">
+              买家留言：{order.notes}
+            </div>
+          )}
         </div>
 
         <div className="space-y-2">
@@ -282,6 +401,9 @@ export default function BuyerOrderDetailPage() {
                     <div className="font-semibold text-slate-900">
                       {item.product_name_snapshot}
                     </div>
+                    {item.variant_label && (
+                      <div className="text-[11px] text-brand-700 mt-0.5">{item.variant_label}</div>
+                    )}
                     <div className="text-slate-500 mt-0.5">
                       单价 {formatMYR(item.unit_price_myr)} × {item.quantity}
                     </div>
@@ -290,10 +412,10 @@ export default function BuyerOrderDetailPage() {
                     <span className="font-bold text-slate-900">
                       {formatMYR(item.line_total_myr)}
                     </span>
-                    {order.order_status !== 'cancelled' && (
+                    {!['cancelled', 'pending'].includes(order.order_status) && (
                       <Link
                         to={`/products/${productSlug}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold transition"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold transition print:hidden"
                       >
                         <Star className="w-3 h-3" /> 去评价
                       </Link>
@@ -306,7 +428,15 @@ export default function BuyerOrderDetailPage() {
         </div>
 
         <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 print:hidden">
+            {canPayNow && (
+              <Link
+                to={`/payment/${paymentTx.payment_ref}`}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition"
+              >
+                <CreditCard className="w-4 h-4" /> {t('payNowBtn')}
+              </Link>
+            )}
             {canCancel && (
               <button
                 type="button"

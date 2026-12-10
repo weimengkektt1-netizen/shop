@@ -8,10 +8,12 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 export default function AdminAnalyticsPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     fetchAdminOverview()
       .then(setData)
+      .catch((err) => setError(err.message || '加载平台统计报表失败'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -30,7 +32,9 @@ export default function AdminAnalyticsPage() {
     const a = document.createElement('a');
     a.href = url;
     a.download = `myyoupin-merchant-rankings-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     URL.revokeObjectURL(url);
   };
 
@@ -56,6 +60,12 @@ export default function AdminAnalyticsPage() {
           <Download className="w-3.5 h-3.5" /> 导出商家排行榜 CSV
         </button>
       </div>
+
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+          {error}
+        </div>
+      )}
 
       <SalesAnalyticsPanel orders={data?.allOrders || []} title="全平台销售与交易分析" />
 

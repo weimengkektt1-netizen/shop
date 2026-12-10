@@ -5,9 +5,14 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
+import { fetchActivePromoPricesMap } from '../../services/promotionLoyaltyService.js';
 import { fetchBuyerAddresses, saveBuyerAddress } from '../../services/buyerService.js';
 import { placeOrderViaRpc } from '../../services/orderService.js';
-import { fetchActiveVouchers, validateVoucherCode } from '../../services/voucherService.js';
+import {
+  fetchActiveVouchers,
+  previewVoucherDiscount,
+  validateVoucherCode,
+} from '../../services/voucherService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
 import { fetchPaymentGatewayConfigs } from '../../services/financeService.js';
 import { fetchEnabledShippingCarriers } from '../../services/logisticsService.js';
@@ -28,7 +33,7 @@ import {
 } from '../../components/layout/PaymentLogisticsBadges.jsx';
 
 export default function CheckoutPage() {
-  const { user, isAuthenticated, isSupabaseConfigured } = useAuth();
+  const { user, role, isAuthenticated, isSupabaseConfigured } = useAuth();
   const {
     items,
     selectedItems,
@@ -41,8 +46,60 @@ export default function CheckoutPage() {
   const navigate = useNavigate();
 
   const checkoutItems = selectedItems;
-  const checkoutGroups = selectedGroupedByMerchant;
-  const checkoutSubtotalMYR = selectedSubtotalMYR;
+  const [promoPriceMap, setPromoPriceMap] = useState({});
+  const [saveNewAddressToBook, setSaveNewAddressToBook] = useState(true);
+
+  useEffect(() => {
+    const ids = [...new Set(checkoutItems.map((it) => it.product_id).filter(Boolean))];
+    if (ids.length === 0) {
+      setPromoPriceMap({});
+      return;
+    }
+    fetchActivePromoPricesMap(ids).then(setPromoPriceMap).catch(() => {});
+  }, [checkoutItems]);
+
+  const enrichedCheckoutItems = useMemo(
+    () =>
+      checkoutItems.map((it) => {
+        const basePrice = Number(it.product?.price_myr || 0);
+        const promo = promoPriceMap[it.product_id];
+        const effPrice =
+          promo && Number(promo.promo_price_myr) < basePrice
+            ? Number(promo.promo_price_myr)
+            : basePrice;
+        return {
+          ...it,
+          merchant_id: it.product?.merchant_id || it.product?.merchants?.id || null,
+          merchants: it.product?.merchants || it.product?.merchant || null,
+          effective_price_myr: effPrice,
+        };
+      }),
+    [checkoutItems, promoPriceMap]
+  );
+
+  const checkoutGroups = useMemo(
+    () =>
+      selectedGroupedByMerchant.map((g) => {
+        const groupItems = enrichedCheckoutItems.filter(
+          (it) => (it.merchant_id || 'unknown') === g.merchantId
+        );
+        const effSub = groupItems.reduce(
+          (s, it) => s + Number(it.effective_price_myr || 0) * (it.quantity || 0),
+          0
+        );
+        return { ...g, items: groupItems, subtotal: effSub };
+      }),
+    [selectedGroupedByMerchant, enrichedCheckoutItems]
+  );
+
+  const checkoutSubtotalMYR = useMemo(
+    () =>
+      enrichedCheckoutItems.reduce(
+        (s, it) => s + Number(it.effective_price_myr || 0) * (it.quantity || 0),
+        0
+      ) || selectedSubtotalMYR,
+    [enrichedCheckoutItems, selectedSubtotalMYR]
+  );
 
   const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
   const [addresses, setAddresses] = useState([]);
@@ -195,7 +252,30 @@ export default function CheckoutPage() {
     return checkoutGroups.reduce((sum, g) => sum + calcGroupShipping(g), 0);
   }, [checkoutGroups, activeShippingAddress.state, selectedCarrier, settings]);
 
-  const grandTotalMYR = Math.max(0, checkoutSubtotalMYR - voucherDiscountMYR) + totalShippingMYR;
+  const isFreeShippingVoucher = appliedVoucher?.voucher_category === 'free_shipping';
+  const effectiveShippingMYR = isFreeShippingVoucher ? 0 : totalShippingMYR;
+  const effectiveVoucherDiscountMYR = useMemo(() => {
+    if (!appliedVoucher) return 0;
+    if (isFreeShippingVoucher) return 0;
+    return previewVoucherDiscount(
+      appliedVoucher,
+      checkoutSubtotalMYR,
+      enrichedCheckoutItems,
+      totalShippingMYR
+    );
+  }, [
+    appliedVoucher,
+    isFreeShippingVoucher,
+    checkoutSubtotalMYR,
+    enrichedCheckoutItems,
+    totalShippingMYR,
+  ]);
+  const displayVoucherSavingsMYR = isFreeShippingVoucher
+    ? totalShippingMYR
+    : effectiveVoucherDiscountMYR;
+
+  const grandTotalMYR =
+    Math.max(0, checkoutSubtotalMYR - effectiveVoucherDiscountMYR) + effectiveShippingMYR;
 
   const handleApplyVoucher = async (codeOverride) => {
     const code = (codeOverride ?? voucherInput).trim().toUpperCase();
@@ -207,7 +287,12 @@ export default function CheckoutPage() {
     }
     setApplyingVoucher(true);
     try {
-      const { voucher, discountMYR } = await validateVoucherCode(code, checkoutSubtotalMYR);
+      const { voucher, discountMYR } = await validateVoucherCode(
+        code,
+        checkoutSubtotalMYR,
+        enrichedCheckoutItems,
+        totalShippingMYR
+      );
       setVoucherInput(voucher.code);
       setAppliedVoucher(voucher);
       setVoucherDiscountMYR(discountMYR);
@@ -233,6 +318,11 @@ export default function CheckoutPage() {
 
     if (!isSupabaseConfigured) {
       setError('尚未连接 Supabase 后端，无法提交真实订单。请先配置 .env 并执行数据库迁移脚本。');
+      return;
+    }
+
+    if (settings?.maintenance_mode && role !== 'super_admin') {
+      setError(t('maintenanceCheckoutBlocked'));
       return;
     }
 
@@ -267,9 +357,14 @@ export default function CheckoutPage() {
     try {
       let savedAddressId = selectedAddressId;
       if (useNewAddress) {
-        const saved = await saveBuyerAddress(user.id, newAddress);
-        savedAddressId = saved.id;
-        finalAddress = saved;
+        if (saveNewAddressToBook) {
+          const saved = await saveBuyerAddress(user.id, newAddress);
+          savedAddressId = saved.id;
+          finalAddress = saved;
+        } else {
+          savedAddressId = null;
+          finalAddress = newAddress;
+        }
       }
 
       const result = await placeOrderViaRpc({
@@ -296,7 +391,14 @@ export default function CheckoutPage() {
       });
 
       await refreshCart();
-      if (result?.requires_payment_step && result?.payment_ref) {
+      const needsPaymentPage =
+        Boolean(result?.payment_ref) &&
+        (result?.requires_payment_step ||
+          (paymentMethod !== 'wallet' &&
+            paymentMethod !== 'cod' &&
+            result?.payment_status !== 'paid' &&
+            result?.payment_status !== 'cod_pending'));
+      if (needsPaymentPage) {
         navigate(`/payment/${result.payment_ref}`, { replace: true });
         return;
       }
@@ -477,6 +579,20 @@ export default function CheckoutPage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
                   />
                 </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {t('addressLine2Label')}
+                  </label>
+                  <input
+                    type="text"
+                    value={newAddress.address_line_2}
+                    onChange={(e) =>
+                      setNewAddress({ ...newAddress, address_line_2: e.target.value })
+                    }
+                    placeholder="例如：Unit 12-03, Pavilion Residence"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     邮编 (Postcode, 5位) *
@@ -518,6 +634,15 @@ export default function CheckoutPage() {
                     ))}
                   </select>
                 </div>
+                <label className="sm:col-span-2 inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={saveNewAddressToBook}
+                    onChange={(e) => setSaveNewAddressToBook(e.target.checked)}
+                    className="rounded border-slate-300 text-brand-500 focus:ring-brand-500"
+                  />
+                  <span>{t('saveAsAddress')}</span>
+                </label>
               </div>
             )}
           </div>
@@ -599,8 +724,9 @@ export default function CheckoutPage() {
             )}
             {appliedVoucher && (
               <p className="text-xs text-emerald-700 font-medium">
-                已使用优惠券 <strong>{appliedVoucher.code}</strong>（{appliedVoucher.title}），预计立减{' '}
-                <strong>{formatMYR(voucherDiscountMYR)}</strong>
+                已使用优惠券 <strong>{appliedVoucher.code}</strong>（{appliedVoucher.title}），预计
+                {isFreeShippingVoucher ? '免运费省 ' : '立减 '}
+                <strong>{formatMYR(displayVoucherSavingsMYR || voucherDiscountMYR)}</strong>
               </p>
             )}
 
@@ -739,13 +865,15 @@ export default function CheckoutPage() {
                           {item.product?.name} × {item.quantity}
                         </span>
                         <span className="shrink-0 font-medium">
-                          {formatMYR(Number(item.product?.price_myr || 0) * item.quantity)}
+                          {formatMYR(Number(item.effective_price_myr ?? item.product?.price_myr ?? 0) * item.quantity)}
                         </span>
                       </div>
                     ))}
                     <div className="flex justify-between text-slate-500 pt-1 border-t border-slate-200">
                       <span>{t('storeShippingFee')}</span>
-                      <span>{shipFee === 0 ? t('freeShipping') : formatMYR(shipFee)}</span>
+                      <span>
+                        {isFreeShippingVoucher || shipFee === 0 ? t('freeShipping') : formatMYR(shipFee)}
+                      </span>
                     </div>
                   </div>
                 );
@@ -757,15 +885,25 @@ export default function CheckoutPage() {
                 <span>{t('subtotalLabel')}</span>
                 <span>{formatMYR(checkoutSubtotalMYR)}</span>
               </div>
-              {voucherDiscountMYR > 0 && (
+              {effectiveVoucherDiscountMYR > 0 && (
                 <div className="flex justify-between text-emerald-600 font-medium">
                   <span>{t('voucherDiscountLabel', { code: appliedVoucher?.code })}</span>
-                  <span>-{formatMYR(voucherDiscountMYR)}</span>
+                  <span>-{formatMYR(effectiveVoucherDiscountMYR)}</span>
+                </div>
+              )}
+              {isFreeShippingVoucher && totalShippingMYR > 0 && (
+                <div className="flex justify-between text-emerald-600 font-medium">
+                  <span>免邮券抵扣 ({appliedVoucher?.code})</span>
+                  <span>-{formatMYR(totalShippingMYR)}</span>
                 </div>
               )}
               <div className="flex justify-between text-slate-600">
                 <span>{t('totalShippingLabel')}</span>
-                <span>{totalShippingMYR === 0 ? `RM 0.00 (${t('freeShipping')})` : formatMYR(totalShippingMYR)}</span>
+                <span>
+                  {effectiveShippingMYR === 0
+                    ? `RM 0.00 (${t('freeShipping')})`
+                    : formatMYR(effectiveShippingMYR)}
+                </span>
               </div>
               <div className="flex justify-between text-base font-extrabold text-slate-900 pt-2 border-t border-slate-200">
                 <span>{t('grandTotalLabel')}</span>
@@ -773,9 +911,19 @@ export default function CheckoutPage() {
               </div>
             </div>
 
+            {settings?.maintenance_mode && role !== 'super_admin' && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium text-center">
+                {t('maintenanceCheckoutBlocked')}
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={submitting || checkoutItems.length === 0}
+              disabled={
+                submitting ||
+                checkoutItems.length === 0 ||
+                (Boolean(settings?.maintenance_mode) && role !== 'super_admin')
+              }
               className="w-full py-3.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition disabled:opacity-50"
             >
               {submitting ? t('submittingOrderBtn') : t('submitOrderBtn', { amount: formatMYR(grandTotalMYR) })}

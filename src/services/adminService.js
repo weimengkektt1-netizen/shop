@@ -27,6 +27,7 @@ export async function fetchAdminOverview() {
     { data: topups },
     { data: withdrawals },
     { data: afterSalesList },
+    { data: paymentTxs },
   ] = await Promise.all([
     client.from('profiles').select('id, role, account_status'),
     client.from('agent_teams').select('id, name, code, region, status'),
@@ -48,10 +49,13 @@ export async function fetchAdminOverview() {
     client.from('wallet_topups').select('id, status, amount_myr'),
     client.from('wallet_withdrawals').select('id, status, amount_myr'),
     client.from('after_sales_requests').select('id, status'),
+    client.from('payment_transactions').select('id, status, amount_myr'),
   ]);
 
   const orderList = orders || [];
-  const validOrders = orderList.filter((o) => o.order_status !== 'cancelled');
+  const validOrders = orderList.filter(
+    (o) => !['cancelled', 'refunded', 'pending'].includes(o.order_status)
+  );
   const gmvMYR = validOrders.reduce((s, o) => s + Number(o.total_myr || 0), 0);
 
   const todayKey = toMalaysiaDateKey(new Date().toISOString());
@@ -137,6 +141,9 @@ export async function fetchAdminOverview() {
     reviewCount: (reviews || []).length,
     pendingTopupsCount: (topups || []).filter((t) => t.status === 'pending').length,
     pendingWithdrawalsCount: (withdrawals || []).filter((w) => w.status === 'pending').length,
+    pendingPaymentProofsCount: (paymentTxs || []).filter(
+      (p) => p.status === 'awaiting_verification'
+    ).length,
     totalWalletBalanceMYR,
     gmvMYR,
     recentOrders: orderList.slice(0, 8),
@@ -365,6 +372,13 @@ export async function saveBuyerAddressAdmin(buyerId, address) {
     is_default: Boolean(address.is_default),
   };
 
+  if (payload.is_default) {
+    await client
+      .from('shipping_addresses')
+      .update({ is_default: false })
+      .eq('buyer_id', buyerId);
+  }
+
   if (address.id) {
     const { data, error } = await client
       .from('shipping_addresses')
@@ -473,9 +487,63 @@ export async function toggleReviewVisibilityAdmin(reviewId, isVisible) {
   const client = assertSupabaseConfigured();
   const { error } = await client
     .from('product_reviews')
-    .update({ is_visible: isVisible })
+    .update({
+      is_visible: Boolean(isVisible),
+      moderation_status: isVisible ? 'approved' : 'hidden',
+    })
     .eq('id', reviewId);
   if (error) throw error;
+}
+
+export async function fetchAllProductQuestionsAdmin() {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('product_questions')
+    .select(
+      `
+      *,
+      products ( id, name, slug ),
+      merchants ( id, store_name ),
+      profiles:asker_id ( id, full_name, email )
+    `
+    )
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function toggleQuestionVisibilityAdmin(questionId, isVisible) {
+  const client = assertSupabaseConfigured();
+  const { error } = await client
+    .from('product_questions')
+    .update({ is_visible: Boolean(isVisible) })
+    .eq('id', questionId);
+  if (error) throw error;
+}
+
+export async function answerQuestionAdmin(questionId, answerText, adminUserId) {
+  const client = assertSupabaseConfigured();
+  const text = String(answerText || '').trim();
+  if (!text) throw new Error('请输入回复内容');
+  const { error } = await client
+    .from('product_questions')
+    .update({
+      answer: text,
+      answered_by: adminUserId,
+      answered_at: new Date().toISOString(),
+    })
+    .eq('id', questionId);
+  if (error) throw error;
+}
+
+export async function fetchBuyerLoyaltyAccountAdmin(buyerId) {
+  const client = assertSupabaseConfigured();
+  const { data } = await client
+    .from('loyalty_accounts')
+    .select('*')
+    .eq('user_id', buyerId)
+    .maybeSingle();
+  return data || { user_id: buyerId, points_balance: 0, lifetime_points: 0, tier: 'bronze' };
 }
 
 export async function fetchAllCategoriesAdmin() {

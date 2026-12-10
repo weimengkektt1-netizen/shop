@@ -44,13 +44,13 @@ export async function fetchBuyerReviewableOrdersForProduct(buyerId, productId) {
 
 export async function uploadReviewMedia(userId, file) {
   const client = assertSupabaseConfigured();
-  const { ext, isVideo } = validateMediaUpload(file);
-  const path = `${userId}/review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { ext, isVideo } = validateMediaUpload(file, { allowVideo: true });
+  const path = `${userId}/reviews/review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await client.storage
-    .from('merchant-assets')
+    .from('payment-proofs')
     .upload(path, file, { upsert: true, contentType: file.type });
   if (error) throw error;
-  const { data } = client.storage.from('merchant-assets').getPublicUrl(path);
+  const { data } = client.storage.from('payment-proofs').getPublicUrl(path);
   return { url: data.publicUrl, type: isVideo ? 'video' : 'image' };
 }
 

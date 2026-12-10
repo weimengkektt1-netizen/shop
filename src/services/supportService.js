@@ -141,12 +141,12 @@ export async function uploadSupportAttachment(userId, file) {
   const client = assertSupabaseConfigured();
   const { ext, isVideo } = validateMediaUpload(file);
   if (isVideo) throw new Error('客服聊天暂仅支持发送图片附件（JPG/PNG/WebP/GIF）');
-  const path = `${userId}/chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const path = `${userId}/support/chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await client.storage
-    .from('merchant-assets')
+    .from('payment-proofs')
     .upload(path, file, { upsert: true, contentType: file.type });
   if (error) throw error;
-  const { data } = client.storage.from('merchant-assets').getPublicUrl(path);
+  const { data } = client.storage.from('payment-proofs').getPublicUrl(path);
   return data.publicUrl;
 }
 

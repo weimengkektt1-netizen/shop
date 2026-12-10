@@ -27,9 +27,11 @@ export default function PromotionsManagePanel({ roleMode = 'super_admin' }) {
   // Promo form
   const [pTitle, setPTitle] = useState('');
   const [pType, setPType] = useState('flash_sale');
-  const [pEndsAt, setPEndsAt] = useState(() =>
-    new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString().slice(0, 16)
-  );
+  const [pEndsAt, setPEndsAt] = useState(() => {
+    const d = new Date(Date.now() + 3 * 24 * 3600 * 1000);
+    const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 16);
+  });
   const [selectedProdId, setSelectedProdId] = useState('');
   const [promoPrice, setPromoPrice] = useState('');
 
@@ -71,16 +73,14 @@ export default function PromotionsManagePanel({ roleMode = 'super_admin' }) {
         }
         const { data: prodRows } = await q;
         setScopedProducts(prodRows || []);
-        if (prodRows?.[0]?.id && !selectedProdId) {
-          setSelectedProdId(prodRows[0].id);
-        }
+        setSelectedProdId((prev) => prev || prodRows?.[0]?.id || '');
       }
     } catch (err) {
       setError(err.message || '加载营销活动失败');
     } finally {
       setLoading(false);
     }
-  }, [roleMode, merchantInfo?.id, agentTeamInfo?.id, selectedProdId]);
+  }, [roleMode, merchantInfo?.id, agentTeamInfo?.id]);
 
   useEffect(() => {
     load();
@@ -173,7 +173,7 @@ export default function PromotionsManagePanel({ roleMode = 'super_admin' }) {
         <div className="space-y-4">
           <form
             onSubmit={handleCreatePromo}
-            className="bg-white border border-slate-200 rounded-2xl p-5 shadow-card grid grid-cols-1 sm:grid-cols-5 gap-3 items-end text-xs"
+            className="bg-white border border-slate-200 rounded-2xl p-5 shadow-card grid grid-cols-1 sm:grid-cols-6 gap-3 items-end text-xs"
           >
             <div>
               <label className="block font-semibold text-slate-700 mb-1">活动标题 *</label>
@@ -185,6 +185,18 @@ export default function PromotionsManagePanel({ roleMode = 'super_admin' }) {
                 placeholder="周末限时 8 折闪购"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200"
               />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">活动类型</label>
+              <select
+                value={pType}
+                onChange={(e) => setPType(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="flash_sale">限时闪购</option>
+                <option value="discount">特价折扣</option>
+                <option value="bundle">组合特惠</option>
+              </select>
             </div>
             <div>
               <label className="block font-semibold text-slate-700 mb-1">参与商品 *</label>
@@ -259,7 +271,15 @@ export default function PromotionsManagePanel({ roleMode = 'super_admin' }) {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => togglePromotionActive(pr.id, !pr.is_active).then(load)}
+                      onClick={async () => {
+                        setError('');
+                        try {
+                          await togglePromotionActive(pr.id, !pr.is_active);
+                          await load();
+                        } catch (err) {
+                          setError(err.message || '切换活动状态失败');
+                        }
+                      }}
                       className={`px-3 py-1 rounded-full font-semibold ${
                         pr.is_active
                           ? 'bg-emerald-50 text-emerald-700'
@@ -270,7 +290,16 @@ export default function PromotionsManagePanel({ roleMode = 'super_admin' }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => deletePromotion(pr.id).then(load)}
+                      onClick={async () => {
+                        if (!window.confirm(`确定要删除促销活动「${pr.title}」吗？`)) return;
+                        setError('');
+                        try {
+                          await deletePromotion(pr.id);
+                          await load();
+                        } catch (err) {
+                          setError(err.message || '删除活动失败');
+                        }
+                      }}
                       className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -335,6 +364,8 @@ export default function PromotionsManagePanel({ roleMode = 'super_admin' }) {
                 <input
                   type="number"
                   step="0.01"
+                  min="0"
+                  max={vType === 'percent' ? 100 : undefined}
                   value={vVal}
                   disabled={vCat === 'free_shipping'}
                   onChange={(e) => setVVal(e.target.value)}
@@ -347,6 +378,7 @@ export default function PromotionsManagePanel({ roleMode = 'super_admin' }) {
               <input
                 type="number"
                 step="0.01"
+                min="0"
                 value={vMin}
                 onChange={(e) => setVMin(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200"
@@ -372,28 +404,53 @@ export default function PromotionsManagePanel({ roleMode = 'super_admin' }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {vouchers.map((v) => (
-                  <tr key={v.id}>
-                    <td className="px-4 py-3 font-mono font-bold text-brand-600">{v.code}</td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900">{v.title}</div>
-                      <div className="text-[11px] text-slate-400">
-                        {v.voucher_category || 'discount'} · {v.scope_type || 'platform'}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">满 {formatMYR(v.min_spend_myr)}</td>
-                    <td className="px-4 py-3">{v.used_count}</td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => deleteVoucherAdmin(v.id).then(load)}
-                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                {vouchers.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                      暂无专属优惠券
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  vouchers.map((v) => (
+                    <tr key={v.id}>
+                      <td className="px-4 py-3 font-mono font-bold text-brand-600">{v.code}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-900">{v.title}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {v.voucher_category === 'free_shipping'
+                            ? '免运费券'
+                            : v.discount_type === 'fixed'
+                              ? `减 ${formatMYR(v.discount_value)}`
+                              : `${v.discount_value}% OFF`}{' '}
+                          · {v.scope_type || 'platform'}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">满 {formatMYR(v.min_spend_myr)}</td>
+                      <td className="px-4 py-3">
+                        {v.used_count}
+                        {v.usage_limit ? ` / ${v.usage_limit}` : ''}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!window.confirm(`确定删除优惠券 ${v.code} 吗？`)) return;
+                            setError('');
+                            try {
+                              await deleteVoucherAdmin(v.id);
+                              await load();
+                            } catch (err) {
+                              setError(err.message || '删除优惠券失败');
+                            }
+                          }}
+                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

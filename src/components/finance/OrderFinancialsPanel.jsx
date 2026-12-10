@@ -57,7 +57,9 @@ export default function OrderFinancialsPanel({
   }, [rows, statusFilter, search]);
 
   const summary = useMemo(() => {
-    const valid = rows.filter((r) => r.settlement_status !== 'reversed');
+    const valid = rows.filter((r) =>
+      ['pending_settlement', 'settled'].includes(r.settlement_status)
+    );
     const pending = valid.filter((r) => r.settlement_status === 'pending_settlement');
     const settled = valid.filter((r) => r.settlement_status === 'settled');
     return {
@@ -70,7 +72,14 @@ export default function OrderFinancialsPanel({
     };
   }, [rows]);
 
-  const handleSettle = async (orderId) => {
+  const handleSettle = async (orderId, orderNumber = '') => {
+    if (
+      !window.confirm(
+        `确认立即结算订单 ${orderNumber || orderId} 的货款与代理佣金？确认后将真实入账到对应钱包余额。`
+      )
+    ) {
+      return;
+    }
     setError('');
     setNotice('');
     setSettlingId(orderId);
@@ -124,7 +133,9 @@ export default function OrderFinancialsPanel({
     const a = document.createElement('a');
     a.href = url;
     a.download = `myyoupin-financials-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
@@ -294,7 +305,7 @@ export default function OrderFinancialsPanel({
                             <button
                               type="button"
                               disabled={settlingId === r.order_id}
-                              onClick={() => handleSettle(r.order_id)}
+                              onClick={() => handleSettle(r.order_id, r.orders?.order_number)}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold disabled:opacity-50"
                             >
                               <Wallet className="w-3.5 h-3.5" /> 结算打款

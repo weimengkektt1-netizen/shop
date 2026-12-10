@@ -604,3 +604,48 @@ test('Order automation closed-loop, partial cart checkout, and trilingual (ZH/EN
   assert.match(langCtx, /menswear/);
   assert.match(langCtx, /womenswear/);
 });
+
+test('Full-site audit regression: storage buckets, voucher preview, CSV enum, auth/cart/UI fixes, and migration 021 hardening', () => {
+  const svcDir = path.join(ROOT, 'src/services');
+  for (const fname of fs.readdirSync(svcDir)) {
+    if (!fname.endsWith('.js')) continue;
+    const body = fs.readFileSync(path.join(svcDir, fname), 'utf8');
+    assert.equal(
+      body.includes("'merchant-assets'") || body.includes('"merchant-assets"'),
+      false,
+      `src/services/${fname} must not reference non-existent storage bucket 'merchant-assets'`
+    );
+  }
+
+  const voucherSvc = fs.readFileSync(path.join(ROOT, 'src/services/voucherService.js'), 'utf8');
+  assert.match(voucherSvc, /starts_at:\s*normalizeDate\(payload\.starts_at\)\s*\|\|\s*new Date\(\)\.toISOString\(\)/);
+  assert.match(voucherSvc, /voucher_category === 'free_shipping'/);
+
+  const csvSvc = fs.readFileSync(path.join(ROOT, 'src/services/csvProductService.js'), 'utf8');
+  assert.match(csvSvc, /'archived'/);
+  assert.equal(csvSvc.includes("['active', 'draft', 'inactive']"), false);
+
+  const authCtx = fs.readFileSync(path.join(ROOT, 'src/contexts/AuthContext.jsx'), 'utf8');
+  assert.match(authCtx, /hydratedUserIdRef/);
+
+  const cartCtx = fs.readFileSync(path.join(ROOT, 'src/contexts/CartContext.jsx'), 'utf8');
+  assert.match(cartCtx, /selectOnlyItem/);
+  assert.match(cartCtx, /i\.id === itemKey \|\| i\.product_id === itemKey/);
+
+  const pdp = fs.readFileSync(path.join(ROOT, 'src/pages/public/ProductDetailPage.jsx'), 'utf8');
+  assert.match(pdp, /t\('addedToCart'\)/);
+
+  const appJsx = fs.readFileSync(path.join(ROOT, 'src/App.jsx'), 'utf8');
+  assert.match(appJsx, /<ErrorBoundary>/);
+  assert.match(appJsx, /path="after-sales"/);
+
+  const m21Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/021_post_audit_db_hardening.sql'),
+    'utf8'
+  );
+  assert.match(m21Sql, /v_agent_admin, 'settlement', v_fin\.agent_commission_myr, v_wallet\.balance_myr/);
+  assert.equal(m21Sql.includes('v_wallet.balance_after_myr'), false);
+  assert.match(m21Sql, /update public\.product_variants/);
+  assert.match(m21Sql, /c\.status <> 'closed'/);
+  assert.match(m21Sql, /v_tx\.status in \('expired', 'refunded'\)/);
+});

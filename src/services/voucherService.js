@@ -29,24 +29,55 @@ export async function fetchActiveVouchers() {
     .eq('is_active', true)
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return data || [];
+  const now = new Date();
+  return (data || []).filter((v) => {
+    if (v.starts_at && new Date(v.starts_at) > now) return false;
+    if (v.expires_at && new Date(v.expires_at) < now) return false;
+    if (v.usage_limit != null && Number(v.used_count || 0) >= Number(v.usage_limit)) return false;
+    return true;
+  });
 }
 
-export function previewVoucherDiscount(voucher, subtotalMYR) {
-  const sub = Number(subtotalMYR || 0);
+export function getVoucherEligibleSubtotal(voucher, totalSubtotalMYR, items = []) {
   if (!voucher) return 0;
-  if (sub < Number(voucher.min_spend_myr || 0)) return 0;
-  if (voucher.discount_type === 'fixed') {
-    return Math.min(Number(voucher.discount_value || 0), sub);
+  const scope = voucher.scope_type || 'platform';
+  if (scope === 'platform' || !Array.isArray(items) || items.length === 0) {
+    return Number(totalSubtotalMYR || 0);
   }
-  let disc = Math.round((sub * Number(voucher.discount_value || 0)) / 100 * 100) / 100;
+  return items.reduce((sum, item) => {
+    const itemMerchantId = item.merchant_id || item.merchants?.id || null;
+    const itemAgentTeamId = item.merchants?.agent_team_id || item.agent_team_id || null;
+    const unitPrice = Number(item.effective_price_myr ?? item.variant_price_myr ?? item.price_myr ?? 0);
+    const lineTotal = unitPrice * Number(item.quantity || 1);
+    if (scope === 'merchant' && voucher.merchant_id && itemMerchantId === voucher.merchant_id) {
+      return sum + lineTotal;
+    }
+    if (scope === 'agent_team' && voucher.agent_team_id && itemAgentTeamId === voucher.agent_team_id) {
+      return sum + lineTotal;
+    }
+    return sum;
+  }, 0);
+}
+
+export function previewVoucherDiscount(voucher, subtotalMYR, items = [], shippingFeeMYR = 0) {
+  if (!voucher) return 0;
+  const eligibleSub = getVoucherEligibleSubtotal(voucher, subtotalMYR, items);
+  if (eligibleSub <= 0) return 0;
+  if (eligibleSub < Number(voucher.min_spend_myr || 0)) return 0;
+  if (voucher.voucher_category === 'free_shipping') {
+    return Number(shippingFeeMYR || 0);
+  }
+  if (voucher.discount_type === 'fixed') {
+    return Math.min(Number(voucher.discount_value || 0), eligibleSub);
+  }
+  let disc = Math.round(((eligibleSub * Number(voucher.discount_value || 0)) / 100) * 100) / 100;
   if (voucher.max_discount_myr != null) {
     disc = Math.min(disc, Number(voucher.max_discount_myr));
   }
-  return Math.min(disc, sub);
+  return Math.min(disc, eligibleSub);
 }
 
-export async function validateVoucherCode(code, subtotalMYR) {
+export async function validateVoucherCode(code, subtotalMYR, items = [], shippingFeeMYR = 0) {
   const client = assertSupabaseConfigured();
   const cleanCode = String(code || '').trim().toUpperCase();
   if (!cleanCode) throw new Error('请输入优惠码');
@@ -71,13 +102,18 @@ export async function validateVoucherCode(code, subtotalMYR) {
   if (voucher.usage_limit != null && voucher.used_count >= voucher.usage_limit) {
     throw new Error('该优惠券已被抢光');
   }
-  if (Number(subtotalMYR) < Number(voucher.min_spend_myr || 0)) {
-    throw new Error(`需满 RM ${Number(voucher.min_spend_myr).toFixed(2)} 才可使用此优惠券`);
+  const eligibleSub = getVoucherEligibleSubtotal(voucher, subtotalMYR, items);
+  if ((voucher.scope_type === 'merchant' || voucher.scope_type === 'agent_team') && eligibleSub <= 0) {
+    throw new Error('购物车中暂无符合该专属优惠券适用店铺/团队的商品');
+  }
+  if (eligibleSub < Number(voucher.min_spend_myr || 0)) {
+    throw new Error(`符合条件的商品需满 RM ${Number(voucher.min_spend_myr).toFixed(2)} 才可使用此优惠券`);
   }
 
   return {
     voucher,
-    discountMYR: previewVoucherDiscount(voucher, subtotalMYR),
+    discountMYR: previewVoucherDiscount(voucher, subtotalMYR, items, shippingFeeMYR),
+    isFreeShipping: voucher.voucher_category === 'free_shipping',
   };
 }
 
@@ -94,9 +130,11 @@ export async function fetchAllVouchersAdmin() {
 export async function fetchScopedVouchers({ role, merchantId, agentTeamId }) {
   const client = assertSupabaseConfigured();
   let query = client.from('vouchers').select('*').order('created_at', { ascending: false });
-  if (role === 'merchant' && merchantId) {
+  if (role === 'merchant') {
+    if (!merchantId) return [];
     query = query.eq('merchant_id', merchantId).eq('scope_type', 'merchant');
-  } else if (role === 'agent_admin' && agentTeamId) {
+  } else if (role === 'agent_admin') {
+    if (!agentTeamId) return [];
     query = query.eq('agent_team_id', agentTeamId).eq('scope_type', 'agent_team');
   }
   const { data, error } = await query;
@@ -125,7 +163,7 @@ export async function saveVoucherAdmin(payload) {
     usage_limit: payload.usage_limit !== '' && payload.usage_limit != null
       ? Number(payload.usage_limit)
       : null,
-    starts_at: normalizeDate(payload.starts_at),
+    starts_at: normalizeDate(payload.starts_at) || new Date().toISOString(),
     expires_at: normalizeDate(payload.expires_at),
     scope_type: scopeType,
     merchant_id: scopeType === 'merchant' ? payload.merchant_id || null : null,

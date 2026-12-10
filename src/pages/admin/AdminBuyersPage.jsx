@@ -5,6 +5,7 @@ import {
   fetchAllBuyers,
   fetchBuyerAddressesAdmin,
   fetchBuyerLoginLogsAdmin,
+  fetchBuyerLoyaltyAccountAdmin,
   fetchBuyerOrdersAdmin,
   saveBuyerAddressAdmin,
   updateProfileBasicAdmin,
@@ -40,10 +41,13 @@ export default function AdminBuyersPage() {
   const [buyerOrders, setBuyerOrders] = useState([]);
   const [buyerAddresses, setBuyerAddresses] = useState([]);
   const [buyerLoginLogs, setBuyerLoginLogs] = useState([]);
+  const [buyerLoyalty, setBuyerLoyalty] = useState(null);
   const [addressFormOpen, setAddressFormOpen] = useState(false);
   const [addressForm, setAddressForm] = useState(EMPTY_ADDRESS_FORM);
   const [savingAddress, setSavingAddress] = useState(false);
   const [loadingOrders, setLoadingOrders] = useState(false);
+  const [modalError, setModalError] = useState('');
+  const [togglingId, setTogglingId] = useState(null);
 
   const [editingBuyer, setEditingBuyer] = useState(null);
   const [editForm, setEditForm] = useState({
@@ -83,15 +87,24 @@ export default function AdminBuyersPage() {
   }, [buyers, statusFilter, search]);
 
   const handleToggle = async (buyer) => {
+    const nextStatus = buyer.account_status === 'active' ? 'suspended' : 'active';
+    if (
+      nextStatus === 'suspended' &&
+      !window.confirm(`确定停用买家账号“${buyer.full_name || buyer.email}”吗？`)
+    ) {
+      return;
+    }
     setError('');
     setNotice('');
-    const nextStatus = buyer.account_status === 'active' ? 'suspended' : 'active';
+    setTogglingId(buyer.id);
     try {
       await toggleScopedAccountStatus(buyer.id, nextStatus);
       setNotice(`已更新买家 ${buyer.full_name || buyer.email} 状态。`);
       await load();
     } catch (err) {
       setError(err.message || '操作失败');
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -100,18 +113,24 @@ export default function AdminBuyersPage() {
     setBuyerOrders([]);
     setBuyerAddresses([]);
     setBuyerLoginLogs([]);
+    setBuyerLoyalty(null);
+    setModalError('');
     setAddressFormOpen(false);
     setAddressForm(EMPTY_ADDRESS_FORM);
     setLoadingOrders(true);
     try {
-      const [ordersList, addrList, logsList] = await Promise.all([
+      const [ordersList, addrList, logsList, loyaltyAcc] = await Promise.all([
         fetchBuyerOrdersAdmin(buyer.id),
         fetchBuyerAddressesAdmin(buyer.id),
         fetchBuyerLoginLogsAdmin(buyer.id, 15).catch(() => []),
+        fetchBuyerLoyaltyAccountAdmin(buyer.id).catch(() => null),
       ]);
       setBuyerOrders(ordersList);
       setBuyerAddresses(addrList);
       setBuyerLoginLogs(logsList);
+      setBuyerLoyalty(loyaltyAcc);
+    } catch (err) {
+      setModalError(err.message || '加载买家档案与订单失败');
     } finally {
       setLoadingOrders(false);
     }
@@ -121,6 +140,7 @@ export default function AdminBuyersPage() {
     e.preventDefault();
     if (!ordersModalBuyer) return;
     setSavingAddress(true);
+    setModalError('');
     setError('');
     try {
       await saveBuyerAddressAdmin(ordersModalBuyer.id, addressForm);
@@ -130,7 +150,7 @@ export default function AdminBuyersPage() {
       setAddressForm(EMPTY_ADDRESS_FORM);
       setNotice('买家收货地址已更新。');
     } catch (err) {
-      setError(err.message || '保存收货地址失败');
+      setModalError(err.message || '保存收货地址失败');
     } finally {
       setSavingAddress(false);
     }
@@ -138,6 +158,7 @@ export default function AdminBuyersPage() {
 
   const handleDeleteAddress = async (addrId) => {
     if (!ordersModalBuyer || !window.confirm('确定删除该条买家收货地址吗？')) return;
+    setModalError('');
     setError('');
     try {
       await deleteBuyerAddressAdmin(addrId);
@@ -145,12 +166,13 @@ export default function AdminBuyersPage() {
       setBuyerAddresses(addrList);
       setNotice('已删除该收货地址。');
     } catch (err) {
-      setError(err.message || '删除收货地址失败');
+      setModalError(err.message || '删除收货地址失败');
     }
   };
 
   const openEditModal = (buyer) => {
     setEditingBuyer(buyer);
+    setModalError('');
     setEditForm({
       full_name: buyer.full_name || '',
       phone: buyer.phone || '',
@@ -163,6 +185,7 @@ export default function AdminBuyersPage() {
     e.preventDefault();
     if (!editingBuyer) return;
     setSaving(true);
+    setModalError('');
     setError('');
     try {
       await updateProfileBasicAdmin(editingBuyer.id, {
@@ -180,7 +203,7 @@ export default function AdminBuyersPage() {
       setNotice('买家信息与账号状态已更新。');
       await load();
     } catch (err) {
-      setError(err.message || '保存买家资料失败');
+      setModalError(err.message || '保存买家资料失败');
     } finally {
       setSaving(false);
     }
@@ -310,8 +333,9 @@ export default function AdminBuyersPage() {
                         </button>
                         <button
                           type="button"
+                          disabled={togglingId === b.id}
                           onClick={() => handleToggle(b)}
-                          className={`px-2.5 py-1.5 rounded-lg font-semibold ${
+                          className={`px-2.5 py-1.5 rounded-lg font-semibold disabled:opacity-50 ${
                             b.account_status === 'active'
                               ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
                               : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -343,6 +367,13 @@ export default function AdminBuyersPage() {
                   <strong className="text-brand-600">
                     {formatMYR(ordersModalBuyer.wallet?.balance_myr)}
                   </strong>
+                  {buyerLoyalty && (
+                    <>
+                      {' '}· 会员等级{' '}
+                      <strong className="text-amber-700 uppercase">{buyerLoyalty.tier || 'standard'}</strong>
+                      {' '}（{Number(buyerLoyalty.points_balance || 0)} 积分）
+                    </>
+                  )}
                 </p>
               </div>
               <button
@@ -353,6 +384,12 @@ export default function AdminBuyersPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                {modalError}
+              </div>
+            )}
 
             {loadingOrders ? (
               <div className="h-32 rounded-2xl bg-slate-100 animate-pulse" />
@@ -427,7 +464,10 @@ export default function AdminBuyersPage() {
                       <input
                         type="text"
                         required
-                        placeholder="邮编 Postcode *"
+                        pattern="[0-9]{5}"
+                        maxLength={5}
+                        title="请输入5位马来西亚邮编"
+                        placeholder="邮编 Postcode (5位数字) *"
                         value={addressForm.postcode}
                         onChange={(e) =>
                           setAddressForm({ ...addressForm, postcode: e.target.value })
@@ -643,6 +683,12 @@ export default function AdminBuyersPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                {modalError}
+              </div>
+            )}
 
             <div>
               <label className="block font-semibold text-slate-700 mb-1">登录邮箱</label>

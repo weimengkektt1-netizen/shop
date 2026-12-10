@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ShoppingBag,
   ShoppingCart,
@@ -39,9 +39,36 @@ export default function Navbar() {
   const { totalCount } = useCart();
   const { lang, setLang, t } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
-    fetchPlatformSettings().then(setSettings).catch(() => {});
+    if (location.pathname === '/search') {
+      const q = new URLSearchParams(location.search).get('q') || '';
+      setSearchTerm(q);
+    }
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    fetchPlatformSettings()
+      .then((s) => {
+        setSettings(s);
+        if (s?.seo_title) {
+          document.title = s.seo_title;
+        }
+        const setMeta = (name, content) => {
+          if (!content) return;
+          let tag = document.querySelector(`meta[name="${name}"]`);
+          if (!tag) {
+            tag = document.createElement('meta');
+            tag.setAttribute('name', name);
+            document.head.appendChild(tag);
+          }
+          tag.setAttribute('content', content);
+        };
+        setMeta('description', s?.seo_description);
+        setMeta('keywords', s?.seo_keywords);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -49,7 +76,12 @@ export default function Navbar() {
       setUnreadNotif(0);
       return;
     }
-    fetchUnreadNotificationCount(user.id).then(setUnreadNotif).catch(() => {});
+    const refreshNotif = () => {
+      fetchUnreadNotificationCount(user.id).then(setUnreadNotif).catch(() => {});
+    };
+    refreshNotif();
+    window.addEventListener('myyoupin:notifications-updated', refreshNotif);
+    return () => window.removeEventListener('myyoupin:notifications-updated', refreshNotif);
   }, [isAuthenticated, user?.id]);
 
   const handleSearch = (e) => {
@@ -157,9 +189,20 @@ export default function Navbar() {
       {/* Main Nav */}
       <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
         <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
-            <ShoppingBag className="w-5 h-5" />
-          </div>
+          {settings?.logo_url ? (
+            <img
+              src={settings.logo_url}
+              alt={settings.platform_name || 'MYYouPin'}
+              className="w-9 h-9 rounded-xl object-cover border border-slate-200 shadow-sm"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+            />
+          ) : (
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
+              <ShoppingBag className="w-5 h-5" />
+            </div>
+          )}
           <div>
             <div className="text-lg font-extrabold tracking-tight text-slate-900 leading-none">
               {lang === 'zh' ? (
@@ -198,7 +241,10 @@ export default function Navbar() {
                     <button
                       key={p.id}
                       type="button"
-                      onMouseDown={() => navigate(`/products/${p.slug}`)}
+                      onMouseDown={() => {
+                        setSearchFocused(false);
+                        navigate(`/products/${p.slug || p.id}`);
+                      }}
                       className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-brand-50 text-slate-700 font-medium truncate"
                     >
                       {p.name}
@@ -256,7 +302,7 @@ export default function Navbar() {
               to="/products"
               className="px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100 transition"
             >
-              全部商品
+              {t('allProducts')}
             </Link>
             <Link
               to="/categories"
@@ -303,9 +349,17 @@ export default function Navbar() {
                 <span>{role === 'buyer' ? t('buyerCenter') : t('dashboard')}</span>
               </Link>
               <div className="flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200">
-                <div className="w-6 h-6 rounded-lg bg-brand-500 text-white text-xs font-bold flex items-center justify-center">
-                  {(profile?.full_name || 'U').slice(0, 1).toUpperCase()}
-                </div>
+                {profile?.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt={profile.full_name || '头像'}
+                    className="w-6 h-6 rounded-lg object-cover border border-slate-200"
+                  />
+                ) : (
+                  <div className="w-6 h-6 rounded-lg bg-brand-500 text-white text-xs font-bold flex items-center justify-center">
+                    {(profile?.full_name || 'U').slice(0, 1).toUpperCase()}
+                  </div>
+                )}
                 <div className="text-left leading-tight">
                   <div className="text-xs font-semibold text-slate-900 max-w-[90px] truncate">
                     {profile?.full_name || 'Member'}

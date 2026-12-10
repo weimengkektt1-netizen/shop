@@ -4,10 +4,21 @@ import { Lock, Mail, ArrowRight } from 'lucide-react';
 import { loginWithEmail } from '../../services/authService.js';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { ROLE_DASHBOARD_HOME } from '../../lib/constants.js';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
-const SAFE_RETURN_PREFIXES = ['/checkout', '/cart', '/products', '/stores', '/categories'];
+const SAFE_RETURN_PREFIXES = [
+  '/checkout',
+  '/cart',
+  '/products',
+  '/stores',
+  '/categories',
+  '/buyer',
+  '/payment',
+  '/notifications',
+  '/search',
+];
 
 export default function BuyerLoginPage() {
   const [email, setEmail] = useState('');
@@ -16,7 +27,8 @@ export default function BuyerLoginPage() {
   const [error, setError] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated, role, loading: authLoading } = useAuth();
+  const { isAuthenticated, role, loading: authLoading, authError } = useAuth();
+  const { t } = useLanguage();
 
   // 等 AuthContext 完成 profile 与角色水合后再安全跳转，避免 RoleGuard 竞态踢回 /login
   useEffect(() => {
@@ -66,15 +78,15 @@ export default function BuyerLoginPage() {
 
       <div className="bg-white border border-slate-200 rounded-3xl p-7 shadow-card space-y-6">
         <div className="text-center space-y-1.5">
-          <h1 className="text-2xl font-bold text-slate-900">登录大马优品</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{t('loginTitle')}</h1>
           <p className="text-xs text-slate-500">
             支持买家、商家、代理管理员及超级管理员账号安全登录
           </p>
         </div>
 
-        {error && (
+        {(error || authError) && (
           <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
-            {error}
+            {error || authError}
           </div>
         )}
 

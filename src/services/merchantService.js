@@ -21,7 +21,9 @@ export async function fetchMerchantDashboardStats(merchantId) {
 
   const prodList = products || [];
   const orderList = orders || [];
-  const validOrders = orderList.filter((o) => o.order_status !== 'cancelled');
+  const validOrders = orderList.filter(
+    (o) => !['cancelled', 'refunded', 'pending'].includes(o.order_status)
+  );
   const totalRevenueMYR = validOrders.reduce((s, o) => s + Number(o.total_myr || 0), 0);
   const lowStockProducts = prodList.filter(
     (p) => p.status === 'active' && p.stock_qty <= p.low_stock_threshold
@@ -170,13 +172,13 @@ export async function saveMerchantProduct(merchantId, productPayload, imageUrls 
   return savedProduct;
 }
 
-export async function uploadProductMediaFile(userId, file) {
+export async function uploadProductMediaFile(userId, file, { allowVideo = false } = {}) {
   const client = assertSupabaseConfigured();
-  const { ext } = validateMediaUpload(file, { allowVideo: false });
+  const { ext } = validateMediaUpload(file, { allowVideo });
   const filePath = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error: uploadErr } = await client.storage
     .from('marketplace-media')
-    .upload(filePath, file, { upsert: false });
+    .upload(filePath, file, { upsert: false, contentType: file.type });
   if (uploadErr) throw uploadErr;
 
   const { data } = client.storage.from('marketplace-media').getPublicUrl(filePath);
@@ -210,13 +212,23 @@ export async function fetchMerchantOrders(merchantId) {
     .select(
       `
       *,
-      order_items ( id, product_name_snapshot, unit_price_myr, quantity, line_total_myr )
+      order_items ( id, product_id, product_name_snapshot, variant_id, variant_label, unit_price_myr, quantity, line_total_myr )
     `
     )
     .eq('merchant_id', merchantId)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data || [];
+}
+
+export async function toggleMerchantProductStatus(merchantId, productId, nextStatus) {
+  const client = assertSupabaseConfigured();
+  const { error } = await client
+    .from('products')
+    .update({ status: nextStatus })
+    .eq('id', productId)
+    .eq('merchant_id', merchantId);
+  if (error) throw error;
 }
 
 export async function updateMerchantOrderStatus(

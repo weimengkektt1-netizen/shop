@@ -350,16 +350,26 @@ export default function AdminPaymentGatewaysTab() {
                   const showBankInputs = supportsBankFields(g);
                   return (
                     <tr key={g.code} className="align-top">
-                      <td className="px-4 py-3">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                          {g.display_name}
+                      <td className="px-4 py-3 space-y-1">
+                        <input
+                          type="text"
+                          value={d.display_name || ''}
+                          onChange={(e) =>
+                            setDrafts({
+                              ...drafts,
+                              [g.code]: { ...d, display_name: e.target.value },
+                            })
+                          }
+                          className="font-bold text-slate-900 px-2 py-1 rounded-lg border border-slate-200 w-40"
+                        />
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] font-mono text-slate-400">{g.code}</span>
                           {g.is_custom && (
                             <span className="px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 text-[10px]">
                               自定义银行
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] font-mono text-slate-400">{g.code}</div>
                       </td>
                       <td className="px-4 py-3">
                         <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -378,15 +388,28 @@ export default function AdminPaymentGatewaysTab() {
                         </label>
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex px-2 py-0.5 rounded-full border font-medium ${
-                            d.gateway_configured
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
-                          }`}
-                        >
-                          {d.gateway_configured ? '已配置就绪' : '待配置 / 人工审核'}
-                        </span>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(d.gateway_configured)}
+                            onChange={(e) =>
+                              setDrafts({
+                                ...drafts,
+                                [g.code]: { ...d, gateway_configured: e.target.checked },
+                              })
+                            }
+                            className="rounded text-emerald-600"
+                          />
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full border font-medium ${
+                              d.gateway_configured
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}
+                          >
+                            {d.gateway_configured ? '已配置就绪' : '待配置 / 人工审核'}
+                          </span>
+                        </label>
                       </td>
                       <td className="px-3 py-3 space-y-2 min-w-[260px]">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -465,9 +488,10 @@ export default function AdminPaymentGatewaysTab() {
                                   accept="image/*"
                                   className="hidden"
                                   disabled={uploadingCode === g.code}
-                                  onChange={(e) =>
-                                    handleUploadQrForRow(g.code, e.target.files?.[0])
-                                  }
+                                  onChange={(e) => {
+                                    handleUploadQrForRow(g.code, e.target.files?.[0]);
+                                    e.target.value = '';
+                                  }}
                                 />
                               </label>
                               <input

@@ -1,30 +1,61 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { MapPin, Store, ShieldCheck, Heart, Share2, MessageCircle, Users } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import {
+  MapPin,
+  Store,
+  ShieldCheck,
+  Heart,
+  Share2,
+  MessageCircle,
+  Users,
+  Ticket,
+  Search,
+  Star,
+  Check,
+} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { fetchStoreBySlug } from '../../services/catalogService.js';
 import { checkIsFollowingStore, toggleStoreFollow } from '../../services/catalogExtrasService.js';
+import { fetchActiveVouchers } from '../../services/voucherService.js';
+import { formatMYR } from '../../lib/formatters.js';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 
 export default function StoreDetailPage() {
   const { slug } = useParams();
   const { user, isAuthenticated } = useAuth();
+  const { t, categoryName } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
   const [storeData, setStoreData] = useState(null);
+  const [storeVouchers, setStoreVouchers] = useState([]);
   const [following, setFollowing] = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState('');
+  const [inStoreQuery, setInStoreQuery] = useState('');
+  const [selectedCat, setSelectedCat] = useState('all');
+  const [sortBy, setSortBy] = useState('popular');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetchStoreBySlug(slug)
-      .then((res) => {
+    Promise.all([fetchStoreBySlug(slug), fetchActiveVouchers().catch(() => [])])
+      .then(([res, allVouchers]) => {
         if (!active) return;
         setStoreData(res);
         setFollowerCount(Number(res?.merchant?.follower_count || 0));
+        if (res?.merchant?.id) {
+          setStoreVouchers(
+            (allVouchers || []).filter(
+              (v) => v.scope_type === 'merchant' && v.merchant_id === res.merchant.id
+            )
+          );
+        } else {
+          setStoreVouchers([]);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -44,12 +75,16 @@ export default function StoreDetailPage() {
 
   const handleToggleFollow = async () => {
     if (!isAuthenticated || !user?.id) {
-      navigate('/login');
+      navigate('/login', { state: { from: `${location.pathname}${location.search}` } });
       return;
     }
-    const next = await toggleStoreFollow(storeData.merchant.id, user.id, following);
-    setFollowing(next);
-    setFollowerCount((c) => Math.max(0, c + (next ? 1 : -1)));
+    try {
+      const next = await toggleStoreFollow(storeData.merchant.id, user.id, following);
+      setFollowing(next);
+      setFollowerCount((c) => Math.max(0, c + (next ? 1 : -1)));
+    } catch {
+      // ignore
+    }
   };
 
   const handleShare = async () => {
@@ -61,6 +96,49 @@ export default function StoreDetailPage() {
       // ignore clipboard errors
     }
   };
+
+  const handleCopyVoucher = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode(''), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  const storeCategories = useMemo(() => {
+    const map = new Map();
+    for (const p of storeData?.products || []) {
+      if (p.categories?.slug && !map.has(p.categories.slug)) {
+        map.set(p.categories.slug, p.categories);
+      }
+    }
+    return Array.from(map.values());
+  }, [storeData?.products]);
+
+  const avgRating = useMemo(() => {
+    const rated = (storeData?.products || []).filter((p) => Number(p.rating_avg || 0) > 0);
+    if (rated.length === 0) return 0;
+    return rated.reduce((s, p) => s + Number(p.rating_avg || 0), 0) / rated.length;
+  }, [storeData?.products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = inStoreQuery.trim().toLowerCase();
+    const list = (storeData?.products || []).filter((p) => {
+      if (selectedCat !== 'all' && p.categories?.slug !== selectedCat) return false;
+      if (q && !(p.name || '').toLowerCase().includes(q) && !(p.description || '').toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+    const sorted = [...list];
+    if (sortBy === 'price_asc') sorted.sort((a, b) => Number(a.price_myr) - Number(b.price_myr));
+    else if (sortBy === 'price_desc') sorted.sort((a, b) => Number(b.price_myr) - Number(a.price_myr));
+    else if (sortBy === 'newest') sorted.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    else sorted.sort((a, b) => Number(b.sold_count || 0) - Number(a.sold_count || 0));
+    return sorted;
+  }, [storeData?.products, inStoreQuery, selectedCat, sortBy]);
 
   if (loading) {
     return (
@@ -82,7 +160,7 @@ export default function StoreDetailPage() {
               to="/"
               className="px-4 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold"
             >
-              返回首页
+              {t('backHome')}
             </Link>
           }
         />
@@ -93,7 +171,7 @@ export default function StoreDetailPage() {
   const { merchant, products } = storeData;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
       {/* Store Header */}
       <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-card">
         <div className="h-36 sm:h-48 bg-gradient-to-r from-slate-800 to-brand-800 relative">
@@ -101,6 +179,9 @@ export default function StoreDetailPage() {
             <img
               src={merchant.banner_url}
               alt={merchant.store_name}
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
               className="w-full h-full object-cover opacity-85"
             />
           )}
@@ -112,6 +193,9 @@ export default function StoreDetailPage() {
                 <img
                   src={merchant.logo_url}
                   alt={merchant.store_name}
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -139,6 +223,15 @@ export default function StoreDetailPage() {
                 <span className="inline-flex items-center gap-1">
                   <Users className="w-3.5 h-3.5" /> {followerCount} 位粉丝关注
                 </span>
+                {avgRating > 0 && (
+                  <>
+                    <span>·</span>
+                    <span className="inline-flex items-center gap-1 text-amber-600 font-semibold">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      {avgRating.toFixed(1)}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -157,17 +250,17 @@ export default function StoreDetailPage() {
               {following ? '已关注店铺' : '关注店铺'}
             </button>
             <Link
-              to="/buyer/support"
+              to={`/buyer/support?merchantId=${merchant.id}`}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
             >
-              <MessageCircle className="w-3.5 h-3.5 text-brand-500" /> 联系商家
+              <MessageCircle className="w-3.5 h-3.5 text-brand-500" /> {t('contactMerchant')}
             </Link>
             <button
               type="button"
               onClick={handleShare}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
             >
-              <Share2 className="w-3.5 h-3.5" /> {copied ? '已复制链接' : '分享店铺'}
+              <Share2 className="w-3.5 h-3.5" /> {copied ? t('copied') : '分享店铺'}
             </button>
           </div>
         </div>
@@ -176,17 +269,116 @@ export default function StoreDetailPage() {
         )}
       </div>
 
-      {/* Store Products */}
+      {/* Store Vouchers */}
+      {storeVouchers.length > 0 && (
+        <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+          <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+            <Ticket className="w-4 h-4 text-amber-600" /> {t('storeVouchers')}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {storeVouchers.map((v) => (
+              <div
+                key={v.id}
+                className="flex items-center justify-between gap-2 p-3 rounded-xl bg-white border border-amber-200"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 truncate">{v.title}</div>
+                  <div className="text-[11px] text-amber-700">
+                    {v.voucher_category === 'free_shipping'
+                      ? '免运费券'
+                      : v.discount_type === 'fixed'
+                        ? `立减 ${formatMYR(v.discount_value)}`
+                        : `${v.discount_value}% OFF`}{' '}
+                    · 满 {formatMYR(v.min_spend_myr)} 可用
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopyVoucher(v.code)}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-[11px] font-bold"
+                >
+                  {copiedCode === v.code ? (
+                    <>
+                      <Check className="w-3 h-3" /> {t('copied')}
+                    </>
+                  ) : (
+                    v.code
+                  )}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Store Products Filter & Grid */}
       <div className="space-y-4">
-        <h2 className="text-lg font-bold text-slate-900">店铺全部商品</h2>
-        {products.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-slate-900">
+            店铺全部商品 ({filteredProducts.length})
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={inStoreQuery}
+                onChange={(e) => setInStoreQuery(e.target.value)}
+                placeholder={t('inStoreSearch')}
+                className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs w-48"
+              />
+            </div>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs"
+            >
+              <option value="popular">{t('sortPopular')}</option>
+              <option value="newest">{t('sortNewest')}</option>
+              <option value="price_asc">{t('sortPriceAsc')}</option>
+              <option value="price_desc">{t('sortPriceDesc')}</option>
+            </select>
+          </div>
+        </div>
+
+        {storeCategories.length > 1 && (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedCat('all')}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                selectedCat === 'all'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:border-brand-300'
+              }`}
+            >
+              {t('allCategories')}
+            </button>
+            {storeCategories.map((c) => (
+              <button
+                key={c.slug}
+                type="button"
+                onClick={() => setSelectedCat(c.slug)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                  selectedCat === c.slug
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:border-brand-300'
+                }`}
+              >
+                {categoryName(c)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {filteredProducts.length === 0 ? (
           <EmptyState
-            title="该店铺暂未上架商品"
-            description="商家正在准备上新商品，请稍后再来看看。"
+            title="未找到匹配的店内商品"
+            description="请尝试清除店内搜索词或切换其他分类。"
           />
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {products.map((product) => (
+            {filteredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>

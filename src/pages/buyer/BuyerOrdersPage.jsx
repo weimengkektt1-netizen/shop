@@ -45,20 +45,23 @@ export default function BuyerOrdersPage() {
       supabase
         ? supabase
             .from('payment_transactions')
-            .select('payment_ref, order_ids, status')
+            .select('payment_ref, order_ids, status, created_at')
             .eq('buyer_id', user.id)
+            .order('created_at', { ascending: true })
         : Promise.resolve({ data: [] }),
     ])
       .then(([orderList, txRes]) => {
         setOrders(orderList);
         const map = {};
         (txRes.data || []).forEach((tx) => {
+          if (tx.status === 'expired' || tx.status === 'refunded') return;
           (tx.order_ids || []).forEach((oid) => {
             map[oid] = tx.payment_ref;
           });
         });
         setPaymentRefByOrderId(map);
       })
+      .catch(() => {})
       .finally(() => setLoading(false));
   }, [user?.id]);
 
@@ -82,21 +85,43 @@ export default function BuyerOrdersPage() {
 
   const handleReorder = async (order) => {
     setReorderingId(order.id);
+    let addedCount = 0;
     try {
       for (const item of order.order_items || []) {
         if (!item.product_id) continue;
-        await addToCart(
-          {
-            id: item.product_id,
-            name: item.product_name_snapshot,
-            price_myr: item.unit_price_myr,
-            merchant_id: order.merchant_id,
-            merchants: order.merchants,
-          },
-          item.quantity
-        );
+        try {
+          const variantObj = item.variant_id
+            ? {
+                id: item.variant_id,
+                option_name: (item.variant_label || '').split(':')[0] || '规格',
+                option_value:
+                  (item.variant_label || '').split(':').slice(1).join(':').trim() ||
+                  item.variant_label ||
+                  '',
+                price_myr: item.unit_price_myr,
+              }
+            : null;
+          await addToCart(
+            {
+              id: item.product_id,
+              name: item.product_name_snapshot,
+              price_myr: item.unit_price_myr,
+              merchant_id: order.merchant_id,
+              merchants: order.merchants,
+            },
+            item.quantity,
+            variantObj
+          );
+          addedCount += 1;
+        } catch {
+          // skip unavailable/deleted products
+        }
       }
-      navigate('/cart');
+      if (addedCount > 0) {
+        navigate('/cart');
+      } else {
+        window.alert('原订单商品当前可能已下架或库存不足，无法重新加入购物车。');
+      }
     } finally {
       setReorderingId(null);
     }

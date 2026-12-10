@@ -20,6 +20,7 @@ import {
   submitTopupRequest,
   submitWithdrawalRequest,
 } from '../../services/walletService.js';
+import { fetchPaymentGatewayConfigs } from '../../services/financeService.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 
 const PRESET_AMOUNTS = [50, 100, 200, 500, 1000];
@@ -61,6 +62,7 @@ export default function WalletCenterPanel({
   const [transactions, setTransactions] = useState([]);
   const [topups, setTopups] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
+  const [bankGateways, setBankGateways] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [actionTab, setActionTab] = useState(mode === 'merchant' ? 'withdraw' : 'topup');
@@ -85,19 +87,28 @@ export default function WalletCenterPanel({
   });
 
   const loadAll = useCallback(async () => {
-    if (!user?.id) return;
+    if (!user?.id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      const [w, txs, tops, wds] = await Promise.all([
+      const [w, txs, tops, wds, gws] = await Promise.all([
         fetchMyWallet(user.id),
         fetchMyWalletTransactions(user.id, 60),
         fetchMyTopups(user.id),
         fetchMyWithdrawals(user.id),
+        fetchPaymentGatewayConfigs().catch(() => []),
       ]);
       setWallet(w);
       setTransactions(txs);
       setTopups(tops);
       setWithdrawals(wds);
+      setBankGateways(
+        (gws || []).filter(
+          (g) => g.is_enabled && (g.bank_name || g.account_number || g.qr_code_url)
+        )
+      );
     } catch (err) {
       setError(err.message || '加载钱包数据失败');
     } finally {
@@ -233,7 +244,11 @@ export default function WalletCenterPanel({
         <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
           <button
             type="button"
-            onClick={() => setActionTab('topup')}
+            onClick={() => {
+              setError('');
+              setNotice('');
+              setActionTab('topup');
+            }}
             className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
               actionTab === 'topup'
                 ? 'bg-brand-500 text-white'
@@ -244,7 +259,11 @@ export default function WalletCenterPanel({
           </button>
           <button
             type="button"
-            onClick={() => setActionTab('withdraw')}
+            onClick={() => {
+              setError('');
+              setNotice('');
+              setActionTab('withdraw');
+            }}
             className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
               actionTab === 'withdraw'
                 ? 'bg-slate-900 text-white'
@@ -257,6 +276,33 @@ export default function WalletCenterPanel({
 
         {actionTab === 'topup' ? (
           <form onSubmit={handleTopupSubmit} className="space-y-4 text-xs max-w-2xl">
+            {bankGateways.length > 0 && (
+              <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                <div className="font-bold text-emerald-900">平台官方充值收款账户（转账后请填写下方参考号）</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {bankGateways.slice(0, 4).map((g) => (
+                    <div key={g.code} className="p-2.5 rounded-lg bg-white border border-emerald-200/80 space-y-0.5">
+                      <div className="font-bold text-slate-900">{g.display_name || g.bank_name}</div>
+                      {g.bank_name && <div className="text-slate-600">银行：{g.bank_name}</div>}
+                      {g.account_number && (
+                        <div className="font-mono font-bold text-emerald-700">户口：{g.account_number}</div>
+                      )}
+                      {g.account_holder && <div className="text-slate-600">户名：{g.account_holder}</div>}
+                      {g.qr_code_url && (
+                        <a
+                          href={g.qr_code_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-block text-brand-600 underline font-semibold pt-0.5"
+                        >
+                          查看收款二维码
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div>
               <label className="block font-semibold text-slate-700 mb-2">
                 快捷选择充值金额 (MYR)
@@ -347,14 +393,30 @@ export default function WalletCenterPanel({
           <form onSubmit={handleWithdrawSubmit} className="space-y-4 text-xs max-w-2xl">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  提现金额 (RM，最低 RM 10) *
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-semibold text-slate-700">
+                    提现金额 (RM，最低 RM 10) *
+                  </label>
+                  {Number(wallet?.balance_myr || 0) >= 10 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWithdrawForm({
+                          ...withdrawForm,
+                          amount_myr: Math.min(50000, Number(wallet?.balance_myr || 0)).toFixed(2),
+                        })
+                      }
+                      className="text-[11px] font-semibold text-brand-600 hover:underline"
+                    >
+                      全部提现
+                    </button>
+                  )}
+                </div>
                 <input
                   type="number"
                   step="0.01"
                   min="10"
-                  max="50000"
+                  max={Math.min(50000, Math.max(10, Number(wallet?.balance_myr || 0)))}
                   required
                   value={withdrawForm.amount_myr}
                   onChange={(e) =>

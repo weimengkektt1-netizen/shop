@@ -18,14 +18,22 @@ export default function AgentMerchantsPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [actionTarget, setActionTarget] = useState(null);
+  const [modalError, setModalError] = useState('');
+  const [busyId, setBusyId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   const load = async () => {
-    if (!agentTeamInfo?.id) return;
+    if (!agentTeamInfo?.id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setError('');
     try {
       const list = await fetchTeamMerchants(agentTeamInfo.id);
       setMerchants(list);
+    } catch (err) {
+      setError(err.message || '加载团队商家失败');
     } finally {
       setLoading(false);
     }
@@ -36,21 +44,31 @@ export default function AgentMerchantsPage() {
   }, [agentTeamInfo?.id]);
 
   const handleToggleStatus = async (merchant) => {
-    setError('');
     const nextStatus = merchant.status === 'active' ? 'suspended' : 'active';
+    if (
+      !window.confirm(
+        `确定要${nextStatus === 'suspended' ? '停用' : '恢复启用'}团队商家「${merchant.store_name}」吗？`
+      )
+    ) {
+      return;
+    }
+    setError('');
     setNotice('');
+    setBusyId(merchant.id);
     try {
       await toggleScopedAccountStatus(merchant.owner_id, nextStatus);
       await load();
     } catch (err) {
       setError(err.message || '状态更新失败');
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleConfirmAction = async () => {
     if (!actionTarget) return;
     setSubmitting(true);
-    setError('');
+    setModalError('');
     setNotice('');
     try {
       if (actionTarget.mode === 'unlink_team') {
@@ -63,7 +81,7 @@ export default function AgentMerchantsPage() {
       setActionTarget(null);
       await load();
     } catch (err) {
-      setError(err.message || '操作失败');
+      setModalError(err.message || '操作失败');
     } finally {
       setSubmitting(false);
     }
@@ -132,7 +150,7 @@ export default function AgentMerchantsPage() {
                       <div className="text-[11px] text-slate-400">{m.profiles?.email}</div>
                     </td>
                     <td className="px-4 py-3 text-slate-600">
-                      {m.city}, {m.state}
+                      {[m.city, m.state].filter(Boolean).join(', ') || 'Malaysia'}
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge value={m.status} type="account" />
@@ -146,8 +164,9 @@ export default function AgentMerchantsPage() {
                       </Link>
                       <button
                         type="button"
+                        disabled={busyId === m.id}
                         onClick={() => handleToggleStatus(m)}
-                        className={`px-2.5 py-1 rounded-lg font-semibold ${
+                        className={`px-2.5 py-1 rounded-lg font-semibold disabled:opacity-50 ${
                           m.status === 'active'
                             ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
                             : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -158,7 +177,7 @@ export default function AgentMerchantsPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          setError('');
+                          setModalError('');
                           setActionTarget({ merchant: m, mode: 'unlink_team' });
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 font-semibold"
@@ -168,7 +187,7 @@ export default function AgentMerchantsPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          setError('');
+                          setModalError('');
                           setActionTarget({ merchant: m, mode: 'delete' });
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 text-white hover:bg-rose-700 font-semibold"
@@ -209,6 +228,11 @@ export default function AgentMerchantsPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {modalError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                {modalError}
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
               <button
                 type="button"

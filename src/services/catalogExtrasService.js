@@ -25,31 +25,102 @@ export async function fetchAllProductVariantsMerchant(productId) {
 
 export async function saveProductVariantsMerchant(merchantId, productId, variants = []) {
   const client = assertSupabaseConfigured();
+  const { data: existingRows, error: fetchErr } = await client
+    .from('product_variants')
+    .select('id')
+    .eq('product_id', productId)
+    .eq('merchant_id', merchantId);
+  if (fetchErr) throw fetchErr;
+  const existingIds = new Set((existingRows || []).map((r) => r.id));
+
   const clean = variants
     .filter((v) => v.option_value?.trim())
     .map((v, idx) => ({
-      product_id: productId,
-      merchant_id: merchantId,
-      option_name: v.option_name?.trim() || '规格',
-      option_value: v.option_value.trim(),
-      sku: v.sku?.trim() || '',
-      price_myr: Number(v.price_myr || 0),
-      stock_qty: Math.max(0, parseInt(v.stock_qty ?? 0, 10) || 0),
-      weight_grams: v.weight_grams ? Math.max(1, parseInt(v.weight_grams, 10)) : null,
-      image_url: v.image_url?.trim() || '',
-      sort_order: idx + 1,
-      is_active: v.is_active !== false,
+      id: v.id && existingIds.has(v.id) ? v.id : null,
+      payload: {
+        product_id: productId,
+        merchant_id: merchantId,
+        option_name: v.option_name?.trim() || '规格',
+        option_value: v.option_value.trim(),
+        sku: v.sku?.trim() || '',
+        price_myr: Math.max(0, Number(v.price_myr || 0)),
+        stock_qty: Math.max(0, parseInt(v.stock_qty ?? 0, 10) || 0),
+        weight_grams: v.weight_grams ? Math.max(1, parseInt(v.weight_grams, 10)) : null,
+        image_url: v.image_url?.trim() || '',
+        sort_order: idx + 1,
+        is_active: v.is_active !== false,
+      },
     }));
 
-  const { error: delErr } = await client
-    .from('product_variants')
-    .delete()
-    .eq('product_id', productId)
-    .eq('merchant_id', merchantId);
-  if (delErr) throw delErr;
+  const keptIds = new Set(clean.filter((c) => c.id).map((c) => c.id));
+  const removedIds = [...existingIds].filter((id) => !keptIds.has(id));
 
-  if (clean.length === 0) return [];
-  const { data, error } = await client.from('product_variants').insert(clean).select('*');
+  // Update existing variants in place so cart_items and order_items variant_id references remain intact
+  for (const item of clean.filter((c) => c.id)) {
+    const { error: updErr } = await client
+      .from('product_variants')
+      .update(item.payload)
+      .eq('id', item.id)
+      .eq('product_id', productId)
+      .eq('merchant_id', merchantId);
+    if (updErr) throw updErr;
+  }
+
+  const newPayloads = clean.filter((c) => !c.id).map((c) => c.payload);
+  if (newPayloads.length > 0) {
+    const { error: insErr } = await client.from('product_variants').insert(newPayloads);
+    if (insErr) throw insErr;
+  }
+
+  // Delete removed variants safely; if referenced by multi-variant cart conflict, deactivate instead
+  if (removedIds.length > 0) {
+    const { error: delErr } = await client
+      .from('product_variants')
+      .delete()
+      .in('id', removedIds)
+      .eq('product_id', productId)
+      .eq('merchant_id', merchantId);
+    if (delErr) {
+      const { error: deactErr } = await client
+        .from('product_variants')
+        .update({ is_active: false, stock_qty: 0 })
+        .in('id', removedIds)
+        .eq('product_id', productId)
+        .eq('merchant_id', merchantId);
+      if (deactErr) throw deactErr;
+    }
+  }
+
+  return fetchAllProductVariantsMerchant(productId);
+}
+
+export async function updateVariantStockMerchant(variantId, merchantId, stockQty) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('product_variants')
+    .update({ stock_qty: Math.max(0, parseInt(stockQty, 10) || 0) })
+    .eq('id', variantId)
+    .eq('merchant_id', merchantId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchMerchantProductQuestions(merchantId) {
+  const client = assertSupabaseConfigured();
+  if (!merchantId) return [];
+  const { data, error } = await client
+    .from('product_questions')
+    .select(
+      `
+      *,
+      profiles:asker_id ( id, full_name, email ),
+      products:product_id ( id, name, slug )
+    `
+    )
+    .eq('merchant_id', merchantId)
+    .order('created_at', { ascending: false });
   if (error) throw error;
   return data || [];
 }

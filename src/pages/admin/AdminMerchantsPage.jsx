@@ -41,6 +41,8 @@ export default function AdminMerchantsPage() {
     owner_phone: '',
   });
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState(null);
+  const [modalError, setModalError] = useState('');
   const [walletTarget, setWalletTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [forceDeleteOrders, setForceDeleteOrders] = useState(false);
@@ -62,6 +64,13 @@ export default function AdminMerchantsPage() {
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    const paramTeam = searchParams.get('team') || 'all';
+    if (paramTeam !== teamFilter) {
+      setTeamFilter(paramTeam);
+    }
+  }, [searchParams]);
 
   const filteredMerchants = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -91,15 +100,24 @@ export default function AdminMerchantsPage() {
   }, [merchants, statusFilter, teamFilter, search]);
 
   const handleToggle = async (merchant) => {
+    const nextStatus = merchant.status === 'active' ? 'suspended' : 'active';
+    if (
+      nextStatus === 'suspended' &&
+      !window.confirm(`确定停用商家店铺“${merchant.store_name}”及其卖家登录权限吗？`)
+    ) {
+      return;
+    }
     setError('');
     setNotice('');
-    const nextStatus = merchant.status === 'active' ? 'suspended' : 'active';
+    setTogglingId(merchant.id);
     try {
       await toggleScopedAccountStatus(merchant.owner_id, nextStatus);
       setNotice(`已更新店铺“${merchant.store_name}”状态。`);
       await load();
     } catch (err) {
       setError(err.message || '操作失败');
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -116,6 +134,7 @@ export default function AdminMerchantsPage() {
       owner_name: m.profiles?.full_name || '',
       owner_phone: m.profiles?.phone || '',
     });
+    setModalError('');
     setError('');
   };
 
@@ -123,6 +142,7 @@ export default function AdminMerchantsPage() {
     e.preventDefault();
     if (!editingMerchant) return;
     setSaving(true);
+    setModalError('');
     setError('');
     setNotice('');
     try {
@@ -141,7 +161,7 @@ export default function AdminMerchantsPage() {
       setNotice(`商家“${editForm.store_name}”资料与归属团队已更新。`);
       await load();
     } catch (err) {
-      setError(err.message || '保存商家信息失败');
+      setModalError(err.message || '保存商家信息失败');
     } finally {
       setSaving(false);
     }
@@ -150,6 +170,7 @@ export default function AdminMerchantsPage() {
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    setModalError('');
     setError('');
     setNotice('');
     try {
@@ -162,7 +183,7 @@ export default function AdminMerchantsPage() {
       setForceDeleteOrders(false);
       await load();
     } catch (err) {
-      setError(err.message || '删除商家失败');
+      setModalError(err.message || '删除商家失败');
     } finally {
       setDeleting(false);
     }
@@ -367,8 +388,9 @@ export default function AdminMerchantsPage() {
                         </button>
                         <button
                           type="button"
+                          disabled={togglingId === m.id}
                           onClick={() => handleToggle(m)}
-                          className={`px-2.5 py-1.5 rounded-lg font-semibold ${
+                          className={`px-2.5 py-1.5 rounded-lg font-semibold disabled:opacity-50 ${
                             m.status === 'active'
                               ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
                               : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -381,6 +403,7 @@ export default function AdminMerchantsPage() {
                           onClick={() => {
                             setDeleteTarget(m);
                             setForceDeleteOrders(false);
+                            setModalError('');
                             setError('');
                           }}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 font-semibold"
@@ -416,6 +439,12 @@ export default function AdminMerchantsPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                {modalError}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -575,6 +604,12 @@ export default function AdminMerchantsPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                {modalError}
+              </div>
+            )}
 
             <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-1.5 text-slate-600">
               <div>· 关联订单总数：<strong>{deleteTarget.orderCount} 笔</strong>（GMV {formatMYR(deleteTarget.gmvMYR)}）</div>

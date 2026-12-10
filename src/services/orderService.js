@@ -6,7 +6,7 @@ import { assertSupabaseConfigured } from '../lib/supabase.js';
  * 2. 服务端实时读取商品价格、校验并扣减库存
  * 3. 若有优惠券，服务端原子校验门槛、限额并计算抵扣
  * 4. 根据收货州属（西马/东马）与平台设置计算运费
- * 5. 清空当前买家购物车
+ * 5. 清空已结算的购物车商品
  */
 export async function placeOrderViaRpc({
   addressId,
@@ -59,7 +59,7 @@ export async function fetchBuyerOrders(buyerId) {
       `
       *,
       merchants ( id, store_name, slug, state ),
-      order_items ( id, product_name_snapshot, unit_price_myr, quantity, line_total_myr, product_id )
+      order_items ( id, product_name_snapshot, variant_id, variant_label, unit_price_myr, quantity, line_total_myr, product_id )
     `
     )
     .eq('buyer_id', buyerId)
@@ -87,4 +87,22 @@ export async function fetchBuyerOrderById(buyerId, orderId) {
     .maybeSingle();
   if (error) throw error;
   return data;
+}
+
+export async function fetchPaymentTransactionForOrder(orderId) {
+  const client = assertSupabaseConfigured();
+  if (!orderId) return null;
+  const { data, error } = await client
+    .from('payment_transactions')
+    .select('*')
+    .contains('order_ids', [orderId])
+    .order('created_at', { ascending: false })
+    .limit(5);
+  if (error) throw error;
+  const rows = data || [];
+  if (rows.length === 0) return null;
+  return (
+    rows.find((r) => ['paid', 'awaiting_verification', 'pending'].includes(r.status)) ||
+    rows[0]
+  );
 }

@@ -54,7 +54,8 @@ export const ADMIN_AUDIT_STATUS_LABELS = {
 
 export const PAYMENT_STATUS_LABELS = {
   paid: '已付款',
-  unpaid: '未付款 / 货到付',
+  unpaid: '未付款',
+  cod_pending: '货到付款待收',
   refund_pending: '待退款',
   refunded: '已退款',
   cancelled: '已取消',
@@ -62,17 +63,21 @@ export const PAYMENT_STATUS_LABELS = {
 
 export const MY_COURIERS = [
   'SPX Express',
+  'Pos Laju',
   'Pos Malaysia / PosLaju',
+  'J&T Express',
+  'Ninja Van MY',
+  'Ninja Van Malaysia',
+  'DHL eCommerce',
+  'GDEX',
   'BEST Express',
   'BEST Cargo',
   'KEX Express',
-  'GDEX',
   'City-Link Express',
   'remobie',
+  'ZeptoExpress / Instant',
   'Instant Delivery (当日达)',
-  'J&T Express',
-  'Ninja Van Malaysia',
-  'DHL eCommerce',
+  'Other / Self Pickup',
 ];
 
 export const PAYMENT_METHODS = [

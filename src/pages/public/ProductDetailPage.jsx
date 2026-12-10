@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ShoppingCart,
   Store,
@@ -17,8 +17,12 @@ import {
   Share2,
   Video,
   ImagePlus,
+  Flame,
+  X,
 } from 'lucide-react';
-import { fetchProductBySlugOrId } from '../../services/catalogService.js';
+import { fetchProductBySlugOrId, fetchProducts } from '../../services/catalogService.js';
+import { fetchActivePromoPricesMap } from '../../services/promotionLoyaltyService.js';
+import ProductCard from '../../components/storefront/ProductCard.jsx';
 import {
   checkIsFollowingStore,
   fetchProductVariants,
@@ -47,23 +51,28 @@ import ProductQnaSection from '../../components/storefront/ProductQnaSection.jsx
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, isAuthenticated, isSupabaseConfigured } = useAuth();
-  const { addToCart } = useCart();
+  const { addToCart, selectOnlyItem } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { t, categoryName } = useLanguage();
 
   const [product, setProduct] = useState(null);
   const [variants, setVariants] = useState([]);
   const [selectedVariant, setSelectedVariant] = useState(null);
+  const [activePromo, setActivePromo] = useState(null);
+  const [relatedProducts, setRelatedProducts] = useState([]);
   const [followingStore, setFollowingStore] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [reviews, setReviews] = useState([]);
+  const [reviewFilter, setReviewFilter] = useState('all');
   const [reviewableOrders, setReviewableOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeImage, setActiveImage] = useState('');
   const [qty, setQty] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   // Review form state
   const [selectedOrderId, setSelectedOrderId] = useState('');
@@ -96,11 +105,17 @@ export default function ProductDetailPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setQty(1);
+    setVariants([]);
+    setSelectedVariant(null);
+    setActivePromo(null);
+    setRelatedProducts([]);
+    setActionError('');
     fetchProductBySlugOrId(slug)
       .then((data) => {
         if (!active) return;
         setProduct(data);
-        const imgs = (data?.product_images || []).sort(
+        const imgs = [...(data?.product_images || [])].sort(
           (a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99)
         );
         const primary = imgs.find((i) => i.is_primary) || imgs[0];
@@ -109,9 +124,7 @@ export default function ProductDetailPage() {
             'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80'
         );
         setShowVideo(false);
-        setSelectedVariant(null);
         if (data?.id) {
-          loadReviews(data.id);
           trackProductView(data.id);
           try {
             const prev = JSON.parse(localStorage.getItem('myyoupin_recent_viewed_v1') || '[]');
@@ -124,12 +137,24 @@ export default function ProductDetailPage() {
             .then((vList) => {
               if (!active) return;
               setVariants(vList);
-              if (vList.length > 0) setSelectedVariant(vList[0]);
+              if (vList.length > 0) {
+                const firstInStock = vList.find((v) => Number(v.stock_qty || 0) > 0) || vList[0];
+                setSelectedVariant(firstInStock);
+              }
             })
             .catch(() => {});
-          if (data.merchant_id && isAuthenticated && user?.id) {
-            checkIsFollowingStore(data.merchant_id, user.id)
-              .then((f) => active && setFollowingStore(f))
+          fetchActivePromoPricesMap([data.id])
+            .then((promoMap) => {
+              if (active) setActivePromo(promoMap[data.id] || null);
+            })
+            .catch(() => {});
+          if (data.categories?.slug) {
+            fetchProducts({ categorySlug: data.categories.slug, limit: 6 })
+              .then((rel) => {
+                if (active) {
+                  setRelatedProducts((rel || []).filter((p) => p.id !== data.id).slice(0, 4));
+                }
+              })
               .catch(() => {});
           }
         }
@@ -143,7 +168,23 @@ export default function ProductDetailPage() {
     return () => {
       active = false;
     };
-  }, [slug, loadReviews]);
+  }, [slug]);
+
+  useEffect(() => {
+    if (product?.id) {
+      loadReviews(product.id);
+    }
+  }, [product?.id, loadReviews]);
+
+  useEffect(() => {
+    if (product?.merchant_id && isAuthenticated && user?.id) {
+      checkIsFollowingStore(product.merchant_id, user.id)
+        .then(setFollowingStore)
+        .catch(() => {});
+    } else {
+      setFollowingStore(false);
+    }
+  }, [product?.merchant_id, isAuthenticated, user?.id]);
 
   const ratingStats = useMemo(() => {
     const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
@@ -190,39 +231,74 @@ export default function ProductDetailPage() {
   const images = [...(product.product_images || [])].sort(
     (a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99)
   );
-  const effectivePrice = Number(selectedVariant?.price_myr ?? product.price_myr);
+  const basePrice = Number(selectedVariant?.price_myr ?? product.price_myr);
+  const effectivePrice =
+    activePromo && Number(activePromo.promo_price_myr) < basePrice
+      ? Number(activePromo.promo_price_myr)
+      : basePrice;
+  const compareAtPrice =
+    activePromo && Number(activePromo.promo_price_myr) < basePrice
+      ? Math.max(basePrice, Number(product.compare_at_price_myr || 0))
+      : Number(product.compare_at_price_myr || 0);
   const effectiveStock = selectedVariant?.stock_qty ?? product.stock_qty ?? 0;
   const effectiveSku = selectedVariant?.sku || product.sku;
-  const discount = calcDiscountPercent(effectivePrice, product.compare_at_price_myr);
+  const discount = calcDiscountPercent(effectivePrice, compareAtPrice);
   const outOfStock = effectiveStock <= 0;
   const wishlisted = isWishlisted(product.id);
   const salesInfo = getSalesDisplayInfo(product);
+  const filteredReviews =
+    reviewFilter === '5'
+      ? reviews.filter((r) => Number(r.rating) === 5)
+      : reviewFilter === 'media'
+        ? reviews.filter((r) => Array.isArray(r.media_urls) && r.media_urls.length > 0)
+        : reviews;
 
   const handleAdd = async () => {
     if (outOfStock) return;
-    await addToCart(product, qty, selectedVariant);
-    setAddedFeedback(true);
-    setTimeout(() => setAddedFeedback(false), 1800);
+    setActionError('');
+    try {
+      await addToCart(product, qty, selectedVariant);
+      setAddedFeedback(true);
+      setTimeout(() => setAddedFeedback(false), 1800);
+    } catch (err) {
+      setActionError(err.message || '加入购物车失败，请重试');
+    }
   };
 
   const handleBuyNow = async () => {
     if (outOfStock) return;
-    await addToCart(product, qty, selectedVariant);
-    navigate('/cart');
+    setActionError('');
+    try {
+      const rowKey = await addToCart(product, qty, selectedVariant);
+      if (rowKey) selectOnlyItem(rowKey);
+      navigate('/checkout');
+    } catch (err) {
+      setActionError(err.message || '立即购买失败，请重试');
+    }
   };
 
   const handleToggleWishlist = async () => {
-    const res = await toggleWishlist(product.id);
-    if (res?.requiresAuth) navigate('/login');
+    try {
+      const res = await toggleWishlist(product.id);
+      if (res?.requiresAuth) {
+        navigate('/login', { state: { from: `${location.pathname}${location.search}` } });
+      }
+    } catch {
+      // ignore
+    }
   };
 
   const handleToggleFollow = async () => {
     if (!isAuthenticated || !user?.id) {
-      navigate('/login');
+      navigate('/login', { state: { from: `${location.pathname}${location.search}` } });
       return;
     }
-    const next = await toggleStoreFollow(merchant.id, user.id, followingStore);
-    setFollowingStore(next);
+    try {
+      const next = await toggleStoreFollow(merchant.id, user.id, followingStore);
+      setFollowingStore(next);
+    } catch {
+      // ignore
+    }
   };
 
   const handleShare = async () => {
@@ -278,17 +354,21 @@ export default function ProductDetailPage() {
 
   const handleHelpful = async (rev) => {
     if (!isAuthenticated || !user?.id) {
-      navigate('/login');
+      navigate('/login', { state: { from: `${location.pathname}${location.search}` } });
       return;
     }
-    const voted = (rev.review_helpful_votes || []).some((v) => v.user_id === user.id);
-    await toggleReviewHelpful(rev.id, user.id, voted);
-    await loadReviews(product.id);
+    try {
+      const voted = (rev.review_helpful_votes || []).some((v) => v.user_id === user.id);
+      await toggleReviewHelpful(rev.id, user.id, voted);
+      await loadReviews(product.id);
+    } catch {
+      // ignore
+    }
   };
 
   const handleReportReview = async (rev) => {
     if (!isAuthenticated || !user?.id) {
-      navigate('/login');
+      navigate('/login', { state: { from: `${location.pathname}${location.search}` } });
       return;
     }
     try {
@@ -303,9 +383,13 @@ export default function ProductDetailPage() {
   const handleFollowUp = async (revId) => {
     const txt = followUpDraft[revId];
     if (!txt?.trim()) return;
-    await submitFollowUpReview(revId, txt);
-    setFollowUpDraft((p) => ({ ...p, [revId]: '' }));
-    await loadReviews(product.id);
+    try {
+      await submitFollowUpReview(revId, txt);
+      setFollowUpDraft((p) => ({ ...p, [revId]: '' }));
+      await loadReviews(product.id);
+    } catch (err) {
+      window.alert(err.message || '追评提交失败');
+    }
   };
 
   return (
@@ -321,7 +405,7 @@ export default function ProductDetailPage() {
               to={`/products?category=${encodeURIComponent(category.slug)}`}
               className="hover:text-slate-900"
             >
-              {category.name}
+              {categoryName(category)}
             </Link>
             <span>/</span>
           </>
@@ -436,23 +520,36 @@ export default function ProductDetailPage() {
               )}
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-2xl p-4 flex flex-wrap items-baseline gap-3">
-              <span className="text-3xl font-extrabold text-brand-600">
-                {formatMYR(effectivePrice)}
-              </span>
-              {Number(product.compare_at_price_myr) > effectivePrice && (
-                <>
-                  <span className="text-sm text-slate-400 line-through">
-                    {formatMYR(product.compare_at_price_myr)}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold">
-                    省 {discount}%
-                  </span>
-                </>
+            <div className="bg-slate-50 border border-slate-200/70 rounded-2xl p-4 space-y-2">
+              {activePromo && Number(activePromo.promo_price_myr) < basePrice && (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-bold">
+                  <Flame className="w-3.5 h-3.5" />
+                  {activePromo.title || t('flashSale')}
+                  {activePromo.ends_at && (
+                    <span className="font-normal opacity-90">
+                      · 截止 {new Date(activePromo.ends_at).toLocaleDateString('zh-MY')}
+                    </span>
+                  )}
+                </div>
               )}
-              <span className="ml-auto text-xs text-slate-500">
-                库存 {effectiveStock} 件
-              </span>
+              <div className="flex flex-wrap items-baseline gap-3">
+                <span className="text-3xl font-extrabold text-brand-600">
+                  {formatMYR(effectivePrice)}
+                </span>
+                {compareAtPrice > effectivePrice && (
+                  <>
+                    <span className="text-sm text-slate-400 line-through">
+                      {formatMYR(compareAtPrice)}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold">
+                      省 {discount}%
+                    </span>
+                  </>
+                )}
+                <span className="ml-auto text-xs text-slate-500">
+                  库存 {effectiveStock} 件
+                </span>
+              </div>
             </div>
 
             {variants.length > 0 && (
@@ -463,24 +560,30 @@ export default function ProductDetailPage() {
                 <div className="flex flex-wrap gap-2">
                   {variants.map((v) => {
                     const activeVar = selectedVariant?.id === v.id;
+                    const varOos = Number(v.stock_qty || 0) <= 0;
                     return (
                       <button
                         key={v.id}
                         type="button"
+                        disabled={varOos}
                         onClick={() => {
                           setSelectedVariant(v);
+                          setQty((prev) => Math.min(prev, Math.max(1, Number(v.stock_qty || 1))));
                           if (v.image_url) {
                             setShowVideo(false);
                             setActiveImage(v.image_url);
                           }
                         }}
                         className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition ${
-                          activeVar
-                            ? 'border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500/20'
-                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                          varOos
+                            ? 'border-slate-200 bg-slate-100 text-slate-400 line-through cursor-not-allowed'
+                            : activeVar
+                              ? 'border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500/20'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
                         }`}
                       >
                         {v.option_value} · {formatMYR(v.price_myr)}
+                        {varOos ? ` (${t('outOfStock')})` : ''}
                       </button>
                     );
                   })}
@@ -539,6 +642,12 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
+            {actionError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                {actionError}
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row gap-3">
               <button
                 type="button"
@@ -548,7 +657,7 @@ export default function ProductDetailPage() {
               >
                 {addedFeedback ? (
                   <>
-                    <Check className="w-4 h-4" /> {t('copied')}
+                    <Check className="w-4 h-4" /> {t('addedToCart')}
                   </>
                 ) : (
                   <>
@@ -717,8 +826,20 @@ export default function ProductDetailPage() {
                   />
                 </label>
                 {reviewMedia.map((m, idx) => (
-                  <span key={idx} className="text-[11px] px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                  <span
+                    key={idx}
+                    className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-slate-200 text-slate-700"
+                  >
                     {m.type === 'video' ? '视频' : '图片'}#{idx + 1}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReviewMedia((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="text-slate-500 hover:text-rose-600"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
                   </span>
                 ))}
               </div>
@@ -733,14 +854,45 @@ export default function ProductDetailPage() {
           </form>
         )}
 
-        {/* Reviews List */}
-        {reviews.length === 0 ? (
+        {/* Reviews Filter & List */}
+        {reviews.length > 0 && (
+          <div className="flex flex-wrap gap-2 text-xs">
+            {[
+              { id: 'all', label: `全部 (${reviews.length})` },
+              {
+                id: '5',
+                label: `5星好评 (${reviews.filter((r) => Number(r.rating) === 5).length})`,
+              },
+              {
+                id: 'media',
+                label: `有图/视频 (${reviews.filter((r) => Array.isArray(r.media_urls) && r.media_urls.length > 0).length})`,
+              },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setReviewFilter(tab.id)}
+                className={`px-3 py-1 rounded-full font-semibold transition ${
+                  reviewFilter === tab.id
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {filteredReviews.length === 0 ? (
           <div className="py-8 text-center text-xs text-slate-500">
-            暂无买家评价，购买后即可成为首位评价的买家。
+            {reviews.length === 0
+              ? '暂无买家评价，购买后即可成为首位评价的买家。'
+              : '该筛选条件下暂无评价。'}
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {reviews.map((rev) => (
+            {filteredReviews.map((rev) => (
               <div key={rev.id} className="py-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -826,6 +978,17 @@ export default function ProductDetailPage() {
           </div>
         )}
       </section>
+
+      {relatedProducts.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="text-lg font-bold text-slate-900">{t('relatedProducts')}</h2>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {relatedProducts.map((rp) => (
+              <ProductCard key={rp.id} product={rp} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

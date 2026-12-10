@@ -16,6 +16,7 @@ export default function BuyerAfterSalesPage() {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState(null);
   const [noteByReq, setNoteByReq] = useState({});
 
   const load = useCallback(async () => {
@@ -37,22 +38,28 @@ export default function BuyerAfterSalesPage() {
 
   const handleEscalate = async (reqId) => {
     setError('');
+    setBusyId(reqId);
     try {
       await buyerEscalateAfterSales(reqId, noteByReq[reqId] || '买家申请平台仲裁核查');
       await load();
     } catch (err) {
       setError(err.message || '发起平台仲裁失败');
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleCancel = async (reqId) => {
     if (!window.confirm('确定撤销此售后申请吗？')) return;
     setError('');
+    setBusyId(reqId);
     try {
       await buyerCancelAfterSales(reqId);
       await load();
     } catch (err) {
       setError(err.message || '撤销失败');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -179,18 +186,20 @@ export default function BuyerAfterSalesPage() {
                         />
                         <button
                           type="button"
+                          disabled={busyId === r.id}
                           onClick={() => handleEscalate(r.id)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold disabled:opacity-50"
                         >
-                          <Gavel className="w-3.5 h-3.5" /> 申请平台仲裁
+                          <Gavel className="w-3.5 h-3.5" /> {busyId === r.id ? '处理中...' : '申请平台仲裁'}
                         </button>
                       </div>
                     )}
                     {canCancel && (
                       <button
                         type="button"
+                        disabled={busyId === r.id}
                         onClick={() => handleCancel(r.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold disabled:opacity-50"
                       >
                         <RotateCcw className="w-3.5 h-3.5" /> 撤销申请
                       </button>

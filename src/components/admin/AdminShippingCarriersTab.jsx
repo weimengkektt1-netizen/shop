@@ -176,6 +176,19 @@ export default function AdminShippingCarriersTab() {
                 />
               </div>
             </div>
+
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">
+                官方物流追踪链接模板（使用 {'{tracking}'} 占位运单号）
+              </label>
+              <input
+                type="url"
+                value={c.tracking_url_template || ''}
+                onChange={(e) => updateLocal(c.id, 'tracking_url_template', e.target.value)}
+                placeholder="例如：https://tracking.pos.com.my/tracking/{tracking}"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono text-[11px]"
+              />
+            </div>
           </div>
         ))}
       </div>

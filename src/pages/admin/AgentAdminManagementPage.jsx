@@ -29,6 +29,8 @@ export default function AgentAdminManagementPage() {
     phone: '',
   });
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState(null);
+  const [modalError, setModalError] = useState('');
   const [walletTarget, setWalletTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [forceDeleteOrders, setForceDeleteOrders] = useState(false);
@@ -71,15 +73,24 @@ export default function AgentAdminManagementPage() {
   }, [teams, search, statusFilter]);
 
   const handleToggle = async (team) => {
+    const nextStatus = team.status === 'active' ? 'suspended' : 'active';
+    if (
+      nextStatus === 'suspended' &&
+      !window.confirm(`确定停用代理团队“${team.name} (${team.code})”及其负责人账号吗？`)
+    ) {
+      return;
+    }
     setError('');
     setNotice('');
-    const nextStatus = team.status === 'active' ? 'suspended' : 'active';
+    setTogglingId(team.id);
     try {
       await toggleScopedAccountStatus(team.agent_admin_id, nextStatus);
       setNotice(`已更新代理团队“${team.name}”状态。`);
       await load();
     } catch (err) {
       setError(err.message || '操作失败');
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -93,6 +104,7 @@ export default function AgentAdminManagementPage() {
       full_name: team.profiles?.full_name || '',
       phone: team.profiles?.phone || '',
     });
+    setModalError('');
     setError('');
   };
 
@@ -100,6 +112,7 @@ export default function AgentAdminManagementPage() {
     e.preventDefault();
     if (!editingTeam) return;
     setSaving(true);
+    setModalError('');
     setError('');
     setNotice('');
     try {
@@ -114,7 +127,7 @@ export default function AgentAdminManagementPage() {
       setNotice('代理团队与负责人资料已更新。');
       await load();
     } catch (err) {
-      setError(err.message || '保存代理团队信息失败');
+      setModalError(err.message || '保存代理团队信息失败');
     } finally {
       setSaving(false);
     }
@@ -123,6 +136,7 @@ export default function AgentAdminManagementPage() {
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    setModalError('');
     setError('');
     setNotice('');
     try {
@@ -137,7 +151,7 @@ export default function AgentAdminManagementPage() {
       setForceDeleteOrders(false);
       await load();
     } catch (err) {
-      setError(err.message || '删除代理失败');
+      setModalError(err.message || '删除代理失败');
     } finally {
       setDeleting(false);
     }
@@ -280,8 +294,9 @@ export default function AgentAdminManagementPage() {
                         </button>
                         <button
                           type="button"
+                          disabled={togglingId === t.id}
                           onClick={() => handleToggle(t)}
-                          className={`px-2.5 py-1.5 rounded-lg font-semibold ${
+                          className={`px-2.5 py-1.5 rounded-lg font-semibold disabled:opacity-50 ${
                             t.status === 'active'
                               ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
                               : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -294,6 +309,7 @@ export default function AgentAdminManagementPage() {
                           onClick={() => {
                             setDeleteTarget(t);
                             setForceDeleteOrders(false);
+                            setModalError('');
                             setError('');
                           }}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 font-semibold"
@@ -327,6 +343,12 @@ export default function AgentAdminManagementPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                {modalError}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -445,6 +467,12 @@ export default function AgentAdminManagementPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                {modalError}
+              </div>
+            )}
 
             <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-1.5 text-slate-600">
               <div>· 原旗下商家数量：<strong>{deleteTarget.merchantCount} 家</strong>（删除后将自动转为「平台直营」，不会误删商家商品与订单）</div>

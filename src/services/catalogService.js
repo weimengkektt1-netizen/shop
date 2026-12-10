@@ -100,7 +100,8 @@ export async function fetchProducts({
     .limit(limit);
 
   if (search.trim()) {
-    query = query.ilike('name', `%${search.trim()}%`);
+    const safeQ = search.trim().replace(/[,%()]/g, ' ');
+    query = query.or(`name.ilike.%${safeQ}%,description.ilike.%${safeQ}%,sku.ilike.%${safeQ}%`);
   }
   if (minPrice !== '' && !Number.isNaN(Number(minPrice))) {
     query = query.gte('price_myr', Number(minPrice));
@@ -115,7 +116,13 @@ export async function fetchProducts({
       .eq('slug', categorySlug)
       .maybeSingle();
     if (!cat) return [];
-    query = query.eq('category_id', cat.id);
+    const { data: children } = await supabase
+      .from('categories')
+      .select('id')
+      .eq('parent_id', cat.id)
+      .eq('is_active', true);
+    const catIds = [cat.id, ...(children || []).map((c) => c.id)];
+    query = catIds.length > 1 ? query.in('category_id', catIds) : query.eq('category_id', cat.id);
   }
   if (merchantSlug) {
     query = query.eq('merchants.slug', merchantSlug);
@@ -195,6 +202,28 @@ export async function fetchFeaturedMerchants(limit = 8) {
     .select('id, store_name, slug, description, logo_url, banner_url, state, city, status')
     .eq('status', 'active')
     .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function searchMerchants(searchQuery = '', limit = 6) {
+  const q = String(searchQuery || '').trim();
+  if (!q) return [];
+  if (!isSupabaseConfigured || !supabase) {
+    const lower = q.toLowerCase();
+    return PREVIEW_MERCHANTS.filter(
+      (m) =>
+        m.store_name.toLowerCase().includes(lower) ||
+        (m.description || '').toLowerCase().includes(lower)
+    ).slice(0, limit);
+  }
+  const safeQ = q.replace(/[,%()]/g, ' ');
+  const { data, error } = await supabase
+    .from('merchants')
+    .select('id, store_name, slug, description, logo_url, state, city, status')
+    .eq('status', 'active')
+    .or(`store_name.ilike.%${safeQ}%,description.ilike.%${safeQ}%`)
     .limit(limit);
   if (error) throw error;
   return data || [];

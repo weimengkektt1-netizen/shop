@@ -11,14 +11,17 @@ export default function MerchantOverviewPage() {
   const { merchantInfo } = useAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!merchantInfo?.id) {
       setLoading(false);
       return;
     }
+    setError('');
     fetchMerchantDashboardStats(merchantInfo.id)
       .then(setStats)
+      .catch((err) => setError(err.message || '加载店铺经营统计失败'))
       .finally(() => setLoading(false));
   }, [merchantInfo?.id]);
 
@@ -46,6 +49,12 @@ export default function MerchantOverviewPage() {
           + 发布新商品
         </Link>
       </div>
+
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+          {error}
+        </div>
+      )}
 
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

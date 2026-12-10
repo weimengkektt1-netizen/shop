@@ -9,9 +9,14 @@ export default function MerchantAnalyticsPage() {
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!merchantInfo?.id) return;
+    if (!merchantInfo?.id) {
+      setLoading(false);
+      return;
+    }
+    setError('');
     Promise.all([
       fetchMerchantOrders(merchantInfo.id),
       fetchMerchantProducts(merchantInfo.id),
@@ -20,6 +25,7 @@ export default function MerchantAnalyticsPage() {
         setOrders(ordList);
         setProducts(prodList);
       })
+      .catch((err) => setError(err.message || '加载店铺数据分析失败'))
       .finally(() => setLoading(false));
   }, [merchantInfo?.id]);
 
@@ -29,6 +35,11 @@ export default function MerchantAnalyticsPage() {
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+          {error}
+        </div>
+      )}
       <SalesAnalyticsPanel orders={orders} title="本店销售数据分析" />
 
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-card">

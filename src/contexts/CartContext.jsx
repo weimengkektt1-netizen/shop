@@ -69,28 +69,34 @@ export function CartProvider({ children }) {
 
       setCartId(cartRow.id);
 
-      // Merge any guest cart items upon login
+      // Merge any guest cart items upon login (variant-aware)
       const guestItems = loadGuestCart();
       if (guestItems.length > 0) {
         for (const gItem of guestItems) {
           if (!gItem.product_id) continue;
-          const { data: existing } = await supabase
+          const gVariantId = gItem.variant_id || null;
+          let existingQuery = supabase
             .from('cart_items')
             .select('id, quantity')
             .eq('cart_id', cartRow.id)
-            .eq('product_id', gItem.product_id)
-            .maybeSingle();
+            .eq('product_id', gItem.product_id);
+          existingQuery = gVariantId
+            ? existingQuery.eq('variant_id', gVariantId)
+            : existingQuery.is('variant_id', null);
+          const { data: existing } = await existingQuery.maybeSingle();
 
           if (existing) {
             await supabase
               .from('cart_items')
-              .update({ quantity: existing.quantity + gItem.quantity })
+              .update({ quantity: existing.quantity + (gItem.quantity || 1) })
               .eq('id', existing.id);
           } else {
             await supabase.from('cart_items').insert({
               cart_id: cartRow.id,
               product_id: gItem.product_id,
-              quantity: gItem.quantity,
+              variant_id: gVariantId,
+              variant_label: gItem.variant_label || '',
+              quantity: gItem.quantity || 1,
             });
           }
         }
@@ -171,7 +177,11 @@ export function CartProvider({ children }) {
       const variantLabel = variant
         ? `${variant.option_name || '规格'}: ${variant.option_value}`
         : '';
-      const effectiveStock = Math.max(1, variant?.stock_qty ?? product.stock_qty ?? 99);
+      const rawStock = variant?.stock_qty ?? product?.stock_qty;
+      if (rawStock !== undefined && rawStock !== null && Number(rawStock) <= 0) {
+        throw new Error('该商品或所选规格目前库存不足');
+      }
+      const effectiveStock = Math.max(1, Number(rawStock ?? 99));
 
       if (isSupabaseConfigured && isAuthenticated && user && cartId) {
         const existing = items.find(
@@ -180,6 +190,7 @@ export function CartProvider({ children }) {
         const nextQty = (existing?.quantity || 0) + qty;
         const maxQty = Math.min(nextQty, effectiveStock);
 
+        let targetRowId = existing?.id || null;
         if (existing) {
           const { error } = await supabase
             .from('cart_items')
@@ -187,14 +198,27 @@ export function CartProvider({ children }) {
             .eq('id', existing.id);
           if (error) throw error;
         } else {
-          const { error } = await supabase.from('cart_items').insert({
-            cart_id: cartId,
-            product_id: product.id,
-            variant_id: variantId,
-            variant_label: variantLabel,
-            quantity: maxQty,
-          });
+          const { data: inserted, error } = await supabase
+            .from('cart_items')
+            .insert({
+              cart_id: cartId,
+              product_id: product.id,
+              variant_id: variantId,
+              variant_label: variantLabel,
+              quantity: maxQty,
+            })
+            .select('id')
+            .single();
           if (error) throw error;
+          targetRowId = inserted?.id || null;
+        }
+        if (targetRowId) {
+          setUnselectedKeys((prev) => {
+            if (!prev.includes(targetRowId)) return prev;
+            const next = prev.filter((k) => k !== targetRowId);
+            persistUnselected(next);
+            return next;
+          });
         }
         try {
           await supabase.rpc('track_product_cart_add', { p_product_id: product.id });
@@ -202,29 +226,44 @@ export function CartProvider({ children }) {
           // non-blocking analytics counter
         }
         await fetchDbCart();
-        return;
+        return targetRowId;
       }
 
-      // Guest or offline UI preview cart
+      // Guest or offline UI preview cart (variant-aware)
+      const guestRowId = `guest-${product.id}-${variantId || 'base'}`;
+      const guestProductSnapshot = {
+        ...product,
+        price_myr: variant?.price_myr ?? product.price_myr,
+        stock_qty: effectiveStock,
+        weight_grams: variant?.weight_grams ?? product.weight_grams,
+        variant_label: variantLabel,
+      };
       setItems((prev) => {
-        const existing = prev.find((i) => i.product_id === product.id);
+        const existing = prev.find(
+          (i) =>
+            i.id === guestRowId ||
+            (i.product_id === product.id && (i.variant_id || null) === variantId)
+        );
         let next;
         if (existing) {
           next = prev.map((i) =>
-            i.product_id === product.id
+            i.id === existing.id
               ? {
                   ...i,
-                  quantity: Math.min(i.quantity + qty, Math.max(1, product.stock_qty ?? 99)),
+                  quantity: Math.min(i.quantity + qty, effectiveStock),
+                  product: guestProductSnapshot,
                 }
               : i
           );
         } else {
           next = [
             {
-              id: `guest-${product.id}`,
+              id: guestRowId,
               product_id: product.id,
-              quantity: Math.min(qty, Math.max(1, product.stock_qty ?? 99)),
-              product,
+              variant_id: variantId,
+              variant_label: variantLabel,
+              quantity: Math.min(qty, effectiveStock),
+              product: guestProductSnapshot,
             },
             ...prev,
           ];
@@ -232,15 +271,22 @@ export function CartProvider({ children }) {
         saveGuestCart(next);
         return next;
       });
+      setUnselectedKeys((prev) => {
+        if (!prev.includes(guestRowId)) return prev;
+        const next = prev.filter((k) => k !== guestRowId);
+        persistUnselected(next);
+        return next;
+      });
+      return guestRowId;
     },
-    [isAuthenticated, user, cartId, items, fetchDbCart, saveGuestCart]
+    [isAuthenticated, user, cartId, items, fetchDbCart, saveGuestCart, persistUnselected]
   );
 
   const updateQuantity = useCallback(
-    async (productId, nextQty) => {
+    async (itemKey, nextQty) => {
       const qty = Math.max(1, Number(nextQty) || 1);
       if (isSupabaseConfigured && isAuthenticated && cartId) {
-        const target = items.find((i) => i.id === productId || i.product_id === productId);
+        const target = items.find((i) => i.id === itemKey || i.product_id === itemKey);
         if (!target) return;
         const capped = Math.min(qty, Math.max(1, target.product?.stock_qty ?? 99));
         const { error } = await supabase
@@ -254,7 +300,7 @@ export function CartProvider({ children }) {
 
       setItems((prev) => {
         const next = prev.map((i) =>
-          i.product_id === productId
+          i.id === itemKey || i.product_id === itemKey
             ? { ...i, quantity: Math.min(qty, Math.max(1, i.product?.stock_qty ?? 99)) }
             : i
         );
@@ -266,9 +312,9 @@ export function CartProvider({ children }) {
   );
 
   const removeFromCart = useCallback(
-    async (productId) => {
+    async (itemKey) => {
       if (isSupabaseConfigured && isAuthenticated && cartId) {
-        const target = items.find((i) => i.id === productId || i.product_id === productId);
+        const target = items.find((i) => i.id === itemKey || i.product_id === itemKey);
         if (!target) return;
         const { error } = await supabase.from('cart_items').delete().eq('id', target.id);
         if (error) throw error;
@@ -277,7 +323,7 @@ export function CartProvider({ children }) {
       }
 
       setItems((prev) => {
-        const next = prev.filter((i) => i.product_id !== productId);
+        const next = prev.filter((i) => i.id !== itemKey && i.product_id !== itemKey);
         saveGuestCart(next);
         return next;
       });
@@ -307,6 +353,16 @@ export function CartProvider({ children }) {
       return Boolean(key) && !unselectedSet.has(key);
     },
     [unselectedSet]
+  );
+
+  const selectOnlyItem = useCallback(
+    (rowKey) => {
+      if (!rowKey) return;
+      const others = items.map(getItemRowKey).filter((k) => k && k !== rowKey);
+      setUnselectedKeys(others);
+      persistUnselected(others);
+    },
+    [items, persistUnselected]
   );
 
   const toggleSelectItem = useCallback(
@@ -444,6 +500,7 @@ export function CartProvider({ children }) {
     selectedGroupedByMerchant,
     isAllSelected,
     isItemSelected,
+    selectOnlyItem,
     toggleSelectItem,
     toggleSelectMerchant,
     toggleSelectAll,

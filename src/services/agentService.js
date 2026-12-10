@@ -43,7 +43,9 @@ export async function fetchAgentTeamOverview(teamId) {
 
   const merchantList = merchants || [];
   const orderList = orders || [];
-  const validOrders = orderList.filter((o) => o.order_status !== 'cancelled');
+  const validOrders = orderList.filter(
+    (o) => !['cancelled', 'refunded', 'pending'].includes(o.order_status)
+  );
   const totalSalesMYR = validOrders.reduce((s, o) => s + Number(o.total_myr || 0), 0);
 
   return {
@@ -131,7 +133,8 @@ export async function fetchTeamOrders(teamId) {
     .select(
       `
       *,
-      merchants ( id, store_name )
+      merchants ( id, store_name, slug ),
+      order_items ( id, product_name_snapshot, variant_label, quantity, line_total_myr )
     `
     )
     .eq('agent_team_id', teamId)

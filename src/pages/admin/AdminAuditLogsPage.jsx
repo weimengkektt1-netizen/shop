@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LogIn, RefreshCw, Search, ShieldAlert } from 'lucide-react';
+import { Download, LogIn, RefreshCw, Search, ShieldAlert } from 'lucide-react';
 import {
   fetchAdminAuditLogs,
   fetchAllLoginLogsAdmin,
 } from '../../services/adminService.js';
+import { downloadCSVFile } from '../../services/csvProductService.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
 import { formatDateTimeMY } from '../../lib/formatters.js';
 
@@ -12,10 +13,13 @@ export default function AdminAuditLogsPage() {
   const [logs, setLogs] = useState([]);
   const [loginLogs, setLoginLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('all');
 
   const load = async () => {
     setLoading(true);
+    setError('');
     try {
       const [auditList, loginList] = await Promise.all([
         fetchAdminAuditLogs(120),
@@ -23,6 +27,8 @@ export default function AdminAuditLogsPage() {
       ]);
       setLogs(auditList);
       setLoginLogs(loginList);
+    } catch (err) {
+      setError(err.message || '加载安全审计日志失败');
     } finally {
       setLoading(false);
     }
@@ -52,20 +58,56 @@ export default function AdminAuditLogsPage() {
 
   const filteredLogins = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return loginLogs;
     return loginLogs.filter((l) => {
-      const hay = [
-        l.email,
-        l.role,
-        l.profile?.full_name,
-        l.user_agent,
-      ]
+      if (roleFilter !== 'all' && l.role !== roleFilter) return false;
+      if (!q) return true;
+      const hay = [l.email, l.role, l.profile?.full_name, l.user_agent]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [loginLogs, search]);
+  }, [loginLogs, search, roleFilter]);
+
+  const handleExportCsv = () => {
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    if (tab === 'audit') {
+      const headers = ['时间', '管理员', '邮箱', '动作', '目标类型', '摘要'];
+      const rows = filtered.map((l) =>
+        [
+          formatDateTimeMY(l.created_at),
+          l.adminProfile?.full_name || 'Super Admin',
+          l.adminProfile?.email || '',
+          l.action,
+          l.target_type,
+          l.summary,
+        ]
+          .map(esc)
+          .join(',')
+      );
+      downloadCSVFile(
+        `admin-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`,
+        `\uFEFF${headers.map(esc).join(',')}\r\n${rows.join('\r\n')}`
+      );
+    } else {
+      const headers = ['登录时间', '姓名', '邮箱', '角色', '客户端'];
+      const rows = filteredLogins.map((l) =>
+        [
+          formatDateTimeMY(l.created_at),
+          l.profile?.full_name || '',
+          l.email || l.profile?.email || '',
+          ROLE_LABELS[l.role] || l.role,
+          l.user_agent || '',
+        ]
+          .map(esc)
+          .join(',')
+      );
+      downloadCSVFile(
+        `platform-login-logs-${new Date().toISOString().slice(0, 10)}.csv`,
+        `\uFEFF${headers.map(esc).join(',')}\r\n${rows.join('\r\n')}`
+      );
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -102,6 +144,13 @@ export default function AdminAuditLogsPage() {
           </div>
           <button
             type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"
+          >
+            <Download className="w-3.5 h-3.5" /> 导出 CSV
+          </button>
+          <button
+            type="button"
             onClick={load}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
           >
@@ -110,8 +159,14 @@ export default function AdminAuditLogsPage() {
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card text-xs">
-        <div className="relative">
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+          {error}
+        </div>
+      )}
+
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card flex flex-wrap items-center gap-3 text-xs">
+        <div className="relative flex-1 min-w-[220px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -125,6 +180,20 @@ export default function AdminAuditLogsPage() {
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
           />
         </div>
+        {tab === 'logins' && (
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+          >
+            <option value="all">全部角色</option>
+            {Object.entries(ROLE_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {loading ? (

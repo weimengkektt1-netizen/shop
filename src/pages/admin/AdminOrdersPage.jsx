@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Bot,
   CheckCircle2,
   ClipboardCheck,
+  CreditCard,
   Download,
+  ExternalLink,
   Flag,
   MapPin,
   Package,
@@ -19,6 +22,11 @@ import {
   processOrderAdmin,
   runOrderAutomationAdmin,
 } from '../../services/adminService.js';
+import { fetchPaymentTransactionForOrder } from '../../services/orderService.js';
+import {
+  buildCarrierTrackingUrl,
+  fetchAllShippingCarriersAdmin,
+} from '../../services/logisticsService.js';
 import {
   ADMIN_AUDIT_STATUS_LABELS,
   MY_COURIERS,
@@ -51,10 +59,13 @@ export default function AdminOrdersPage() {
 
   // Detail & Audit Modal state
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [orderPaymentTx, setOrderPaymentTx] = useState(null);
+  const [carriers, setCarriers] = useState([]);
   const [auditNote, setAuditNote] = useState('');
   const [draftStatus, setDraftStatus] = useState('');
   const [draftCourier, setDraftCourier] = useState('');
   const [draftTracking, setDraftTracking] = useState('');
+  const [modalError, setModalError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Automation lifecycle inspection state
@@ -63,16 +74,25 @@ export default function AdminOrdersPage() {
   const [autoSummary, setAutoSummary] = useState(null);
   const [runningAuto, setRunningAuto] = useState(false);
 
+  const courierOptions = useMemo(() => {
+    const set = new Set();
+    carriers.forEach((c) => c?.name && set.add(c.name));
+    MY_COURIERS.forEach((c) => set.add(c));
+    return Array.from(set);
+  }, [carriers]);
+
   const load = async () => {
     setLoading(true);
     setError('');
     try {
-      const [list, summary] = await Promise.all([
+      const [list, summary, carrierList] = await Promise.all([
         fetchAllOrdersAdmin(),
         fetchOrderAutomationSummaryAdmin(unpaidHours, autoConfirmDays).catch(() => null),
+        fetchAllShippingCarriersAdmin().catch(() => []),
       ]);
       setOrders(list);
       setAutoSummary(summary);
+      setCarriers(carrierList);
       if (selectedOrder) {
         const refreshed = list.find((o) => o.id === selectedOrder.id) || null;
         if (refreshed) openModal(refreshed);
@@ -87,6 +107,15 @@ export default function AdminOrdersPage() {
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchOrderAutomationSummaryAdmin(unpaidHours, autoConfirmDays)
+        .then(setAutoSummary)
+        .catch(() => {});
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [unpaidHours, autoConfirmDays]);
 
   const teamOptions = useMemo(() => {
     const map = new Map();
@@ -151,11 +180,16 @@ export default function AdminOrdersPage() {
 
   const openModal = (order) => {
     setSelectedOrder(order);
+    setOrderPaymentTx(null);
     setAuditNote(order.admin_audit_note || '');
     setDraftStatus(order.order_status);
-    setDraftCourier(order.courier_name || MY_COURIERS[0]);
+    setDraftCourier(order.courier_name || courierOptions[0] || MY_COURIERS[0]);
     setDraftTracking(order.tracking_number || '');
+    setModalError('');
     setError('');
+    fetchPaymentTransactionForOrder(order.id)
+      .then(setOrderPaymentTx)
+      .catch(() => {});
   };
 
   const handleAction = async (orderId, action, extra = {}) => {
@@ -165,8 +199,15 @@ export default function AdminOrdersPage() {
     ) {
       return;
     }
+    if (
+      action === 'mark_refunded' &&
+      !window.confirm('确认已向买家完成真实退款并标记该订单为「已退款」？')
+    ) {
+      return;
+    }
     setSubmitting(true);
     setError('');
+    setModalError('');
     setNotice('');
     try {
       await processOrderAdmin(orderId, {
@@ -179,7 +220,9 @@ export default function AdminOrdersPage() {
       setNotice('订单操作已保存并同步至数据库。');
       await load();
     } catch (err) {
-      setError(err.message || '执行订单审核操作失败');
+      const msg = err.message || '执行订单审核操作失败';
+      setError(msg);
+      if (selectedOrder) setModalError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -238,11 +281,20 @@ export default function AdminOrdersPage() {
     const a = document.createElement('a');
     a.href = url;
     a.download = `myyoupin-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
   const handleRunAutomation = async () => {
+    if (
+      !window.confirm(
+        `确认立即执行全站自动化巡检？\n• 将自动关闭超 ${unpaidHours} 小时未付款订单并退还库存\n• 将自动确认发货满 ${autoConfirmDays} 天的订单并触发分账结算`
+      )
+    ) {
+      return;
+    }
     setRunningAuto(true);
     setError('');
     setNotice('');
@@ -636,10 +688,72 @@ export default function AdminOrdersPage() {
               </div>
             </div>
 
+            {/* Linked Payment Transaction & Proof Slip */}
+            {orderPaymentTx && (
+              <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold text-emerald-900 flex items-center gap-1.5">
+                    <CreditCard className="w-4 h-4 text-emerald-600" />
+                    关联收款单：{orderPaymentTx.payment_ref}（状态：{orderPaymentTx.status}）
+                  </div>
+                  <Link
+                    to="/admin/finance?tab=payments"
+                    className="inline-flex items-center gap-1 text-emerald-700 hover:underline font-semibold"
+                  >
+                    前往收款核验中心 <ExternalLink className="w-3 h-3" />
+                  </Link>
+                </div>
+                {orderPaymentTx.proof_note && (
+                  <div className="text-slate-700">转账备注：{orderPaymentTx.proof_note}</div>
+                )}
+                {orderPaymentTx.proof_url && (
+                  <a
+                    href={orderPaymentTx.proof_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 p-2 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400"
+                  >
+                    <img
+                      src={orderPaymentTx.proof_url}
+                      alt="买家转账截图"
+                      className="w-12 h-12 rounded-lg object-cover border"
+                    />
+                    <span className="font-semibold text-emerald-800">
+                      点击查看买家上传的付款凭证大图
+                    </span>
+                  </a>
+                )}
+              </div>
+            )}
+
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                {modalError}
+              </div>
+            )}
+
             {/* Logistics & Order Status Override */}
             <div className="p-4 rounded-2xl border border-slate-200 space-y-3 text-xs">
-              <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                <Truck className="w-4 h-4 text-indigo-600" /> 物流与状态调节（支持平台介入）
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                  <Truck className="w-4 h-4 text-indigo-600" /> 物流与状态调节（支持平台介入）
+                </div>
+                {(() => {
+                  const matched = carriers.find(
+                    (c) => c.code === selectedOrder.courier_code || c.name === draftCourier
+                  );
+                  const url = buildCarrierTrackingUrl(matched, draftTracking);
+                  return url ? (
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-indigo-600 hover:underline font-semibold"
+                    >
+                      查询物流轨迹 <ExternalLink className="w-3 h-3" />
+                    </a>
+                  ) : null;
+                })()}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
@@ -663,7 +777,7 @@ export default function AdminOrdersPage() {
                     onChange={(e) => setDraftCourier(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                   >
-                    {MY_COURIERS.map((c) => (
+                    {courierOptions.map((c) => (
                       <option key={c} value={c}>
                         {c}
                       </option>
@@ -738,7 +852,8 @@ export default function AdminOrdersPage() {
                     <XCircle className="w-4 h-4" /> 驳回并取消（退库存）
                   </button>
                   {(selectedOrder.payment_status === 'refund_pending' ||
-                    selectedOrder.order_status === 'cancelled') &&
+                    (selectedOrder.order_status === 'cancelled' &&
+                      selectedOrder.payment_status === 'paid')) &&
                     selectedOrder.payment_status !== 'refunded' && (
                       <button
                         type="button"

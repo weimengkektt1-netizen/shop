@@ -522,7 +522,7 @@ export default function HomePage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="px-2.5 py-1 rounded-full bg-rose-500 text-white text-xs font-bold">
-                {t('flashSale')}
+                HOT
               </span>
               <h2 className="text-xl font-bold text-slate-900">{t('flashSale')}</h2>
             </div>
@@ -537,7 +537,7 @@ export default function HomePage() {
             {flashSales
               .flatMap((promo) =>
                 (promo.promotion_items || [])
-                  .filter((it) => it.products)
+                  .filter((it) => it.products && it.products.status === 'active')
                   .map((it) => ({
                     ...it,
                     promoTitle: promo.title,
@@ -549,36 +549,46 @@ export default function HomePage() {
                 <Link
                   key={item.id}
                   to={`/products/${item.products.slug || item.product_id}`}
-                  className="bg-white border border-rose-200 rounded-2xl p-4 shadow-card hover:shadow-card-hover transition space-y-2"
+                  className="bg-white border border-rose-200 rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover transition flex flex-col"
                 >
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 font-bold">
+                  <div className="aspect-[4/3] bg-slate-100 overflow-hidden relative">
+                    <img
+                      src={getPrimaryProductImage(item.products)}
+                      alt={item.products.name}
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src =
+                          'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80';
+                      }}
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold shadow">
                       {item.promoTitle}
                     </span>
-                    <span className="text-slate-400">
-                      截止 {new Date(item.endsAt).toLocaleDateString('zh-MY')}
-                    </span>
                   </div>
-                  <div className="text-sm font-bold text-slate-900 line-clamp-2">
-                    {item.products.name}
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-lg font-extrabold text-rose-600">
-                      {formatMYR(item.promo_price_myr)}
-                    </span>
-                    <span className="text-xs text-slate-400 line-through">
-                      {formatMYR(item.products.price_myr)}
-                    </span>
-                  </div>
-                  {(() => {
-                    const salesInfo = getSalesDisplayInfo(item.products);
-                    if (!salesInfo.enabled) return null;
-                    return (
-                      <div className="text-[11px] text-slate-500">
-                        已售 {salesInfo.count}
+                  <div className="p-3.5 space-y-1.5 flex-1 flex flex-col justify-between">
+                    <div className="text-sm font-bold text-slate-900 line-clamp-2">
+                      {item.products.name}
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-lg font-extrabold text-rose-600">
+                          {formatMYR(item.promo_price_myr)}
+                        </span>
+                        <span className="text-xs text-slate-400 line-through">
+                          {formatMYR(item.products.price_myr)}
+                        </span>
                       </div>
-                    );
-                  })()}
+                      <div className="flex items-center justify-between text-[11px] text-slate-400">
+                        <span>截止 {new Date(item.endsAt).toLocaleDateString('zh-MY')}</span>
+                        {(() => {
+                          const salesInfo = getSalesDisplayInfo(item.products);
+                          return salesInfo.enabled ? <span>{t('soldCountText', { count: salesInfo.count })}</span> : null;
+                        })()}
+                      </div>
+                    </div>
+                  </div>
                 </Link>
               ))}
           </div>
@@ -660,7 +670,7 @@ export default function HomePage() {
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">精选认证店铺</h2>
+            <h2 className="text-xl font-bold text-slate-900">{t('featuredStores')}</h2>
             <p className="text-xs text-slate-500 mt-0.5">来自马来西亚各地的优质直营好店</p>
           </div>
         </div>

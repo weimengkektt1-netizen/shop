@@ -2,22 +2,33 @@ import { useMemo } from 'react';
 import { formatMYR } from '../../lib/formatters.js';
 import { ORDER_STATUS_LABELS } from '../../lib/constants.js';
 
+function toMalaysiaDateKey(dateInput) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(
+      new Date(dateInput)
+    );
+  } catch {
+    return '';
+  }
+}
+
 export default function SalesAnalyticsPanel({ orders = [], title = '销售趋势与订单分析 (MYR)' }) {
   const summary = useMemo(() => {
-    const valid = orders.filter((o) => o.order_status !== 'cancelled');
+    const valid = orders.filter(
+      (o) => !['cancelled', 'refunded', 'pending'].includes(o.order_status)
+    );
     const totalSales = valid.reduce((s, o) => s + Number(o.total_myr || 0), 0);
     const avgOrder = valid.length > 0 ? totalSales / valid.length : 0;
 
-    // Group last 7 days
+    // Group last 7 days in Malaysia timezone (MYT / UTC+8)
     const dailyMap = new Map();
     for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
-      dailyMap.set(key, 0);
+      const d = new Date(Date.now() - i * 24 * 3600 * 1000);
+      const key = toMalaysiaDateKey(d);
+      if (key) dailyMap.set(key, 0);
     }
     for (const o of valid) {
-      const key = String(o.created_at || '').slice(0, 10);
+      const key = toMalaysiaDateKey(o.created_at);
       if (dailyMap.has(key)) {
         dailyMap.set(key, dailyMap.get(key) + Number(o.total_myr || 0));
       }

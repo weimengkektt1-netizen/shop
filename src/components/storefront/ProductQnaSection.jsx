@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { HelpCircle, Send } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { formatDateTimeMY } from '../../lib/formatters.js';
@@ -10,6 +11,7 @@ import {
 
 export default function ProductQnaSection({ productId, merchantId }) {
   const { user, isAuthenticated, profile, merchantInfo } = useAuth();
+  const location = useLocation();
   const [questions, setQuestions] = useState([]);
   const [newQ, setNewQ] = useState('');
   const [replyByQid, setReplyByQid] = useState({});
@@ -91,7 +93,7 @@ export default function ProductQnaSection({ productId, merchantId }) {
         </div>
       )}
 
-      {isAuthenticated && (
+      {isAuthenticated ? (
         <form onSubmit={handleAsk} className="flex gap-2">
           <input
             type="text"
@@ -108,6 +110,17 @@ export default function ProductQnaSection({ productId, merchantId }) {
             <Send className="w-3.5 h-3.5" /> 我要提问
           </button>
         </form>
+      ) : (
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs text-slate-600">
+          <span>有疑问想问商家？登录后即可发起商品提问。</span>
+          <Link
+            to="/login"
+            state={{ from: `${location.pathname}${location.search}` }}
+            className="px-3 py-1.5 rounded-lg bg-brand-500 text-white font-semibold hover:bg-brand-600"
+          >
+            登录后提问
+          </Link>
+        </div>
       )}
 
       {questions.length === 0 ? (

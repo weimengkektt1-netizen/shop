@@ -30,12 +30,12 @@ export async function uploadAfterSalesEvidence(userId, file) {
   const client = assertSupabaseConfigured();
   const { ext, isVideo } = validateMediaUpload(file);
   if (isVideo) throw new Error('售后凭证图片请上传 JPG/PNG/WebP/GIF 格式');
-  const path = `${userId}/rma-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const path = `${userId}/after-sales/rma-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await client.storage
-    .from('merchant-assets')
+    .from('payment-proofs')
     .upload(path, file, { upsert: true, contentType: file.type });
   if (error) throw error;
-  const { data } = client.storage.from('merchant-assets').getPublicUrl(path);
+  const { data } = client.storage.from('payment-proofs').getPublicUrl(path);
   return data.publicUrl;
 }
 

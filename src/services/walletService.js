@@ -11,6 +11,7 @@ export const WALLET_TX_LABELS = {
   freeze: '资金冻结',
   unfreeze: '资金解冻',
   settlement: '商家货款结算',
+  commission: '代理佣金入账',
 };
 
 export const TOPUP_STATUS_LABELS = {

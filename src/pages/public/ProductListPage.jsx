@@ -13,12 +13,24 @@ export default function ProductListPage() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [limit, setLimit] = useState(60);
 
   const selectedCategory = searchParams.get('category') || '';
   const sort = searchParams.get('sort') || 'popular';
   const minPrice = searchParams.get('min') || '';
   const maxPrice = searchParams.get('max') || '';
   const minRating = searchParams.get('rating') || '';
+  const [draftMin, setDraftMin] = useState(minPrice);
+  const [draftMax, setDraftMax] = useState(maxPrice);
+
+  useEffect(() => {
+    setDraftMin(minPrice);
+    setDraftMax(maxPrice);
+  }, [minPrice, maxPrice]);
+
+  useEffect(() => {
+    setLimit(60);
+  }, [selectedCategory, sort, minPrice, maxPrice]);
 
   useEffect(() => {
     fetchActiveCategories().then(setCategories).catch(() => {});
@@ -32,9 +44,13 @@ export default function ProductListPage() {
       sort,
       minPrice,
       maxPrice,
+      limit,
     })
       .then((data) => {
         if (active) setProducts(data);
+      })
+      .catch(() => {
+        if (active) setProducts([]);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -42,7 +58,7 @@ export default function ProductListPage() {
     return () => {
       active = false;
     };
-  }, [selectedCategory, sort, minPrice, maxPrice]);
+  }, [selectedCategory, sort, minPrice, maxPrice, limit]);
 
   const displayedProducts = minRating
     ? products.filter((p) => Number(p.rating_avg || 0) >= Number(minRating))
@@ -126,19 +142,53 @@ export default function ProductListPage() {
                 type="number"
                 min="0"
                 placeholder={t('minPricePh')}
-                value={minPrice}
-                onChange={(e) => updateParam('min', e.target.value)}
+                value={draftMin}
+                onChange={(e) => setDraftMin(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const next = new URLSearchParams(searchParams);
+                    if (draftMin) next.set('min', draftMin);
+                    else next.delete('min');
+                    if (draftMax) next.set('max', draftMax);
+                    else next.delete('max');
+                    setSearchParams(next);
+                  }
+                }}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-brand-500"
               />
               <input
                 type="number"
                 min="0"
                 placeholder={t('maxPricePh')}
-                value={maxPrice}
-                onChange={(e) => updateParam('max', e.target.value)}
+                value={draftMax}
+                onChange={(e) => setDraftMax(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const next = new URLSearchParams(searchParams);
+                    if (draftMin) next.set('min', draftMin);
+                    else next.delete('min');
+                    if (draftMax) next.set('max', draftMax);
+                    else next.delete('max');
+                    setSearchParams(next);
+                  }
+                }}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-brand-500"
               />
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = new URLSearchParams(searchParams);
+                if (draftMin) next.set('min', draftMin);
+                else next.delete('min');
+                if (draftMax) next.set('max', draftMax);
+                else next.delete('max');
+                setSearchParams(next);
+              }}
+              className="mt-2 w-full py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
+            >
+              {t('applyFilter')}
+            </button>
             <div className="mt-3">
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                 {t('ratingFilter')}
@@ -183,10 +233,23 @@ export default function ProductListPage() {
               description={t('noMatchingProductsDesc')}
             />
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-              {displayedProducts.map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {displayedProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+              {products.length >= limit && (
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => setLimit((prev) => prev + 60)}
+                    className="px-6 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-brand-400 text-xs font-semibold text-slate-700 transition"
+                  >
+                    {t('loadMore')}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

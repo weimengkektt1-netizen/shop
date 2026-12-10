@@ -55,11 +55,11 @@ export default function SupportChatPanel({ compact = false, onUnreadChange }) {
 
   const loadMessages = useCallback(
     async (convId) => {
-      if (!convId || !isSupabaseConfigured) return;
+      if (!convId || !isSupabaseConfigured || !user?.id) return;
       try {
         const list = await fetchConversationMessages(convId);
         setMessages(list);
-        await markIncomingMessagesRead(convId, false);
+        await markIncomingMessagesRead(convId, false, user.id);
         setConversations((prev) =>
           prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
         );
@@ -67,7 +67,7 @@ export default function SupportChatPanel({ compact = false, onUnreadChange }) {
         setError(err.message || '加载聊天消息失败');
       }
     },
-    []
+    [user?.id]
   );
 
   useEffect(() => {
@@ -93,7 +93,7 @@ export default function SupportChatPanel({ compact = false, onUnreadChange }) {
       .channel(`buyer-support-${user.id}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'support_messages' },
+        { event: 'INSERT', schema: 'public', table: 'support_messages' },
         (payload) => {
           const convId = payload.new?.conversation_id;
           if (selectedId && convId === selectedId) {
@@ -262,23 +262,41 @@ export default function SupportChatPanel({ compact = false, onUnreadChange }) {
 
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/50">
             {messages.map((m) => {
-              const isAdmin = m.sender_role === 'super_admin';
+              const isMine = m.sender_id === user?.id;
+              const senderLabel = isMine
+                ? '我'
+                : m.sender_role === 'super_admin'
+                  ? '平台官方客服'
+                  : m.sender_role === 'merchant'
+                    ? '入驻店铺客服'
+                    : m.sender_role === 'agent_admin'
+                      ? '代理负责人'
+                      : '对方';
               return (
                 <div
                   key={m.id}
-                  className={`flex flex-col ${isAdmin ? 'items-start' : 'items-end'}`}
+                  className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                 >
                   <div className="text-[10px] text-slate-400 mb-1 px-1">
-                    {isAdmin ? '平台官方客服' : '我'} · {formatDateTimeMY(m.created_at)}
+                    {senderLabel} · {formatDateTimeMY(m.created_at)}
                   </div>
                   <div
-                    className={`max-w-[82%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap ${
-                      isAdmin
-                        ? 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'
-                        : 'bg-brand-500 text-white rounded-tr-sm'
+                    className={`max-w-[82%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed space-y-1.5 whitespace-pre-wrap ${
+                      isMine
+                        ? 'bg-brand-500 text-white rounded-tr-sm'
+                        : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'
                     }`}
                   >
-                    {m.body}
+                    <div>{m.body}</div>
+                    {m.attachment_url && (
+                      <a href={m.attachment_url} target="_blank" rel="noreferrer" className="block">
+                        <img
+                          src={m.attachment_url}
+                          alt="附件图片"
+                          className="max-w-[180px] rounded-lg border border-black/10"
+                        />
+                      </a>
+                    )}
                   </div>
                 </div>
               );

@@ -15,10 +15,14 @@ export default function MerchantAfterSalesPage() {
   const [loading, setLoading] = useState(true);
   const [noteById, setNoteById] = useState({});
   const [amountById, setAmountById] = useState({});
+  const [submittingId, setSubmittingId] = useState(null);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    if (!merchantInfo?.id) return;
+    if (!merchantInfo?.id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const list = await fetchMerchantAfterSales(merchantInfo.id);
@@ -39,18 +43,36 @@ export default function MerchantAfterSalesPage() {
     load();
   }, [load]);
 
-  const handleAction = async (reqId, decision) => {
+  const handleAction = async (reqId, decision, rmaRow) => {
+    const labelMap = {
+      approve_return: '同意退货寄回',
+      approve_refund: '同意退款至买家钱包（立即生效且不可撤回）',
+      approve_exchange: '同意换货补发',
+      reject: '驳回该售后申请',
+    };
+    const parsedAmt =
+      decision === 'approve_refund'
+        ? Number(amountById[reqId] ?? rmaRow?.requested_amount_myr ?? 0)
+        : null;
+    if (decision === 'approve_refund' && (!Number.isFinite(parsedAmt) || parsedAmt <= 0)) {
+      setError('核准退款金额必须大于 RM 0.00。');
+      return;
+    }
+    if (!window.confirm(`确定执行「${labelMap[decision] || decision}」吗？`)) return;
     setError('');
+    setSubmittingId(reqId);
     try {
       await merchantReviewAfterSales({
         requestId: reqId,
         decision,
         note: noteById[reqId] || '',
-        approvedAmountMYR: decision === 'approve_refund' ? amountById[reqId] : null,
+        approvedAmountMYR: parsedAmt,
       });
       await load();
     } catch (err) {
       setError(err.message || '处理售后请求失败');
+    } finally {
+      setSubmittingId(null);
     }
   };
 
@@ -126,6 +148,28 @@ export default function MerchantAfterSalesPage() {
                   </div>
                 )}
 
+                {(r.merchant_note || r.admin_note || Number(r.approved_amount_myr || 0) > 0) && (
+                  <div className="space-y-1.5">
+                    {Number(r.approved_amount_myr || 0) > 0 && (
+                      <div className="text-emerald-700 font-semibold">
+                        实核退款入账：{formatMYR(r.approved_amount_myr)}
+                      </div>
+                    )}
+                    {r.merchant_note && (
+                      <div className="p-2 rounded-lg bg-amber-50 text-amber-900">
+                        <strong>商家处理说明 / 退货地址：</strong>
+                        {r.merchant_note}
+                      </div>
+                    )}
+                    {r.admin_note && (
+                      <div className="p-2 rounded-lg bg-indigo-50 text-indigo-900">
+                        <strong>平台仲裁说明：</strong>
+                        {r.admin_note}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {actionable && (
                   <div className="pt-3 border-t border-slate-100 space-y-2">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -140,7 +184,7 @@ export default function MerchantAfterSalesPage() {
                         <input
                           type="number"
                           step="0.01"
-                          min="0"
+                          min="0.01"
                           max={r.orders?.total_myr || r.requested_amount_myr}
                           value={amountById[r.id] ?? r.requested_amount_myr}
                           onChange={(e) => setAmountById((p) => ({ ...p, [r.id]: e.target.value }))}
@@ -153,8 +197,9 @@ export default function MerchantAfterSalesPage() {
                       {r.request_type === 'return_refund' && r.status === 'pending_merchant' && (
                         <button
                           type="button"
-                          onClick={() => handleAction(r.id, 'approve_return')}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold"
+                          disabled={submittingId === r.id}
+                          onClick={() => handleAction(r.id, 'approve_return', r)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold disabled:opacity-50"
                         >
                           <PackageCheck className="w-3.5 h-3.5" /> 同意退货寄回
                         </button>
@@ -162,8 +207,9 @@ export default function MerchantAfterSalesPage() {
                       {r.request_type !== 'exchange' && (
                         <button
                           type="button"
-                          onClick={() => handleAction(r.id, 'approve_refund')}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                          disabled={submittingId === r.id}
+                          onClick={() => handleAction(r.id, 'approve_refund', r)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" /> 同意退款至买家钱包
                         </button>
@@ -171,16 +217,18 @@ export default function MerchantAfterSalesPage() {
                       {r.request_type === 'exchange' && (
                         <button
                           type="button"
-                          onClick={() => handleAction(r.id, 'approve_exchange')}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                          disabled={submittingId === r.id}
+                          onClick={() => handleAction(r.id, 'approve_exchange', r)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" /> 同意换货并安排补发
                         </button>
                       )}
                       <button
                         type="button"
-                        onClick={() => handleAction(r.id, 'reject')}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold"
+                        disabled={submittingId === r.id}
+                        onClick={() => handleAction(r.id, 'reject', r)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold disabled:opacity-50"
                       >
                         <XCircle className="w-3.5 h-3.5" /> 驳回申请
                       </button>

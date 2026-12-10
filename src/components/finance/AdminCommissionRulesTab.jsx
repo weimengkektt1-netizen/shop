@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Percent, Plus, Trash2 } from 'lucide-react';
+import { Percent, Plus, Trash2, Edit3 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
   deleteCommissionRuleAdmin,
@@ -19,6 +19,7 @@ export default function AdminCommissionRulesTab() {
   const [notice, setNotice] = useState('');
 
   const [form, setForm] = useState({
+    id: null,
     scope_type: 'agent_team',
     agent_team_id: '',
     merchant_id: '',
@@ -62,8 +63,12 @@ export default function AdminCommissionRulesTab() {
     setSaving(true);
     try {
       await saveCommissionRuleAdmin(form, user?.id);
-      setNotice('佣金比例规则已保存，新订单及未结算订单将按管理员配置的规则核算分账。');
-      setForm((prev) => ({ ...prev, note: '' }));
+      setNotice(
+        form.id
+          ? '佣金比例规则已更新生效。'
+          : '佣金比例规则已保存，新订单及未结算订单将按管理员配置的规则核算分账。'
+      );
+      setForm((prev) => ({ ...prev, id: null, note: '' }));
       await load();
     } catch (err) {
       setError(err.message || '保存佣金规则失败（注意同一商家/团队不可重复创建规则）');
@@ -72,10 +77,31 @@ export default function AdminCommissionRulesTab() {
     }
   };
 
+  const handleEdit = (r) => {
+    setError('');
+    setNotice('');
+    setForm({
+      id: r.id,
+      scope_type: r.scope_type || 'agent_team',
+      agent_team_id: r.agent_team_id || teams[0]?.id || '',
+      merchant_id: r.merchant_id || merchants[0]?.id || '',
+      platform_commission_pct: String(r.platform_commission_pct ?? 5),
+      agent_commission_pct: String(r.agent_commission_pct ?? 0),
+      note: r.note || '',
+    });
+  };
+
   const handleDelete = async (id) => {
     if (!window.confirm('确定删除这条佣金规则吗？删除后将回退到上级或平台默认比例。')) return;
-    await deleteCommissionRuleAdmin(id);
-    await load();
+    setError('');
+    setNotice('');
+    try {
+      await deleteCommissionRuleAdmin(id);
+      if (form.id === id) setForm((prev) => ({ ...prev, id: null }));
+      await load();
+    } catch (err) {
+      setError(err.message || '删除佣金规则失败');
+    }
   };
 
   return (
@@ -180,13 +206,24 @@ export default function AdminCommissionRulesTab() {
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
-          >
-            <Plus className="w-4 h-4" /> 添加规则
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
+            >
+              <Plus className="w-4 h-4" /> {form.id ? '保存修改' : '添加规则'}
+            </button>
+            {form.id && (
+              <button
+                type="button"
+                onClick={() => setForm((prev) => ({ ...prev, id: null, note: '' }))}
+                className="px-3 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-semibold"
+              >
+                取消
+              </button>
+            )}
+          </div>
         </div>
 
         <div>
@@ -240,14 +277,24 @@ export default function AdminCommissionRulesTab() {
                       </td>
                       <td className="px-4 py-3 text-slate-500">{r.note || '-'}</td>
                       <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(r.id)}
-                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
-                          title="删除规则"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(r)}
+                            className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100"
+                            title="编辑规则"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(r.id)}
+                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                            title="删除规则"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

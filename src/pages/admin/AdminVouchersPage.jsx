@@ -12,6 +12,7 @@ const EMPTY_FORM = {
   code: '',
   title: '',
   description: '',
+  voucher_category: 'discount',
   discount_type: 'fixed',
   discount_value: 10,
   min_spend_myr: 50,
@@ -40,6 +41,7 @@ export default function AdminVouchersPage() {
   const [saving, setSaving] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [notice, setNotice] = useState('');
 
   const load = async () => {
@@ -48,7 +50,7 @@ export default function AdminVouchersPage() {
   };
 
   useEffect(() => {
-    load().catch(() => {});
+    load().catch((err) => setError(err.message || '加载优惠券列表失败'));
   }, []);
 
   const handleSubmit = async (e) => {
@@ -70,9 +72,11 @@ export default function AdminVouchersPage() {
 
   const openEditModal = (v) => {
     setError('');
+    setModalError('');
     setNotice('');
     setEditingVoucher({
       ...v,
+      voucher_category: v.voucher_category || 'discount',
       max_discount_myr: v.max_discount_myr ?? '',
       usage_limit: v.usage_limit ?? '',
       starts_at: toDateTimeLocalInput(v.starts_at),
@@ -83,7 +87,7 @@ export default function AdminVouchersPage() {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingVoucher) return;
-    setError('');
+    setModalError('');
     setNotice('');
     setSavingEdit(true);
     try {
@@ -92,22 +96,32 @@ export default function AdminVouchersPage() {
       setEditingVoucher(null);
       await load();
     } catch (err) {
-      setError(err.message || '保存优惠券修改失败');
+      setModalError(err.message || '保存优惠券修改失败');
     } finally {
       setSavingEdit(false);
     }
   };
 
   const handleToggle = async (v) => {
-    await saveVoucherAdmin({ ...v, is_active: !v.is_active });
-    await load();
+    setError('');
+    try {
+      await saveVoucherAdmin({ ...v, is_active: !v.is_active });
+      await load();
+    } catch (err) {
+      setError(err.message || '切换优惠券状态失败');
+    }
   };
 
   const handleDelete = async (id, code) => {
     if (!window.confirm(`确定要删除优惠码 ${code} 吗？`)) return;
-    await deleteVoucherAdmin(id);
-    setNotice(`优惠码 ${code} 已删除。`);
-    await load();
+    setError('');
+    try {
+      await deleteVoucherAdmin(id);
+      setNotice(`优惠码 ${code} 已删除。`);
+      await load();
+    } catch (err) {
+      setError(err.message || '删除优惠券失败');
+    }
   };
 
   return (
@@ -187,28 +201,52 @@ export default function AdminVouchersPage() {
           />
         </div>
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">优惠类型</label>
-          <select
-            value={form.discount_type}
-            onChange={(e) => setForm({ ...form, discount_type: e.target.value })}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-          >
-            <option value="fixed">固定减免 (RM)</option>
-            <option value="percent">百分比折扣 (%)</option>
-          </select>
+          <label className="block font-semibold text-slate-700 mb-1">券种 / 优惠方式</label>
+          <div className="flex gap-1">
+            <select
+              value={form.voucher_category}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  voucher_category: e.target.value,
+                  discount_value: e.target.value === 'free_shipping' ? 0 : form.discount_value || 10,
+                })
+              }
+              className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 bg-white"
+            >
+              <option value="discount">满减/折扣</option>
+              <option value="free_shipping">免运费券</option>
+              <option value="first_order">首单券</option>
+            </select>
+            <select
+              value={form.discount_type}
+              disabled={form.voucher_category === 'free_shipping'}
+              onChange={(e) => setForm({ ...form, discount_type: e.target.value })}
+              className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 bg-white disabled:opacity-50"
+            >
+              <option value="fixed">RM</option>
+              <option value="percent">%</option>
+            </select>
+          </div>
         </div>
         <div>
           <label className="block font-semibold text-slate-700 mb-1">
-            {form.discount_type === 'fixed' ? '减免金额 (RM) *' : '折扣比例 (%) *'}
+            {form.voucher_category === 'free_shipping'
+              ? '面额（免邮自动 0）'
+              : form.discount_type === 'fixed'
+                ? '减免金额 (RM) *'
+                : '折扣比例 (%) *'}
           </label>
           <input
             type="number"
             step="0.01"
-            min="0.01"
+            min={form.voucher_category === 'free_shipping' ? '0' : '0.01'}
+            max={form.discount_type === 'percent' ? '100' : undefined}
             required
-            value={form.discount_value}
+            disabled={form.voucher_category === 'free_shipping'}
+            value={form.voucher_category === 'free_shipping' ? 0 : form.discount_value}
             onChange={(e) => setForm({ ...form, discount_value: e.target.value })}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 disabled:bg-slate-100"
           />
         </div>
         <div>
@@ -286,17 +324,45 @@ export default function AdminVouchersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {vouchers.map((v) => (
+              {vouchers.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                    暂无优惠券记录，请在上方表单创建。
+                  </td>
+                </tr>
+              ) : (
+                vouchers.map((v) => (
                 <tr key={v.id}>
-                  <td className="px-4 py-3 font-mono font-bold text-brand-600">{v.code}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-mono font-bold text-brand-600">{v.code}</div>
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {v.voucher_category === 'free_shipping' && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 text-[10px] font-semibold">
+                          免运费券
+                        </span>
+                      )}
+                      {v.voucher_category === 'first_order' && (
+                        <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-semibold">
+                          首单券
+                        </span>
+                      )}
+                      {v.scope_type && v.scope_type !== 'platform' && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-semibold">
+                          {v.scope_type === 'merchant' ? '定向店铺' : '代理团队'}
+                        </span>
+                      )}
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-900">{v.title}</div>
                     <div className="text-[11px] text-slate-400">
-                      {v.discount_type === 'fixed'
-                        ? `减 ${formatMYR(v.discount_value)}`
-                        : `优惠 ${v.discount_value}%${
-                            v.max_discount_myr ? ` (封顶 ${formatMYR(v.max_discount_myr)})` : ''
-                          }`}
+                      {v.voucher_category === 'free_shipping'
+                        ? '免除订单运费'
+                        : v.discount_type === 'fixed'
+                          ? `减 ${formatMYR(v.discount_value)}`
+                          : `优惠 ${v.discount_value}%${
+                              v.max_discount_myr ? ` (封顶 ${formatMYR(v.max_discount_myr)})` : ''
+                            }`}
                     </div>
                   </td>
                   <td className="px-4 py-3">满 {formatMYR(v.min_spend_myr)}</td>
@@ -347,7 +413,7 @@ export default function AdminVouchersPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>
@@ -371,6 +437,12 @@ export default function AdminVouchersPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                {modalError}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -401,32 +473,63 @@ export default function AdminVouchersPage() {
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">优惠类型</label>
-                <select
-                  value={editingVoucher.discount_type}
-                  onChange={(e) =>
-                    setEditingVoucher({ ...editingVoucher, discount_type: e.target.value })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                >
-                  <option value="fixed">固定减免 (RM)</option>
-                  <option value="percent">百分比折扣 (%)</option>
-                </select>
+                <label className="block font-semibold text-slate-700 mb-1">券种 / 优惠方式</label>
+                <div className="flex gap-1.5">
+                  <select
+                    value={editingVoucher.voucher_category || 'discount'}
+                    onChange={(e) =>
+                      setEditingVoucher({
+                        ...editingVoucher,
+                        voucher_category: e.target.value,
+                        discount_value:
+                          e.target.value === 'free_shipping'
+                            ? 0
+                            : editingVoucher.discount_value || 10,
+                      })
+                    }
+                    className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 bg-white"
+                  >
+                    <option value="discount">满减/折扣</option>
+                    <option value="free_shipping">免运费券</option>
+                    <option value="first_order">首单券</option>
+                  </select>
+                  <select
+                    value={editingVoucher.discount_type}
+                    disabled={editingVoucher.voucher_category === 'free_shipping'}
+                    onChange={(e) =>
+                      setEditingVoucher({ ...editingVoucher, discount_type: e.target.value })
+                    }
+                    className="w-1/2 px-2 py-2 rounded-xl border border-slate-200 bg-white disabled:opacity-50"
+                  >
+                    <option value="fixed">固定减免 (RM)</option>
+                    <option value="percent">百分比折扣 (%)</option>
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  {editingVoucher.discount_type === 'fixed' ? '减免金额 (RM) *' : '折扣比例 (%) *'}
+                  {editingVoucher.voucher_category === 'free_shipping'
+                    ? '面额（免邮自动 0）'
+                    : editingVoucher.discount_type === 'fixed'
+                      ? '减免金额 (RM) *'
+                      : '折扣比例 (%) *'}
                 </label>
                 <input
                   type="number"
                   step="0.01"
-                  min="0.01"
+                  min={editingVoucher.voucher_category === 'free_shipping' ? '0' : '0.01'}
+                  max={editingVoucher.discount_type === 'percent' ? '100' : undefined}
                   required
-                  value={editingVoucher.discount_value}
+                  disabled={editingVoucher.voucher_category === 'free_shipping'}
+                  value={
+                    editingVoucher.voucher_category === 'free_shipping'
+                      ? 0
+                      : editingVoucher.discount_value
+                  }
                   onChange={(e) =>
                     setEditingVoucher({ ...editingVoucher, discount_value: e.target.value })
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 disabled:bg-slate-100"
                 />
               </div>
               <div>

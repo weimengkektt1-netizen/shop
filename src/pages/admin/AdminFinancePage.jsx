@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowDownCircle,
   ArrowUpCircle,
@@ -27,15 +28,45 @@ import OrderFinancialsPanel from '../../components/finance/OrderFinancialsPanel.
 import AdminCommissionRulesTab from '../../components/finance/AdminCommissionRulesTab.jsx';
 import AdminPaymentGatewaysTab from '../../components/finance/AdminPaymentGatewaysTab.jsx';
 
+const VALID_FINANCE_TABS = new Set([
+  'topups',
+  'withdrawals',
+  'payments',
+  'settlements',
+  'commissions',
+  'gateways',
+  'wallets',
+  'transactions',
+]);
+
 export default function AdminFinancePage() {
-  const [tab, setTab] = useState('topups');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab');
+  const [tab, setTabState] = useState(
+    initialTab && VALID_FINANCE_TABS.has(initialTab) ? initialTab : 'topups'
+  );
   const [wallets, setWallets] = useState([]);
   const [topups, setTopups] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [processingId, setProcessingId] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    const qTab = searchParams.get('tab');
+    if (qTab && VALID_FINANCE_TABS.has(qTab)) {
+      setTabState(qTab);
+    }
+  }, [searchParams]);
+
+  const setTab = (nextTab) => {
+    setTabState(nextTab);
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  };
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
@@ -43,8 +74,8 @@ export default function AdminFinancePage() {
   const [noteDrafts, setNoteDrafts] = useState({});
   const [adjustTarget, setAdjustTarget] = useState(null);
 
-  const loadAll = async () => {
-    setLoading(true);
+  const loadAll = async (silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const [wList, tList, wdList, txList] = await Promise.all([
@@ -60,7 +91,7 @@ export default function AdminFinancePage() {
     } catch (err) {
       setError(err.message || '加载钱包与财务数据失败');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -151,29 +182,53 @@ export default function AdminFinancePage() {
     });
   }, [transactions, search]);
 
-  const handleReviewTopup = async (topupId, decision) => {
+  const handleReviewTopup = async (topupId, decision, amountMYR) => {
+    if (
+      !window.confirm(
+        decision === 'approved'
+          ? `确认审核通过该笔 ${formatMYR(amountMYR)} 充值申请并立即入账？`
+          : `确定要驳回该笔 ${formatMYR(amountMYR)} 充值申请吗？`
+      )
+    ) {
+      return;
+    }
     setError('');
     setNotice('');
+    setProcessingId(topupId);
     try {
       await reviewTopupAdmin(topupId, decision, noteDrafts[topupId] || '');
       setNotice(decision === 'approved' ? '充值申请已审核通过并入账。' : '已驳回该充值申请。');
-      await loadAll();
+      await loadAll(true);
     } catch (err) {
       setError(err.message || '处理充值申请失败');
+    } finally {
+      setProcessingId(null);
     }
   };
 
-  const handleReviewWithdrawal = async (wdId, decision) => {
+  const handleReviewWithdrawal = async (wdId, decision, amountMYR) => {
+    if (
+      !window.confirm(
+        decision === 'approved'
+          ? `确认已完成打款并核销该笔 ${formatMYR(amountMYR)} 提现冻结资金？`
+          : `确定驳回该笔 ${formatMYR(amountMYR)} 提现并将资金退回用户余额？`
+      )
+    ) {
+      return;
+    }
     setError('');
     setNotice('');
+    setProcessingId(wdId);
     try {
       await reviewWithdrawalAdmin(wdId, decision, noteDrafts[wdId] || '');
       setNotice(
         decision === 'approved' ? '提现申请已确认打款并核销冻结资金。' : '已驳回提现，资金已退回用户余额。'
       );
-      await loadAll();
+      await loadAll(true);
     } catch (err) {
       setError(err.message || '处理提现申请失败');
+    } finally {
+      setProcessingId(null);
     }
   };
 
@@ -323,9 +378,9 @@ export default function AdminFinancePage() {
       {loading ? (
         <div className="h-48 rounded-2xl bg-white border border-slate-200 animate-pulse" />
       ) : tab === 'payments' ? (
-        <AdminPaymentsReviewTab onVerified={loadAll} />
+        <AdminPaymentsReviewTab onVerified={() => loadAll(true)} />
       ) : tab === 'settlements' ? (
-        <OrderFinancialsPanel role="super_admin" onSettled={loadAll} />
+        <OrderFinancialsPanel role="super_admin" onSettled={() => loadAll(true)} />
       ) : tab === 'commissions' ? (
         <AdminCommissionRulesTab />
       ) : tab === 'gateways' ? (
@@ -396,15 +451,17 @@ export default function AdminFinancePage() {
                             />
                             <button
                               type="button"
-                              onClick={() => handleReviewTopup(t.id, 'approved')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold"
+                              disabled={processingId === t.id}
+                              onClick={() => handleReviewTopup(t.id, 'approved', t.amount_myr)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold disabled:opacity-50"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" /> 通过入账
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleReviewTopup(t.id, 'rejected')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold"
+                              disabled={processingId === t.id}
+                              onClick={() => handleReviewTopup(t.id, 'rejected', t.amount_myr)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold disabled:opacity-50"
                             >
                               <XCircle className="w-3.5 h-3.5" /> 驳回
                             </button>
@@ -488,15 +545,17 @@ export default function AdminFinancePage() {
                             />
                             <button
                               type="button"
-                              onClick={() => handleReviewWithdrawal(w.id, 'approved')}
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold"
+                              disabled={processingId === w.id}
+                              onClick={() => handleReviewWithdrawal(w.id, 'approved', w.amount_myr)}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold disabled:opacity-50"
                             >
                               确认打款
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleReviewWithdrawal(w.id, 'rejected')}
-                              className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold"
+                              disabled={processingId === w.id}
+                              onClick={() => handleReviewWithdrawal(w.id, 'rejected', w.amount_myr)}
+                              className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold disabled:opacity-50"
                             >
                               驳回退回
                             </button>

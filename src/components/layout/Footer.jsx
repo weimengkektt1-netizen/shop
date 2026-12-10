@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShoppingBag,
@@ -10,6 +11,8 @@ import {
 } from 'lucide-react';
 import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
+import { DEFAULT_PLATFORM_SETTINGS } from '../../lib/constants.js';
+import { fetchPlatformSettings } from '../../services/catalogService.js';
 import {
   BadgeTile,
   LOGISTICS_BADGES,
@@ -18,6 +21,11 @@ import {
 
 export default function Footer() {
   const { t } = useLanguage();
+  const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
+
+  useEffect(() => {
+    fetchPlatformSettings().then(setSettings).catch(() => {});
+  }, []);
   return (
     <footer className="bg-slate-50 border-t border-slate-200 text-slate-600 mt-14">
       <div className="max-w-7xl mx-auto px-4 py-12">
@@ -161,7 +169,7 @@ export default function Footer() {
               </li>
               <li className="inline-flex items-center gap-2">
                 <Mail className="w-4 h-4 text-slate-500" />
-                <span>support@myyoupin.my</span>
+                <span>{settings?.support_email || 'support@myyoupin.my'}</span>
               </li>
               <li className="inline-flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
@@ -187,7 +195,7 @@ export default function Footer() {
                 </div>
                 <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 shadow-2xs flex items-center gap-1.5 text-slate-700 font-medium">
                   <ShoppingBag className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>满 RM69 全马免邮</span>
+                  <span>满 RM{Number(settings?.free_shipping_threshold_myr ?? 69)} 全马免邮</span>
                 </div>
               </div>
             </div>
@@ -199,7 +207,8 @@ export default function Footer() {
 
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <div>
-            © {new Date().getFullYear()} 大马优品 MYYouPin Malaysia. All rights reserved.
+            {settings?.footer_copyright ||
+              `© ${new Date().getFullYear()} ${settings?.platform_name || '大马优品 MYYouPin'} Malaysia. All rights reserved.`}
           </div>
           <div>
             国家与地区：马来西亚 (Malaysia) · 货币单位：MYR (RM) · 数据库 RLS 权限隔离

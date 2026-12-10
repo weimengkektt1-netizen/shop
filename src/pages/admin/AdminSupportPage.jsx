@@ -8,17 +8,21 @@ import {
   XCircle,
   Mail,
   Phone,
+  ImagePlus,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { supabase } from '../../lib/supabase.js';
 import {
+  CONVERSATION_TYPE_LABELS,
   SUPPORT_STATUS_LABELS,
   fetchAllSupportConversationsAdmin,
   fetchConversationMessages,
   markIncomingMessagesRead,
   sendSupportMessage,
   updateConversationStatus,
+  uploadSupportAttachment,
 } from '../../services/supportService.js';
+import { ROLE_LABELS } from '../../lib/constants.js';
 import { formatDateTimeMY } from '../../lib/formatters.js';
 
 const STATUS_STYLE = {
@@ -33,12 +37,20 @@ export default function AdminSupportPage() {
   const [selectedId, setSelectedId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [channelFilter, setChannelFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [replyText, setReplyText] = useState('');
+  const [attachmentUrl, setAttachmentUrl] = useState('');
+  const [uploadingImg, setUploadingImg] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const bottomRef = useRef(null);
+  const selectedIdRef = useRef(selectedId);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -86,11 +98,11 @@ export default function AdminSupportPage() {
       .channel('admin-support-inbox')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'support_messages' },
+        { event: 'INSERT', schema: 'public', table: 'support_messages' },
         (payload) => {
           const convId = payload.new?.conversation_id;
-          if (selectedId && convId === selectedId) {
-            loadMessages(selectedId);
+          if (selectedIdRef.current && convId === selectedIdRef.current) {
+            loadMessages(selectedIdRef.current);
           }
           loadConversations();
         }
@@ -107,32 +119,60 @@ export default function AdminSupportPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [selectedId, loadMessages, loadConversations]);
+  }, [loadMessages, loadConversations]);
 
   const filteredConversations = useMemo(() => {
     return conversations.filter((c) => {
       if (statusFilter !== 'all' && c.status !== statusFilter) return false;
+      if (channelFilter !== 'all' && (c.conversation_type || 'buyer_admin') !== channelFilter) {
+        return false;
+      }
       if (search.trim()) {
         const q = search.trim().toLowerCase();
         const name = c.profiles?.full_name?.toLowerCase() || '';
         const email = c.profiles?.email?.toLowerCase() || '';
         const subject = c.subject?.toLowerCase() || '';
-        return name.includes(q) || email.includes(q) || subject.includes(q);
+        const store = c.merchants?.store_name?.toLowerCase() || '';
+        const team = c.agent_teams?.name?.toLowerCase() || '';
+        return (
+          name.includes(q) ||
+          email.includes(q) ||
+          subject.includes(q) ||
+          store.includes(q) ||
+          team.includes(q)
+        );
       }
       return true;
     });
-  }, [conversations, statusFilter, search]);
+  }, [conversations, statusFilter, channelFilter, search]);
 
   const activeConv = conversations.find((c) => c.id === selectedId);
 
+  const handleUploadImage = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !user?.id) return;
+    setUploadingImg(true);
+    setError('');
+    try {
+      const url = await uploadSupportAttachment(user.id, file);
+      setAttachmentUrl(url);
+    } catch (err) {
+      setError(err.message || '图片上传失败');
+    } finally {
+      setUploadingImg(false);
+      e.target.value = '';
+    }
+  };
+
   const handleSendReply = async (e) => {
     e.preventDefault();
-    if (!replyText.trim() || !selectedId || !user?.id) return;
+    if ((!replyText.trim() && !attachmentUrl) || !selectedId || !user?.id) return;
     setSending(true);
     setError('');
     try {
-      await sendSupportMessage(selectedId, user.id, replyText);
+      await sendSupportMessage(selectedId, user.id, replyText, attachmentUrl || null);
       setReplyText('');
+      setAttachmentUrl('');
       await loadMessages(selectedId);
       await loadConversations();
     } catch (err) {
@@ -193,6 +233,17 @@ export default function AdminSupportPage() {
                 className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-100 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
+            <select
+              value={channelFilter}
+              onChange={(e) => setChannelFilter(e.target.value)}
+              className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-semibold text-slate-700"
+            >
+              <option value="all">全部沟通信道</option>
+              <option value="buyer_admin">平台官方客服 (买家 ↔ 总部)</option>
+              <option value="agent_admin">代理沟通 (代理 ↔ 总部)</option>
+              <option value="buyer_merchant">店铺监管 (买家 ↔ 商家)</option>
+              <option value="merchant_agent">团队监管 (商家 ↔ 代理)</option>
+            </select>
             <div className="flex gap-1.5 text-[11px]">
               {[
                 { id: 'all', label: '全部' },
@@ -235,15 +286,21 @@ export default function AdminSupportPage() {
                   }`}
                 >
                   <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-900 truncate">
-                        {conv.profiles?.full_name || conv.profiles?.email || '买家用户'}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
+                        {CONVERSATION_TYPE_LABELS[conv.conversation_type || 'buyer_admin'] ||
+                          conv.conversation_type}
                       </span>
                       {conv.unreadCount > 0 && (
                         <span className="px-1.5 py-0.5 rounded-full bg-brand-500 text-white text-[10px] font-bold">
                           {conv.unreadCount}
                         </span>
                       )}
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 truncate">
+                      {conv.profiles?.full_name || conv.profiles?.email || '买家用户'}
+                      {conv.merchants?.store_name ? ` · ${conv.merchants.store_name}` : ''}
+                      {conv.agent_teams?.name ? ` · ${conv.agent_teams.name}` : ''}
                     </div>
                     <div className="text-[11px] font-medium text-slate-700 truncate">
                       {conv.subject}
@@ -341,17 +398,28 @@ export default function AdminSupportPage() {
                       className={`flex flex-col ${isAdmin ? 'items-end' : 'items-start'}`}
                     >
                       <div className="text-[10px] text-slate-400 mb-1 px-1">
-                        {isAdmin ? '我（官方客服）' : activeConv.profiles?.full_name || '客户'} ·{' '}
-                        {formatDateTimeMY(m.created_at)}
+                        {isAdmin
+                          ? '我（官方客服）'
+                          : ROLE_LABELS[m.sender_role] || activeConv.profiles?.full_name || '用户'}{' '}
+                        · {formatDateTimeMY(m.created_at)}
                       </div>
                       <div
-                        className={`max-w-[78%] px-4 py-2.5 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap ${
+                        className={`max-w-[78%] px-4 py-2.5 rounded-2xl text-xs leading-relaxed space-y-1.5 whitespace-pre-wrap ${
                           isAdmin
                             ? 'bg-slate-900 text-white rounded-tr-sm'
                             : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'
                         }`}
                       >
-                        {m.body}
+                        <div>{m.body}</div>
+                        {m.attachment_url && (
+                          <a href={m.attachment_url} target="_blank" rel="noreferrer" className="block">
+                            <img
+                              src={m.attachment_url}
+                              alt="附件图片"
+                              className="max-w-[220px] rounded-lg border border-black/10"
+                            />
+                          </a>
+                        )}
                       </div>
                     </div>
                   );
@@ -362,29 +430,57 @@ export default function AdminSupportPage() {
               {/* Reply Input */}
               <form
                 onSubmit={handleSendReply}
-                className="p-4 border-t border-slate-200 bg-white flex items-end gap-3"
+                className="p-4 border-t border-slate-200 bg-white space-y-2"
               >
-                <textarea
-                  rows={2}
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendReply(e);
+                {attachmentUrl && (
+                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                    <img src={attachmentUrl} alt="" className="w-10 h-10 rounded object-cover border" />
+                    <button
+                      type="button"
+                      onClick={() => setAttachmentUrl('')}
+                      className="text-rose-600 underline"
+                    >
+                      移除图片
+                    </button>
+                  </div>
+                )}
+                <div className="flex items-end gap-3">
+                  <label className="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer text-slate-600">
+                    <ImagePlus className="w-4 h-4" />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingImg}
+                      onChange={handleUploadImage}
+                      className="hidden"
+                    />
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendReply(e);
+                      }
+                    }}
+                    placeholder={
+                      uploadingImg
+                        ? '图片上传中...'
+                        : '输入客服回复内容（按 Enter 发送，Shift + Enter 换行）...'
                     }
-                  }}
-                  placeholder="输入客服回复内容（按 Enter 发送，Shift + Enter 换行）..."
-                  className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-brand-500 resize-none"
-                />
-                <button
-                  type="submit"
-                  disabled={sending || !replyText.trim()}
-                  className="inline-flex items-center gap-1.5 px-5 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition disabled:opacity-50"
-                >
-                  <Send className="w-4 h-4" />
-                  {sending ? '发送中' : '发送回复'}
-                </button>
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-brand-500 resize-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending || uploadingImg || (!replyText.trim() && !attachmentUrl)}
+                    className="inline-flex items-center gap-1.5 px-5 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition disabled:opacity-50"
+                  >
+                    <Send className="w-4 h-4" />
+                    {sending ? '发送中' : '发送回复'}
+                  </button>
+                </div>
               </form>
             </>
           )}

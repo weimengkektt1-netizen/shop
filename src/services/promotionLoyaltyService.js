@@ -37,6 +37,33 @@ export async function fetchActiveFlashSales() {
   return data || [];
 }
 
+export async function fetchActivePromoPricesMap(productIds = []) {
+  if (!isSupabaseConfigured || !supabase || !productIds?.length) return {};
+  const nowIso = new Date().toISOString();
+  const { data, error } = await supabase
+    .from('promotion_items')
+    .select('product_id, promo_price_myr, stock_limit, promotions!inner ( id, title, promo_type, is_active, starts_at, ends_at )')
+    .in('product_id', productIds)
+    .eq('promotions.is_active', true)
+    .lte('promotions.starts_at', nowIso)
+    .gte('promotions.ends_at', nowIso);
+  if (error) return {};
+  const map = {};
+  (data || []).forEach((row) => {
+    const p = Number(row.promo_price_myr);
+    if (!Number.isFinite(p) || p < 0) return;
+    if (!map[row.product_id] || p < map[row.product_id].promo_price_myr) {
+      map[row.product_id] = {
+        promo_price_myr: p,
+        title: row.promotions?.title || '',
+        ends_at: row.promotions?.ends_at || null,
+        promo_type: row.promotions?.promo_type || 'flash_sale',
+      };
+    }
+  });
+  return map;
+}
+
 export async function fetchPromotionsScoped({ role, merchantId, agentTeamId }) {
   const client = assertSupabaseConfigured();
   let query = client
@@ -52,9 +79,11 @@ export async function fetchPromotionsScoped({ role, merchantId, agentTeamId }) {
     )
     .order('created_at', { ascending: false });
 
-  if (role === 'merchant' && merchantId) {
+  if (role === 'merchant') {
+    if (!merchantId) return [];
     query = query.eq('merchant_id', merchantId).eq('scope_type', 'merchant');
-  } else if (role === 'agent_admin' && agentTeamId) {
+  } else if (role === 'agent_admin') {
+    if (!agentTeamId) return [];
     query = query.eq('agent_team_id', agentTeamId).eq('scope_type', 'agent_team');
   }
   const { data, error } = await query;

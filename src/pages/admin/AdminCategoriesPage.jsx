@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Edit3, FolderTree, Image as ImageIcon, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Edit3, FolderTree, Image as ImageIcon, Plus, Search, Trash2, X } from 'lucide-react';
 import {
   deleteCategoryAdmin,
   fetchAllCategoriesAdmin,
@@ -8,6 +8,8 @@ import {
 
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
   const [form, setForm] = useState({
     parent_id: '',
     name: '',
@@ -28,14 +30,18 @@ export default function AdminCategoriesPage() {
   });
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [notice, setNotice] = useState('');
 
   const load = async () => {
+    setLoading(true);
     try {
       const list = await fetchAllCategoriesAdmin();
       setCategories(list);
     } catch (err) {
       setError(err.message || '加载分类列表失败');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -45,6 +51,14 @@ export default function AdminCategoriesPage() {
 
   const topCategories = categories.filter((c) => !c.parent_id);
   const nameById = new Map(categories.map((c) => [c.id, c.name]));
+  const filteredCategories = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter((c) => {
+      const parentName = c.parent_id ? nameById.get(c.parent_id) || '' : '';
+      return [c.name, c.slug, parentName].join(' ').toLowerCase().includes(q);
+    });
+  }, [categories, search]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -74,6 +88,7 @@ export default function AdminCategoriesPage() {
       sort_order: cat.sort_order ?? 0,
       is_active: cat.is_active !== false,
     });
+    setModalError('');
     setError('');
   };
 
@@ -81,6 +96,7 @@ export default function AdminCategoriesPage() {
     e.preventDefault();
     if (!editingCategory) return;
     setUpdating(true);
+    setModalError('');
     setError('');
     setNotice('');
     try {
@@ -92,7 +108,7 @@ export default function AdminCategoriesPage() {
       setEditingCategory(null);
       await load();
     } catch (err) {
-      setError(err.message || '保存分类修改失败');
+      setModalError(err.message || '保存分类修改失败');
     } finally {
       setUpdating(false);
     }
@@ -216,6 +232,24 @@ export default function AdminCategoriesPage() {
       </form>
 
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-card">
+        <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="font-semibold text-slate-600">
+            共 {categories.length} 个分类（当前显示 {filteredCategories.length} 个）
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="搜索分类名称或 Slug..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+        {loading ? (
+          <div className="h-44 animate-pulse bg-slate-50" />
+        ) : (
         <table className="w-full text-left text-xs">
           <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
             <tr>
@@ -227,7 +261,14 @@ export default function AdminCategoriesPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {categories.map((c) => (
+            {filteredCategories.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
+                  暂无匹配的商品分类
+                </td>
+              </tr>
+            ) : (
+              filteredCategories.map((c) => (
               <tr key={c.id} className="hover:bg-slate-50/60">
                 <td className="px-4 py-3 font-semibold text-slate-900">
                   <div className="flex items-center gap-2.5">
@@ -287,9 +328,10 @@ export default function AdminCategoriesPage() {
                   </div>
                 </td>
               </tr>
-            ))}
+            )))}
           </tbody>
         </table>
+        )}
       </div>
 
       {/* Edit Category Modal */}
@@ -311,6 +353,12 @@ export default function AdminCategoriesPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                {modalError}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">

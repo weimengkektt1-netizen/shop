@@ -11,14 +11,17 @@ export default function AgentTeamOverviewPage() {
   const { agentTeamInfo } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!agentTeamInfo?.id) {
       setLoading(false);
       return;
     }
+    setError('');
     fetchAgentTeamOverview(agentTeamInfo.id)
       .then(setData)
+      .catch((err) => setError(err.message || '加载团队概览数据失败'))
       .finally(() => setLoading(false));
   }, [agentTeamInfo?.id]);
 
@@ -48,6 +51,12 @@ export default function AgentTeamOverviewPage() {
           + 开通团队商家
         </Link>
       </div>
+
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+          {error}
+        </div>
+      )}
 
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

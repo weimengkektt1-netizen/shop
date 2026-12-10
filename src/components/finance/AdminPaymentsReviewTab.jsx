@@ -14,6 +14,7 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [noteDrafts, setNoteDrafts] = useState({});
   const [previewProof, setPreviewProof] = useState(null);
+  const [verifyingId, setVerifyingId] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -53,11 +54,21 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
     });
   }, [rows, statusFilter, search]);
 
-  const handleVerify = async (paymentId, decision) => {
+  const handleVerify = async (tx, decision) => {
+    if (
+      !window.confirm(
+        decision === 'paid'
+          ? `确认核验通过支付单 ${tx.payment_ref}（${formatMYR(tx.amount_myr)}）并立即放行关联订单？`
+          : `确定驳回支付单 ${tx.payment_ref} 的付款凭证吗？`
+      )
+    ) {
+      return;
+    }
     setError('');
     setNotice('');
+    setVerifyingId(tx.id);
     try {
-      await verifyPaymentTransactionAdmin(paymentId, decision, noteDrafts[paymentId] || '');
+      await verifyPaymentTransactionAdmin(tx.id, decision, noteDrafts[tx.id] || '');
       setNotice(
         decision === 'paid' ? '已核验通过并放行关联订单入账。' : '已驳回该笔收款凭证。'
       );
@@ -65,6 +76,8 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
       await onVerified?.();
     } catch (err) {
       setError(err.message || '核验操作失败');
+    } finally {
+      setVerifyingId(null);
     }
   };
 
@@ -92,6 +105,8 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
             <option value="pending">待付款</option>
             <option value="paid">已实付入账</option>
             <option value="failed">付款失败/驳回</option>
+            <option value="expired">已超时取消</option>
+            <option value="refunded">已退款</option>
           </select>
         </div>
         <div className="md:col-span-2 flex justify-end">
@@ -206,15 +221,17 @@ export default function AdminPaymentsReviewTab({ onVerified }) {
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => handleVerify(tx.id, 'paid')}
-                              className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold"
+                              disabled={verifyingId === tx.id}
+                              onClick={() => handleVerify(tx, 'paid')}
+                              className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold disabled:opacity-50"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" /> 确认到账
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleVerify(tx.id, 'failed')}
-                              className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold"
+                              disabled={verifyingId === tx.id}
+                              onClick={() => handleVerify(tx, 'failed')}
+                              className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold disabled:opacity-50"
                             >
                               <XCircle className="w-3.5 h-3.5" /> 驳回
                             </button>

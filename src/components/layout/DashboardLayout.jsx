@@ -1,20 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Menu, X, LogOut, Store, ShoppingBag } from 'lucide-react';
+import { Menu, X, LogOut, Store, ShoppingBag, Bell } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { ROLE_LABELS } from '../../lib/constants.js';
+import { ROLE_DASHBOARD_HOME, ROLE_LABELS } from '../../lib/constants.js';
+import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
 
-export default function DashboardLayout({ title, subtitle, navItems }) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { profile, role, signOut } = useAuth();
-  const navigate = useNavigate();
-
-  const handleLogout = async () => {
-    await signOut();
-    navigate('/', { replace: true });
-  };
-
-  const SidebarContent = () => (
+function DashboardSidebarContent({ title, navItems, onClose, onLogout }) {
+  return (
     <div className="flex flex-col h-full">
       <div className="p-5 border-b border-slate-200">
         <Link to="/" className="flex items-center gap-2.5">
@@ -38,7 +30,7 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
               key={item.to}
               to={item.to}
               end={item.end}
-              onClick={() => setSidebarOpen(false)}
+              onClick={onClose}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
                   isActive
@@ -64,7 +56,7 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
         </Link>
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={onLogout}
           className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition"
         >
           <LogOut className="w-4 h-4" />
@@ -73,12 +65,41 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
       </div>
     </div>
   );
+}
+
+export default function DashboardLayout({ title, subtitle, navItems }) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const { user, profile, role, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const refresh = () => {
+      fetchUnreadNotificationCount(user.id).then(setUnreadCount).catch(() => {});
+    };
+    refresh();
+    window.addEventListener('myyoupin:notifications-updated', refresh);
+    return () => window.removeEventListener('myyoupin:notifications-updated', refresh);
+  }, [user?.id]);
+
+  const handleLogout = async () => {
+    await signOut();
+    navigate('/', { replace: true });
+  };
+
+  const notifPath = `${ROLE_DASHBOARD_HOME[role] || '/buyer'}/notifications`;
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 bg-white border-r border-slate-200 shrink-0 sticky top-0 h-screen">
-        <SidebarContent />
+        <DashboardSidebarContent
+          title={title}
+          navItems={navItems}
+          onClose={() => setSidebarOpen(false)}
+          onLogout={handleLogout}
+        />
       </aside>
 
       {/* Mobile Sidebar Overlay */}
@@ -96,7 +117,12 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
             >
               <X className="w-5 h-5" />
             </button>
-            <SidebarContent />
+            <DashboardSidebarContent
+              title={title}
+              navItems={navItems}
+              onClose={() => setSidebarOpen(false)}
+              onLogout={handleLogout}
+            />
           </aside>
         </div>
       )}
@@ -121,16 +147,39 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
+            <Link
+              to={notifPath}
+              aria-label="消息通知"
+              className="relative p-2 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-600 hover:text-brand-600 transition"
+            >
+              <Bell className="w-4 h-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </Link>
             <div className="text-right hidden sm:block">
               <div className="text-xs font-semibold text-slate-900">
                 {profile?.full_name || '已登录用户'}
               </div>
               <div className="text-[11px] text-slate-500">{ROLE_LABELS[role] || role}</div>
             </div>
-            <div className="w-8 h-8 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center justify-center">
-              {(profile?.full_name || 'U').slice(0, 1).toUpperCase()}
-            </div>
+            {profile?.avatar_url ? (
+              <img
+                src={profile.avatar_url}
+                alt={profile.full_name || '头像'}
+                className="w-8 h-8 rounded-xl object-cover border border-slate-200"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center justify-center">
+                {(profile?.full_name || 'U').slice(0, 1).toUpperCase()}
+              </div>
+            )}
           </div>
         </header>
 

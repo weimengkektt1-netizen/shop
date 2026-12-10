@@ -41,6 +41,8 @@ export default function ProductFormPage() {
   const [legacyNote, setLegacyNote] = useState('原合作平台历史累计销量迁移');
   const [legacyMsg, setLegacyMsg] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [loadingEdit, setLoadingEdit] = useState(isEdit);
+  const [notFound, setNotFound] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -54,33 +56,47 @@ export default function ProductFormPage() {
   }, [isEdit]);
 
   useEffect(() => {
-    if (!isEdit || !merchantInfo?.id) return;
+    if (!isEdit) {
+      setLoadingEdit(false);
+      return;
+    }
+    if (!merchantInfo?.id) return;
+    setLoadingEdit(true);
+    setNotFound(false);
     Promise.all([
       fetchMerchantProductById(merchantInfo.id, id),
       fetchAllProductVariantsMerchant(id).catch(() => []),
-    ]).then(([prod, vList]) => {
-      if (!prod) return;
-      setForm({
-        id: prod.id,
-        name: prod.name || '',
-        category_id: prod.category_id || '',
-        sku: prod.sku || '',
-        price_myr: prod.price_myr ?? '',
-        compare_at_price_myr: prod.compare_at_price_myr ?? '',
-        stock_qty: prod.stock_qty ?? 0,
-        low_stock_threshold: prod.low_stock_threshold ?? 10,
-        weight_grams: prod.weight_grams ?? 500,
-        video_url: prod.video_url || '',
-        specs_json: Array.isArray(prod.specs_json) ? prod.specs_json : [],
-        status: prod.status || 'active',
-        description: prod.description || '',
-      });
-      setVariants(vList || []);
-      const imgs = (prod.product_images || [])
-        .sort((a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99))
-        .map((i) => i.image_url);
-      setImageUrls(imgs.length > 0 ? imgs : ['']);
-    });
+    ])
+      .then(([prod, vList]) => {
+        if (!prod) {
+          setNotFound(true);
+          return;
+        }
+        setForm({
+          id: prod.id,
+          name: prod.name || '',
+          category_id: prod.category_id || '',
+          sku: prod.sku || '',
+          price_myr: prod.price_myr ?? '',
+          compare_at_price_myr: prod.compare_at_price_myr ?? '',
+          stock_qty: prod.stock_qty ?? 0,
+          low_stock_threshold: prod.low_stock_threshold ?? 10,
+          weight_grams: prod.weight_grams ?? 500,
+          video_url: prod.video_url || '',
+          specs_json: Array.isArray(prod.specs_json) ? prod.specs_json : [],
+          status: prod.status || 'active',
+          description: prod.description || '',
+        });
+        setVariants(vList || []);
+        const imgs = [...(prod.product_images || [])]
+          .sort((a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99))
+          .map((i) => i.image_url);
+        setImageUrls(imgs.length > 0 ? imgs : ['']);
+      })
+      .catch((err) => {
+        setError(err.message || '加载商品信息失败');
+      })
+      .finally(() => setLoadingEdit(false));
   }, [isEdit, id, merchantInfo?.id]);
 
   const handleFileUpload = async (e) => {
@@ -95,13 +111,14 @@ export default function ProductFormPage() {
       setError(err.message || '图片上传失败，请确认 Storage 桶 marketplace-media 已启用。');
     } finally {
       setUploading(false);
+      e.target.value = '';
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!merchantInfo?.id) return;
+    if (!merchantInfo?.id || notFound) return;
     setSaving(true);
     try {
       const savedProd = await saveMerchantProduct(merchantInfo.id, form, imageUrls);
@@ -122,7 +139,7 @@ export default function ProductFormPage() {
     setUploading(true);
     setError('');
     try {
-      const publicUrl = await uploadProductMediaFile(user.id, file);
+      const publicUrl = await uploadProductMediaFile(user.id, file, { allowVideo: true });
       setForm((f) => ({ ...f, video_url: publicUrl }));
     } catch (err) {
       setError(err.message || '视频上传失败（仅支持 MP4/WebM，最大 25MB）');
@@ -147,6 +164,24 @@ export default function ProductFormPage() {
       setError(err.message || '历史销量导入失败');
     }
   };
+
+  if (loadingEdit) {
+    return <div className="max-w-3xl h-64 rounded-2xl bg-white border border-slate-200 animate-pulse" />;
+  }
+
+  if (notFound) {
+    return (
+      <div className="max-w-3xl bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-3">
+        <div className="text-base font-bold text-slate-900">未找到该商品或无编辑权限</div>
+        <Link
+          to="/merchant/products"
+          className="inline-block px-4 py-2 rounded-xl bg-brand-500 text-white text-xs font-semibold"
+        >
+          返回商品列表
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-3xl space-y-5">

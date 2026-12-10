@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ShoppingCart, Store, MapPin, Heart, Star } from 'lucide-react';
 import { formatMYR, calcDiscountPercent } from '../../lib/formatters.js';
 import { getPrimaryProductImage } from '../../services/catalogService.js';
@@ -13,6 +13,7 @@ export default function ProductCard({ product }) {
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
   const [added, setAdded] = useState(false);
 
   const merchant = product.merchants || product.merchant;
@@ -41,7 +42,7 @@ export default function ProductCard({ product }) {
     try {
       const res = await toggleWishlist(product.id);
       if (res?.requiresAuth) {
-        navigate('/login');
+        navigate('/login', { state: { from: `${location.pathname}${location.search}` } });
       }
     } catch {
       // ignore
@@ -58,6 +59,11 @@ export default function ProductCard({ product }) {
           src={imageUrl}
           alt={product.name}
           loading="lazy"
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src =
+              'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80';
+          }}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
         />
         {discount > 0 && (
