@@ -1,18 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDownCircle,
   ArrowUpCircle,
+  Building2,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   History,
   Lock,
   RefreshCw,
+  Upload,
   Wallet,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
   TOPUP_STATUS_LABELS,
   WALLET_TX_LABELS,
+  extractTopupProof,
   fetchMyTopups,
   fetchMyWallet,
   fetchMyWalletTransactions,
@@ -20,19 +27,19 @@ import {
   submitTopupRequest,
   submitWithdrawalRequest,
 } from '../../services/walletService.js';
-import { fetchPaymentGatewayConfigs } from '../../services/financeService.js';
+import {
+  fetchPaymentGatewayConfigs,
+  uploadPaymentAssetFile,
+} from '../../services/financeService.js';
+import { PAYMENT_METHODS } from '../../lib/constants.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
+import {
+  BadgeTile,
+  PAYMENT_BADGE_MAP,
+} from '../layout/PaymentLogisticsBadges.jsx';
 
 const PRESET_AMOUNTS = [50, 100, 200, 500, 1000];
-const TOPUP_CHANNELS = [
-  { id: 'fpx', label: 'FPX 网上银行转账' },
-  { id: 'duitnow', label: 'DuitNow QR / 实时转账' },
-  { id: 'maybank', label: 'Maybank2u / MAE' },
-  { id: 'cimb', label: 'CIMB Clicks / OCTO' },
-  { id: 'tng', label: "Touch 'n Go eWallet" },
-  { id: 'grabpay', label: 'GrabPay' },
-  { id: 'visa', label: 'VISA / Mastercard' },
-];
+const EXCLUDED_TOPUP_CODES = new Set(['wallet', 'cod']);
 const MY_BANKS = [
   'Maybank',
   'CIMB Bank',
@@ -62,12 +69,15 @@ export default function WalletCenterPanel({
   const [transactions, setTransactions] = useState([]);
   const [topups, setTopups] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
-  const [bankGateways, setBankGateways] = useState([]);
+  const [gateways, setGateways] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [actionTab, setActionTab] = useState(mode === 'merchant' ? 'withdraw' : 'topup');
   const [historyTab, setHistoryTab] = useState('transactions');
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingSlip, setUploadingSlip] = useState(false);
+  const [copiedAccount, setCopiedAccount] = useState(false);
+  const [previewProof, setPreviewProof] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -76,6 +86,7 @@ export default function WalletCenterPanel({
     payment_method: 'fpx',
     reference_no: '',
     user_note: '',
+    proof_url: '',
   });
 
   const [withdrawForm, setWithdrawForm] = useState({
@@ -104,11 +115,7 @@ export default function WalletCenterPanel({
       setTransactions(txs);
       setTopups(tops);
       setWithdrawals(wds);
-      setBankGateways(
-        (gws || []).filter(
-          (g) => g.is_enabled && (g.bank_name || g.account_number || g.qr_code_url)
-        )
-      );
+      setGateways(gws || []);
     } catch (err) {
       setError(err.message || '加载钱包数据失败');
     } finally {
@@ -120,15 +127,116 @@ export default function WalletCenterPanel({
     loadAll();
   }, [loadAll]);
 
+  // 与购物车结算页 (CheckoutPage) 完全一致的支付网关映射逻辑（排除站内钱包余额与货到付款）
+  const gatewayMap = useMemo(
+    () => Object.fromEntries(gateways.map((g) => [g.code, g])),
+    [gateways]
+  );
+
+  const availableTopupOptions = useMemo(() => {
+    const hasServerGateways = gateways.length > 0;
+    const builtIns = PAYMENT_METHODS.filter((pm) => {
+      if (EXCLUDED_TOPUP_CODES.has(pm.id)) return false;
+      if (hasServerGateways) {
+        const g = gatewayMap[pm.id];
+        return Boolean(g && g.is_enabled);
+      }
+      return true;
+    }).map((pm) => {
+      const g = gatewayMap[pm.id];
+      return {
+        ...pm,
+        label: g?.display_name || pm.label,
+        gateway: g || null,
+      };
+    });
+
+    const builtInIds = new Set(PAYMENT_METHODS.map((pm) => pm.id));
+    const customs = gateways
+      .filter(
+        (g) => g.is_enabled && !builtInIds.has(g.code) && !EXCLUDED_TOPUP_CODES.has(g.code)
+      )
+      .map((g) => ({
+        id: g.code,
+        label: g.display_name || `${g.bank_name || g.code} 转账/扫码`,
+        tag: g.bank_name || '银行/扫码转账',
+        isCustomBank: true,
+        gateway: g,
+      }));
+
+    return [...builtIns, ...customs];
+  }, [gateways, gatewayMap]);
+
+  useEffect(() => {
+    if (
+      availableTopupOptions.length > 0 &&
+      !availableTopupOptions.some((o) => o.id === topupForm.payment_method)
+    ) {
+      setTopupForm((prev) => ({ ...prev, payment_method: availableTopupOptions[0].id }));
+    }
+  }, [availableTopupOptions, topupForm.payment_method]);
+
+  const selectedTopupOption = useMemo(
+    () => availableTopupOptions.find((o) => o.id === topupForm.payment_method) || null,
+    [availableTopupOptions, topupForm.payment_method]
+  );
+
+  const selectedGateway = selectedTopupOption?.gateway || null;
+
+  const getGatewayLabel = (code) => {
+    const g = gatewayMap[code];
+    if (g?.display_name) return g.display_name;
+    const pm = PAYMENT_METHODS.find((m) => m.id === code);
+    return pm?.label || code;
+  };
+
+  const handleCopyAccount = async (accountNo) => {
+    if (!accountNo) return;
+    try {
+      await navigator.clipboard.writeText(accountNo);
+      setCopiedAccount(true);
+      setTimeout(() => setCopiedAccount(false), 1800);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
+
+  const handleUploadTopupSlip = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !user?.id) return;
+    setUploadingSlip(true);
+    setError('');
+    setNotice('');
+    try {
+      const uploadedUrl = await uploadPaymentAssetFile(user.id, file, 'topup-slip');
+      setTopupForm((prev) => ({ ...prev, proof_url: uploadedUrl }));
+      setNotice('转账截图上传成功！确认金额与付款方式后，点击「提交充值申请」即可发送给财务审核。');
+    } catch (err) {
+      setError(err.message || '上传转账截图失败');
+    } finally {
+      setUploadingSlip(false);
+      e.target.value = '';
+    }
+  };
+
   const handleTopupSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setNotice('');
+    if (availableTopupOptions.length === 0) {
+      setError('平台暂未启用任何可用的充值收款渠道，请联系超级管理员在「支付网关配置」中开启。');
+      return;
+    }
     setSubmitting(true);
     try {
       await submitTopupRequest(topupForm);
-      setNotice('充值申请已提交！请等待平台财务管理员审核确认，审核通过后立即入账。');
-      setTopupForm((prev) => ({ ...prev, reference_no: '', user_note: '' }));
+      setNotice('充值申请与付款凭证已提交！请等待平台财务管理员审核确认，审核通过后立即入账。');
+      setTopupForm((prev) => ({
+        ...prev,
+        reference_no: '',
+        user_note: '',
+        proof_url: '',
+      }));
       setHistoryTab('topups');
       await loadAll();
     } catch (err) {
@@ -275,37 +383,11 @@ export default function WalletCenterPanel({
         </div>
 
         {actionTab === 'topup' ? (
-          <form onSubmit={handleTopupSubmit} className="space-y-4 text-xs max-w-2xl">
-            {bankGateways.length > 0 && (
-              <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-                <div className="font-bold text-emerald-900">平台官方充值收款账户（转账后请填写下方参考号）</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {bankGateways.slice(0, 4).map((g) => (
-                    <div key={g.code} className="p-2.5 rounded-lg bg-white border border-emerald-200/80 space-y-0.5">
-                      <div className="font-bold text-slate-900">{g.display_name || g.bank_name}</div>
-                      {g.bank_name && <div className="text-slate-600">银行：{g.bank_name}</div>}
-                      {g.account_number && (
-                        <div className="font-mono font-bold text-emerald-700">户口：{g.account_number}</div>
-                      )}
-                      {g.account_holder && <div className="text-slate-600">户名：{g.account_holder}</div>}
-                      {g.qr_code_url && (
-                        <a
-                          href={g.qr_code_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-block text-brand-600 underline font-semibold pt-0.5"
-                        >
-                          查看收款二维码
-                        </a>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div>
-              <label className="block font-semibold text-slate-700 mb-2">
-                快捷选择充值金额 (MYR)
+          <form onSubmit={handleTopupSubmit} className="space-y-5 text-xs max-w-3xl">
+            {/* 1. Preset & Custom Amount */}
+            <div className="space-y-3">
+              <label className="block font-semibold text-slate-700">
+                1. 选择或输入充值金额 (MYR) *
               </label>
               <div className="flex flex-wrap gap-2">
                 {PRESET_AMOUNTS.map((amt) => (
@@ -323,11 +405,7 @@ export default function WalletCenterPanel({
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">充值金额 (RM) *</label>
+              <div className="max-w-xs">
                 <input
                   type="number"
                   step="0.01"
@@ -336,56 +414,280 @@ export default function WalletCenterPanel({
                   required
                   value={topupForm.amount_myr}
                   onChange={(e) => setTopupForm({ ...topupForm, amount_myr: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                  placeholder="输入自定义金额（RM 1 - 50,000）"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold focus:outline-none focus:border-brand-500"
                 />
               </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">付款渠道 *</label>
-                <select
-                  value={topupForm.payment_method}
-                  onChange={(e) =>
-                    setTopupForm({ ...topupForm, payment_method: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
-                >
-                  {TOPUP_CHANNELS.map((ch) => (
-                    <option key={ch.id} value={ch.id}>
-                      {ch.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  转账参考号 / Reference No.（选填）
+            </div>
+
+            {/* 2. Payment Method Selector (Synced with Checkout & Admin Payment Gateways) */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block font-semibold text-slate-700">
+                  2. 选择充值付款方式（与商城支付网关配置同步）*
                 </label>
-                <input
-                  type="text"
-                  value={topupForm.reference_no}
-                  onChange={(e) => setTopupForm({ ...topupForm, reference_no: e.target.value })}
-                  placeholder="例如：FPX-20261207-8891"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
-                />
+                <span className="text-[11px] text-slate-500">
+                  已启用 {availableTopupOptions.length} 种官方收款渠道
+                </span>
               </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">备注说明（选填）</label>
-                <input
-                  type="text"
-                  value={topupForm.user_note}
-                  onChange={(e) => setTopupForm({ ...topupForm, user_note: e.target.value })}
-                  placeholder="填写付款人姓名或备注..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
-                />
+
+              {availableTopupOptions.length === 0 ? (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800">
+                  平台暂未启用任何可用的充值收款方式，请先在管理员后台「钱包与财务 → 支付网关配置」中启用收款渠道。
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {availableTopupOptions.map((pm) => {
+                    const badge = PAYMENT_BADGE_MAP[pm.id];
+                    const isSelected = topupForm.payment_method === pm.id;
+                    return (
+                      <label
+                        key={pm.id}
+                        className={`flex items-center justify-between gap-2 p-3 rounded-xl border cursor-pointer transition ${
+                          isSelected
+                            ? 'border-brand-500 bg-brand-50/40 ring-1 ring-brand-500/20'
+                            : 'border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="radio"
+                            name="topupPaymentMethod"
+                            checked={isSelected}
+                            onChange={() =>
+                              setTopupForm((prev) => ({ ...prev, payment_method: pm.id }))
+                            }
+                            className="text-brand-500 focus:ring-brand-500 shrink-0"
+                          />
+                          {badge ? (
+                            <BadgeTile badge={badge} size="sm" />
+                          ) : (
+                            <span className="w-8 h-6 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                              <Building2 className="w-3.5 h-3.5" />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-slate-800 truncate">
+                              {pm.label}
+                            </div>
+                            {pm.gateway?.account_holder && (
+                              <div className="text-[11px] text-slate-500 truncate">
+                                收款人：{pm.gateway.account_holder}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        {pm.tag && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 font-semibold shrink-0">
+                            {pm.tag}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Selected Gateway Bank Details & QR Code Card (Identical to PaymentPage) */}
+            {selectedGateway &&
+              (selectedGateway.bank_name ||
+                selectedGateway.account_number ||
+                selectedGateway.account_holder ||
+                selectedGateway.qr_code_url) && (
+                <div className="p-5 rounded-2xl border-2 border-brand-200 bg-brand-50/40 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                      <Building2 className="w-4 h-4 text-brand-600" />
+                      <span>官方银行转账 / 扫码收款信息</span>
+                    </div>
+                    <span className="text-[11px] font-semibold text-brand-700">
+                      请转账 {formatMYR(topupForm.amount_myr || 0)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                    <div
+                      className={
+                        selectedGateway.qr_code_url
+                          ? 'sm:col-span-7 space-y-2'
+                          : 'sm:col-span-12 space-y-2'
+                      }
+                    >
+                      {selectedGateway.bank_name && (
+                        <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200">
+                          <span className="text-slate-500">收款银行</span>
+                          <strong className="text-slate-900">{selectedGateway.bank_name}</strong>
+                        </div>
+                      )}
+                      {selectedGateway.account_number && (
+                        <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200">
+                          <span className="text-slate-500">银行户口号码</span>
+                          <div className="flex items-center gap-2">
+                            <strong className="font-mono text-sm text-brand-600">
+                              {selectedGateway.account_number}
+                            </strong>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyAccount(selectedGateway.account_number)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
+                            >
+                              {copiedAccount ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-600" /> 已复制
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" /> 复制
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {selectedGateway.account_holder && (
+                        <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200">
+                          <span className="text-slate-500">收款人姓名</span>
+                          <strong className="text-slate-900">
+                            {selectedGateway.account_holder}
+                          </strong>
+                        </div>
+                      )}
+                      {selectedGateway.instructions && (
+                        <p className="text-[11px] text-slate-600 leading-relaxed pt-1">
+                          付款指引：{selectedGateway.instructions}
+                        </p>
+                      )}
+                    </div>
+                    {selectedGateway.qr_code_url && (
+                      <div className="sm:col-span-5 flex flex-col items-center gap-2 p-3 rounded-2xl bg-white border border-slate-200">
+                        <a href={selectedGateway.qr_code_url} target="_blank" rel="noreferrer">
+                          <img
+                            src={selectedGateway.qr_code_url}
+                            alt="官方收款二维码"
+                            className="w-36 h-36 object-contain rounded-xl"
+                          />
+                        </a>
+                        <span className="text-[11px] text-slate-500 text-center">
+                          扫码支付后在下方上传转账截图
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+            {selectedGateway &&
+              !selectedGateway.bank_name &&
+              !selectedGateway.account_number &&
+              !selectedGateway.qr_code_url &&
+              selectedGateway.instructions && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <div className="font-bold">
+                      {selectedGateway.display_name} 付款指引
+                    </div>
+                    <p className="text-amber-800">{selectedGateway.instructions}</p>
+                  </div>
+                </div>
+              )}
+
+            {/* 3. Transfer Screenshot Upload & Reference Info */}
+            <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-4">
+              <div className="font-semibold text-slate-800">
+                3. 上传转账截图凭证与交易信息（提交后由管理员核验入账）
+              </div>
+
+              <div className="space-y-2">
+                <label className="block font-semibold text-slate-700">
+                  上传转账截图 / 电子回单（推荐，支持 JPG / PNG / WebP）
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 font-semibold cursor-pointer transition">
+                    <Upload className="w-4 h-4" />
+                    <span>
+                      {uploadingSlip
+                        ? '正在上传截图...'
+                        : topupForm.proof_url
+                          ? '重新上传转账截图'
+                          : '选择转账截图上传'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingSlip}
+                      onChange={handleUploadTopupSlip}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {topupForm.proof_url && (
+                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 font-medium">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewProof({
+                            url: topupForm.proof_url,
+                            title: '待提交的充值转账截图',
+                          })
+                        }
+                        className="inline-flex items-center gap-2 hover:underline"
+                      >
+                        <img
+                          src={topupForm.proof_url}
+                          alt="转账截图预览"
+                          className="w-8 h-8 rounded object-cover border border-emerald-200"
+                        />
+                        <span>已上传，点击查看大图</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTopupForm((prev) => ({ ...prev, proof_url: '' }))}
+                        title="移除截图"
+                        className="p-0.5 rounded hover:bg-emerald-100 text-emerald-700"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    转账参考号 / Reference No.（选填）
+                  </label>
+                  <input
+                    type="text"
+                    value={topupForm.reference_no}
+                    onChange={(e) => setTopupForm({ ...topupForm, reference_no: e.target.value })}
+                    placeholder="例如：Maybank2u / DuitNow Ref #8891"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    备注说明（选填）
+                  </label>
+                  <input
+                    type="text"
+                    value={topupForm.user_note}
+                    onChange={(e) => setTopupForm({ ...topupForm, user_note: e.target.value })}
+                    placeholder="填写付款人姓名、转账时间或备注..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500"
+                  />
+                </div>
               </div>
             </div>
 
             <div className="pt-1">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || uploadingSlip || availableTopupOptions.length === 0}
                 className="px-6 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold transition disabled:opacity-50"
               >
-                {submitting ? '提交中...' : '提交充值申请'}
+                {submitting ? '提交中...' : `提交充值申请 (${formatMYR(topupForm.amount_myr || 0)})`}
               </button>
             </div>
           </form>
@@ -579,38 +881,67 @@ export default function WalletCenterPanel({
                   <tr>
                     <th className="px-4 py-3">提交时间</th>
                     <th className="px-4 py-3">金额</th>
-                    <th className="px-4 py-3">渠道 / 参考号</th>
+                    <th className="px-4 py-3">付款渠道 / 凭证截图</th>
                     <th className="px-4 py-3">状态</th>
                     <th className="px-4 py-3">审核备注</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {topups.map((t) => (
-                    <tr key={t.id}>
-                      <td className="px-4 py-3 text-slate-500">
-                        {formatDateTimeMY(t.created_at)}
-                      </td>
-                      <td className="px-4 py-3 font-bold text-brand-600">
-                        {formatMYR(t.amount_myr)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="uppercase font-semibold">{t.payment_method}</span>
-                        {t.reference_no && (
-                          <span className="ml-2 text-slate-500 font-mono">{t.reference_no}</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex px-2.5 py-0.5 rounded-full border font-medium ${
-                            STATUS_BADGE[t.status] || ''
-                          }`}
-                        >
-                          {TOPUP_STATUS_LABELS[t.status] || t.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-slate-500">{t.admin_note || '-'}</td>
-                    </tr>
-                  ))}
+                  {topups.map((t) => {
+                    const { proofUrl, cleanNote } = extractTopupProof(t);
+                    return (
+                      <tr key={t.id}>
+                        <td className="px-4 py-3 text-slate-500">
+                          {formatDateTimeMY(t.created_at)}
+                        </td>
+                        <td className="px-4 py-3 font-bold text-brand-600">
+                          {formatMYR(t.amount_myr)}
+                        </td>
+                        <td className="px-4 py-3 space-y-1">
+                          <div className="font-semibold text-slate-800">
+                            {getGatewayLabel(t.payment_method)}
+                          </div>
+                          {(t.reference_no || cleanNote) && (
+                            <div className="text-[11px] text-slate-500">
+                              {t.reference_no && (
+                                <span className="font-mono mr-1.5">{t.reference_no}</span>
+                              )}
+                              {cleanNote}
+                            </div>
+                          )}
+                          {proofUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewProof({
+                                  url: proofUrl,
+                                  title: `充值凭证 · ${formatMYR(t.amount_myr)}`,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 text-[11px] font-semibold"
+                            >
+                              <img
+                                src={proofUrl}
+                                alt="充值凭证"
+                                className="w-6 h-6 rounded object-cover border border-brand-200"
+                              />
+                              <span>查看转账截图</span>
+                            </button>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex px-2.5 py-0.5 rounded-full border font-medium ${
+                              STATUS_BADGE[t.status] || ''
+                            }`}
+                          >
+                            {TOPUP_STATUS_LABELS[t.status] || t.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-500">{t.admin_note || '-'}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )
@@ -661,6 +992,46 @@ export default function WalletCenterPanel({
           )}
         </div>
       </div>
+
+      {previewProof && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewProof(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-2xl w-full p-5 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+              <div className="text-sm font-bold text-slate-900">{previewProof.title}</div>
+              <button
+                type="button"
+                onClick={() => setPreviewProof(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-auto flex justify-center bg-slate-50 rounded-2xl p-3">
+              <img
+                src={previewProof.url}
+                alt={previewProof.title}
+                className="max-w-full max-h-[65vh] object-contain rounded-xl"
+              />
+            </div>
+            <div className="flex justify-end">
+              <a
+                href={previewProof.url}
+                target="_blank"
+                rel="noreferrer"
+                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
+              >
+                在新标签页打开原图
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

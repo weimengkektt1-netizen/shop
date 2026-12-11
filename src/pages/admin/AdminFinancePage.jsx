@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   Wallet,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -19,7 +20,13 @@ import {
   reviewTopupAdmin,
   reviewWithdrawalAdmin,
 } from '../../services/adminService.js';
-import { TOPUP_STATUS_LABELS, WALLET_TX_LABELS } from '../../services/walletService.js';
+import {
+  TOPUP_STATUS_LABELS,
+  WALLET_TX_LABELS,
+  extractTopupProof,
+} from '../../services/walletService.js';
+import { fetchPaymentGatewayConfigs } from '../../services/financeService.js';
+import { PAYMENT_METHODS } from '../../lib/constants.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import AdminWalletAdjustModal from '../../components/admin/AdminWalletAdjustModal.jsx';
@@ -36,7 +43,7 @@ const VALID_FINANCE_TABS = new Set([
   'commissions',
   'gateways',
   'wallets',
-  'transactions',
+  'ledger',
 ]);
 
 export default function AdminFinancePage() {
@@ -49,6 +56,8 @@ export default function AdminFinancePage() {
   const [topups, setTopups] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
   const [transactions, setTransactions] = useState([]);
+  const [gateways, setGateways] = useState([]);
+  const [previewProof, setPreviewProof] = useState(null);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState(null);
   const [error, setError] = useState('');
@@ -78,16 +87,18 @@ export default function AdminFinancePage() {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const [wList, tList, wdList, txList] = await Promise.all([
+      const [wList, tList, wdList, txList, gwList] = await Promise.all([
         fetchAllWalletsAdmin(),
         fetchAllTopupsAdmin(),
         fetchAllWithdrawalsAdmin(),
         fetchAllWalletTransactionsAdmin(120),
+        fetchPaymentGatewayConfigs().catch(() => []),
       ]);
       setWallets(wList);
       setTopups(tList);
       setWithdrawals(wdList);
       setTransactions(txList);
+      setGateways(gwList || []);
     } catch (err) {
       setError(err.message || '加载钱包与财务数据失败');
     } finally {
@@ -114,16 +125,31 @@ export default function AdminFinancePage() {
     };
   }, [wallets, topups, withdrawals]);
 
+  const gatewayMap = useMemo(
+    () => Object.fromEntries(gateways.map((g) => [g.code, g])),
+    [gateways]
+  );
+
+  const getGatewayLabel = (code) => {
+    const g = gatewayMap[code];
+    if (g?.display_name) return g.display_name;
+    const pm = PAYMENT_METHODS.find((m) => m.id === code);
+    return pm?.label || code;
+  };
+
   const filteredTopups = useMemo(() => {
     const q = search.trim().toLowerCase();
     return topups.filter((t) => {
       if (statusFilter !== 'all' && t.status !== statusFilter) return false;
       if (!q) return true;
+      const gw = gatewayMap[t.payment_method];
       const hay = [
         t.userProfile?.full_name,
         t.userProfile?.email,
         t.reference_no,
         t.payment_method,
+        gw?.display_name,
+        gw?.bank_name,
         t.user_note,
       ]
         .filter(Boolean)
@@ -131,7 +157,7 @@ export default function AdminFinancePage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [topups, statusFilter, search]);
+  }, [topups, statusFilter, search, gatewayMap]);
 
   const filteredWithdrawals = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -396,14 +422,16 @@ export default function AdminFinancePage() {
                   <tr>
                     <th className="px-4 py-3">申请用户</th>
                     <th className="px-4 py-3">充值金额</th>
-                    <th className="px-4 py-3">付款方式 / 凭证参考号</th>
+                    <th className="px-4 py-3">付款方式 / 凭证截图与参考号</th>
                     <th className="px-4 py-3">申请时间</th>
                     <th className="px-4 py-3">状态</th>
                     <th className="px-4 py-3 text-right">审核操作</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredTopups.map((t) => (
+                  {filteredTopups.map((t) => {
+                    const { proofUrl, cleanNote } = extractTopupProof(t);
+                    return (
                     <tr key={t.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5 font-semibold text-slate-900">
@@ -415,13 +443,33 @@ export default function AdminFinancePage() {
                       <td className="px-4 py-3 font-extrabold text-brand-600 text-sm">
                         {formatMYR(t.amount_myr)}
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="uppercase font-semibold text-slate-800">
-                          {t.payment_method}
+                      <td className="px-4 py-3 space-y-1">
+                        <div className="font-semibold text-slate-800">
+                          {getGatewayLabel(t.payment_method)}
                         </div>
-                        <div className="text-[11px] text-slate-500 font-mono">
-                          {t.reference_no || '无参考号'} {t.user_note ? `· ${t.user_note}` : ''}
+                        <div className="text-[11px] text-slate-500">
+                          <span className="font-mono">{t.reference_no || '无参考号'}</span>
+                          {cleanNote ? ` · ${cleanNote}` : ''}
                         </div>
+                        {proofUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewProof({
+                                url: proofUrl,
+                                title: `充值转账截图 · ${t.userProfile?.full_name || t.userProfile?.email || '用户'} · ${formatMYR(t.amount_myr)}`,
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 text-[11px] font-semibold"
+                          >
+                            <img
+                              src={proofUrl}
+                              alt="充值凭证"
+                              className="w-7 h-7 rounded object-cover border border-brand-200"
+                            />
+                            <span>查看转账截图</span>
+                          </button>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-slate-500">{formatDateTimeMY(t.created_at)}</td>
                       <td className="px-4 py-3">
@@ -471,7 +519,8 @@ export default function AdminFinancePage() {
                         )}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -689,6 +738,46 @@ export default function AdminFinancePage() {
             await loadAll();
           }}
         />
+      )}
+
+      {previewProof && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewProof(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-2xl w-full p-5 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+              <div className="text-sm font-bold text-slate-900">{previewProof.title}</div>
+              <button
+                type="button"
+                onClick={() => setPreviewProof(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-auto flex justify-center bg-slate-50 rounded-2xl p-3">
+              <img
+                src={previewProof.url}
+                alt={previewProof.title}
+                className="max-w-full max-h-[65vh] object-contain rounded-xl"
+              />
+            </div>
+            <div className="flex justify-end">
+              <a
+                href={previewProof.url}
+                target="_blank"
+                rel="noreferrer"
+                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
+              >
+                在新标签页打开原图
+              </a>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

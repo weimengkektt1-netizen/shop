@@ -111,7 +111,7 @@ export default function AdminPaymentGatewaysTab() {
       const created = await createCustomBankGatewayAdmin(newBank, user?.id);
       setNewBank(EMPTY_NEW_BANK);
       setShowAddBank(false);
-      setNotice(`已新增银行收款方式「${created.display_name}」，买家结账时即可选用并上传转账截图！`);
+      setNotice(`已新增银行收款方式「${created.display_name}」，购物车结账与资金钱包充值均可同步选用并上传转账截图！`);
       await load();
     } catch (err) {
       setError(err.message || '新增银行收款方式失败');
@@ -153,7 +153,7 @@ export default function AdminPaymentGatewaysTab() {
           <div>
             <div className="font-bold text-white">马来西亚支付网关架构与自定义银行收款配置</div>
             <p className="text-slate-300 mt-0.5">
-              可随时新增「银行转账 / 二维码收款」选项，填入银行名称、户口号码、收款人姓名并上传收款二维码；买家下单后可在收银台查看并上传转账截图给管理员审核入账。
+              可随时新增「银行转账 / 二维码收款」选项，填入银行名称、户口号码、收款人姓名并上传收款二维码；已启用的支付方式将同步生效于「购物车结账」与「资金钱包充值」，用户可查看收款信息并上传转账截图给管理员审核入账。
             </p>
           </div>
         </div>

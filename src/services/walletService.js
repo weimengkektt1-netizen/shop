@@ -78,18 +78,53 @@ export async function fetchMyWithdrawals(userId) {
   return data || [];
 }
 
+const SLIP_MARKER_RE = /\s*\[SLIP:(https?:\/\/[^\]]+)\]/i;
+
+export function extractTopupProof(topup) {
+  const directUrl = topup?.proof_url?.trim() || '';
+  const rawNote = topup?.user_note || '';
+  const match = rawNote.match(SLIP_MARKER_RE);
+  const proofUrl = directUrl || (match ? match[1] : '');
+  const cleanNote = rawNote.replace(SLIP_MARKER_RE, '').trim();
+  return { proofUrl, cleanNote };
+}
+
 export async function submitTopupRequest({
   amount_myr,
   payment_method = 'fpx',
   reference_no = '',
   user_note = '',
+  proof_url = '',
 }) {
   const client = assertSupabaseConfigured();
+  const cleanProof = (proof_url || '').trim();
+  const cleanNote = (user_note || '').trim();
+
+  if (cleanProof) {
+    const { data, error } = await client.rpc('submit_wallet_topup', {
+      p_amount_myr: Number(amount_myr),
+      p_payment_method: payment_method,
+      p_reference_no: reference_no,
+      p_user_note: cleanNote,
+      p_proof_url: cleanProof,
+    });
+    if (!error) return data;
+    const isMissingOverload =
+      error.code === 'PGRST202' ||
+      error.code === '42883' ||
+      /Could not find the function/i.test(error.message || '');
+    if (!isMissingOverload) throw error;
+  }
+
+  const fallbackNote = cleanProof
+    ? `${cleanNote}${cleanNote ? ' ' : ''}[SLIP:${cleanProof}]`
+    : cleanNote;
+
   const { data, error } = await client.rpc('submit_wallet_topup', {
     p_amount_myr: Number(amount_myr),
     p_payment_method: payment_method,
     p_reference_no: reference_no,
-    p_user_note: user_note,
+    p_user_note: fallbackNote,
   });
   if (error) throw error;
   return data;

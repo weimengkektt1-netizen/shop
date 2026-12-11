@@ -649,3 +649,31 @@ test('Full-site audit regression: storage buckets, voucher preview, CSV enum, au
   assert.match(m21Sql, /c\.status <> 'closed'/);
   assert.match(m21Sql, /v_tx\.status in \('expired', 'refunded'\)/);
 });
+
+test('Wallet top-up mirrors checkout payment gateways, bank/QR card, and transfer slip upload/review', () => {
+  const walletPanel = fs.readFileSync(
+    path.join(ROOT, 'src/components/wallet/WalletCenterPanel.jsx'),
+    'utf8'
+  );
+  assert.match(walletPanel, /fetchPaymentGatewayConfigs/);
+  assert.match(walletPanel, /EXCLUDED_TOPUP_CODES = new Set\(\['wallet', 'cod'\]\)/);
+  assert.match(walletPanel, /PAYMENT_BADGE_MAP/);
+  assert.match(walletPanel, /uploadPaymentAssetFile/);
+  assert.match(walletPanel, /handleCopyAccount/);
+  assert.match(walletPanel, /selectedGateway\.qr_code_url/);
+
+  const adminFinance = fs.readFileSync(
+    path.join(ROOT, 'src/pages/admin/AdminFinancePage.jsx'),
+    'utf8'
+  );
+  assert.match(adminFinance, /extractTopupProof/);
+  assert.match(adminFinance, /previewProof/);
+  assert.match(adminFinance, /getGatewayLabel/);
+
+  const m22Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/022_wallet_topup_proof_url.sql'),
+    'utf8'
+  );
+  assert.match(m22Sql, /add column if not exists proof_url text/i);
+  assert.match(m22Sql, /p_proof_url text default null/i);
+});
