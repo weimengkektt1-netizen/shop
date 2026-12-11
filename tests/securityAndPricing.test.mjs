@@ -677,3 +677,19 @@ test('Wallet top-up mirrors checkout payment gateways, bank/QR card, and transfe
   assert.match(m22Sql, /add column if not exists proof_url text/i);
   assert.match(m22Sql, /p_proof_url text default null/i);
 });
+
+test('System settings shipping carriers support full create, edit, toggle, and delete lifecycle', () => {
+  const logSvc = fs.readFileSync(path.join(ROOT, 'src/services/logisticsService.js'), 'utf8');
+  assert.match(logSvc, /export async function createShippingCarrierAdmin/);
+  assert.match(logSvc, /export async function updateShippingCarrierAdmin/);
+  assert.match(logSvc, /export async function deleteShippingCarrierAdmin/);
+
+  const carriersTab = fs.readFileSync(
+    path.join(ROOT, 'src/components/admin/AdminShippingCarriersTab.jsx'),
+    'utf8'
+  );
+  assert.match(carriersTab, /openCreateModal/);
+  assert.match(carriersTab, /openEditModal/);
+  assert.match(carriersTab, /handleDelete/);
+  assert.match(carriersTab, /handleToggleEnabled/);
+});

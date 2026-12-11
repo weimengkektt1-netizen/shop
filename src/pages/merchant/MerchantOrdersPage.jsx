@@ -38,10 +38,10 @@ export default function MerchantOrdersPage() {
   const [slipOrder, setSlipOrder] = useState(null);
 
   const courierOptions = useMemo(() => {
-    const names = new Set();
-    carriers.forEach((c) => c?.name && names.add(c.name));
-    MY_COURIERS.forEach((c) => names.add(c));
-    return Array.from(names);
+    if (carriers.length > 0) {
+      return carriers.map((c) => c.name).filter(Boolean);
+    }
+    return MY_COURIERS;
   }, [carriers]);
 
   const load = async () => {
