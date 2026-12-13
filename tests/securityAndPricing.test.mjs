@@ -73,6 +73,39 @@ test('Sourcing catalog enforces staff publishing and atomic merchant wallet purc
   assert.match(navbar, /to="\/sourcing"/);
 });
 
+test('Sourcing variants keep per-option prices, images, stock, and store variant links', () => {
+  const migration = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/024_sourcing_product_variants.sql'),
+    'utf8'
+  );
+  assert.match(migration, /create table if not exists public\.sourcing_product_variants/i);
+  assert.match(migration, /suggested_sale_price_myr\s+numeric[\s\S]*check \(suggested_sale_price_myr >= original_price_myr\)/i);
+  assert.match(migration, /insert into public\.sourcing_product_variants[\s\S]*select[\s\S]*sp\.original_price_myr/i);
+  assert.match(migration, /create or replace function public\.save_sourcing_product_variants/i);
+  assert.match(migration, /v_role not in \('super_admin', 'agent_admin'\)/i);
+  assert.match(migration, /update public\.sourcing_products[\s\S]*set stock_qty = v_total_stock/i);
+  assert.match(migration, /add column if not exists sourcing_product_variant_id uuid/i);
+  assert.match(migration, /create or replace function public\.purchase_sourcing_products/i);
+  assert.match(migration, /expected_unit_price_myr/i);
+  assert.match(migration, /from public\.sourcing_product_variants[\s\S]*for update/i);
+  assert.match(migration, /insert into public\.product_variants[\s\S]*sourcing_product_variant_id/i);
+  assert.match(migration, /v_source_variant\.suggested_sale_price_myr/i);
+
+  const service = fs.readFileSync(path.join(ROOT, 'src/services/sourcingService.js'), 'utf8');
+  assert.match(service, /sourcing_product_variants/);
+  assert.match(service, /\.rpc\('save_sourcing_product_variants'/);
+  assert.match(service, /variant_id: item\.variant_id/);
+
+  const page = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingCatalogPage.jsx'),
+    'utf8'
+  );
+  assert.match(page, /每件进货价/);
+  assert.match(page, /每件建议销售价/);
+  assert.match(page, /上传规格图片/);
+  assert.match(page, /variant_id: variant\.id/);
+});
+
 test('Security check: frontend contains no service_role secret and public signup sends no role', () => {
   const srcFiles = [];
   function walk(dir) {

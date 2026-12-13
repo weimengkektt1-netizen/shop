@@ -47,11 +47,11 @@ VITE_SUPABASE_ANON_KEY=your-public-anon-key
 4. `supabase/migrations/004_order_rpc.sql`
 5. `supabase/migrations/005_seed.sql`
 
-> 已有项目若已执行至 `022_wallet_topup_proof_url.sql`，启用选品库前还需在 Supabase SQL Editor 执行 `023_sourcing_catalog.sql`。新项目应按文件名顺序执行 `supabase/migrations/` 下的全部迁移。
+> 已有项目若已执行至 `023_sourcing_catalog.sql`，启用选品商品规格前还需在 Supabase SQL Editor 执行 `024_sourcing_product_variants.sql`。新项目应按文件名顺序执行 `supabase/migrations/` 下的全部迁移。
 
 ### 选品库
-- 超级管理员与代理管理员可在右上角「选品库」发布和维护供货商品，设置进货原价、建议销售价、库存、分类和商品图片。
-- 商家可在选品库将商品加入进货车；确认后由数据库事务校验实时价格、库存和平台钱包余额，扣款并把商品及进货数量加入商家店铺。
+- 超级管理员与代理管理员可在右上角「选品库」发布和维护供货商品，并为每个颜色、尺码等规格分别设置进货价、建议销售价、库存、SKU 和规格图片。
+- 商家可选定具体规格加入进货车；确认后由数据库事务校验该规格的实时价格、库存和平台钱包余额，扣款并把规格、售价、图片及库存加入商家店铺。
 - 进货只使用平台钱包余额；商城商品不会因选品库上架而自动公开，需经商家购买后才加入该商家的商品列表。
 
 ### 4. 部署 Edge Functions（用于创建代理管理员与商家账号）

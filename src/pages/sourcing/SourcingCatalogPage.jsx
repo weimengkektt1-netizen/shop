@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Edit3, Package, Plus, Search, ShoppingCart, Upload, Wallet, X } from 'lucide-react';
+import { Edit3, Layers, Package, Plus, Search, ShoppingCart, Upload, Wallet, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { fetchActiveCategories } from '../../services/catalogService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
@@ -14,6 +14,7 @@ import { formatMYR } from '../../lib/formatters.js';
 import { ROLES } from '../../lib/constants.js';
 
 const CART_STORAGE_PREFIX = 'myyoupin_sourcing_cart_v1';
+const CART_VARIANT_SEPARATOR = '::';
 
 const EMPTY_FORM = {
   name: '',
@@ -29,6 +30,22 @@ const EMPTY_FORM = {
   specs_json: [],
   status: 'active',
 };
+
+function createEmptyVariant() {
+  return {
+    option_name: '规格',
+    option_value: '',
+    sku: '',
+    original_price_myr: '',
+    suggested_sale_price_myr: '',
+    stock_qty: 0,
+    image_url: '',
+  };
+}
+
+function getVariantCartKey(productId, variantId) {
+  return `${productId}${CART_VARIANT_SEPARATOR}${variantId}`;
+}
 
 function readCart(userId) {
   if (!userId) return {};
@@ -74,7 +91,10 @@ export default function SourcingCatalogPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
+  const [variants, setVariants] = useState([createEmptyVariant()]);
+  const [selectedVariants, setSelectedVariants] = useState({});
   const [imageUrls, setImageUrls] = useState(['']);
+  const [uploadingVariantIndex, setUploadingVariantIndex] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const purchaseRequestId = useRef(null);
@@ -118,6 +138,44 @@ export default function SourcingCatalogPage() {
     }
   }, [cart, cartOwnerId, cartStorageKey, user?.id]);
 
+  useEffect(() => {
+    if (loading) return;
+    setCart((current) => {
+      let changed = false;
+      const next = {};
+      Object.entries(current).forEach(([key, quantity]) => {
+        if (key.includes(CART_VARIANT_SEPARATOR)) {
+          next[key] = (next[key] || 0) + quantity;
+          return;
+        }
+        const product = products.find((item) => item.id === key);
+        const variant = product?.sourcing_product_variants?.find((item) => item.is_active);
+        if (!variant) {
+          next[key] = (next[key] || 0) + quantity;
+          return;
+        }
+        const variantKey = getVariantCartKey(product.id, variant.id);
+        next[variantKey] = (next[variantKey] || 0) + quantity;
+        changed = true;
+      });
+      return changed ? next : current;
+    });
+  }, [loading, products]);
+
+  useEffect(() => {
+    setSelectedVariants((current) =>
+      Object.fromEntries(
+        products.map((product) => {
+          const available = (product.sourcing_product_variants || []).filter(
+            (variant) => variant.is_active
+          );
+          const selected = available.find((variant) => variant.id === current[product.id]);
+          return [product.id, selected?.id || available[0]?.id || ''];
+        })
+      )
+    );
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
     return products.filter((product) => {
@@ -126,31 +184,44 @@ export default function SourcingCatalogPage() {
       return (
         product.name.toLowerCase().includes(query) ||
         (product.sku || '').toLowerCase().includes(query) ||
+        (product.sourcing_product_variants || []).some((variant) =>
+          (variant.sku || '').toLowerCase().includes(query)
+        ) ||
         (product.categories?.name || '').toLowerCase().includes(query)
       );
     });
   }, [products, search, categoryFilter]);
 
   const cartRows = useMemo(
-    () =>
-      Object.entries(cart).map(([productId, quantity]) => ({
-        product: products.find((item) => item.id === productId) || null,
-        productId,
-        quantity,
-      })),
+    () => Object.entries(cart).map(([cartKey, quantity]) => {
+      const separatorIndex = cartKey.indexOf(CART_VARIANT_SEPARATOR);
+      const productId = separatorIndex < 0 ? cartKey : cartKey.slice(0, separatorIndex);
+      const variantId = separatorIndex < 0
+        ? ''
+        : cartKey.slice(separatorIndex + CART_VARIANT_SEPARATOR.length);
+      const product = products.find((item) => item.id === productId) || null;
+      const availableVariants = (product?.sourcing_product_variants || []).filter(
+        (variant) => variant.is_active
+      );
+      const variant = variantId
+        ? availableVariants.find((item) => item.id === variantId) || null
+        : availableVariants[0] || null;
+      return { cartKey, product, productId, variant, quantity };
+    }),
     [cart, products]
   );
   const cartTotal = cartRows.reduce(
     (total, row) =>
-      total + Number(row.product?.original_price_myr || 0) * row.quantity,
+      total + Number(row.variant?.original_price_myr || 0) * row.quantity,
     0
   );
   const cartCount = cartRows.reduce((total, row) => total + row.quantity, 0);
-  const unavailableCartItems = cartRows.some((row) => !row.product);
+  const unavailableCartItems = cartRows.some((row) => !row.product || !row.variant);
 
   const openNewProductForm = () => {
     setEditingProductId('');
     setForm({ ...EMPTY_FORM, category_id: categories[0]?.id || '' });
+    setVariants([createEmptyVariant()]);
     setImageUrls(['']);
     setError('');
     setEditorOpen(true);
@@ -161,10 +232,17 @@ export default function SourcingCatalogPage() {
     setForm({
       ...EMPTY_FORM,
       ...product,
-      original_price_myr: product.original_price_myr,
-      suggested_sale_price_myr: product.suggested_sale_price_myr,
       category_id: product.category_id || '',
     });
+    const activeVariants = (product.sourcing_product_variants || [])
+      .filter((variant) => variant.is_active)
+      .map((variant) => ({
+        ...variant,
+        original_price_myr: String(variant.original_price_myr),
+        suggested_sale_price_myr: String(variant.suggested_sale_price_myr),
+        stock_qty: String(variant.stock_qty),
+      }));
+    setVariants(activeVariants.length > 0 ? activeVariants : [createEmptyVariant()]);
     const urls = [...(product.sourcing_product_images || [])]
       .sort((a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99))
       .map((image) => image.image_url);
@@ -205,6 +283,26 @@ export default function SourcingCatalogPage() {
     }
   };
 
+  const handleVariantImageUpload = async (index, event) => {
+    const file = event.target.files?.[0];
+    if (!file || !user?.id) return;
+    setUploadingVariantIndex(index);
+    setError('');
+    try {
+      const imageUrl = await uploadProductMediaFile(user.id, file);
+      setVariants((current) =>
+        current.map((variant, variantIndex) =>
+          variantIndex === index ? { ...variant, image_url: imageUrl } : variant
+        )
+      );
+    } catch (uploadError) {
+      setError(uploadError.message || '规格图片上传失败，请确认图片格式及 Storage 权限');
+    } finally {
+      setUploadingVariantIndex(null);
+      event.target.value = '';
+    }
+  };
+
   const handleSaveProduct = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -213,7 +311,8 @@ export default function SourcingCatalogPage() {
     try {
       await saveSourcingProduct(
         { ...form, id: editingProductId || undefined },
-        imageUrls
+        imageUrls,
+        variants
       );
       setEditorOpen(false);
       setNotice(editingProductId ? '选品商品已更新。' : '选品商品已发布。');
@@ -225,32 +324,37 @@ export default function SourcingCatalogPage() {
     }
   };
 
-  const addToCart = (product) => {
+  const addToCart = (product, variant) => {
     setError('');
     setNotice('');
-    const currentQty = cart[product.id] || 0;
-    if (currentQty >= product.stock_qty) {
-      setError('进货数量不能超过选品库现有库存');
+    if (!variant) {
+      setError('请先选择商品规格');
       return;
     }
-    setCart({ ...cart, [product.id]: currentQty + 1 });
+    const cartKey = getVariantCartKey(product.id, variant.id);
+    const currentQty = cart[cartKey] || 0;
+    if (currentQty >= variant.stock_qty) {
+      setError('该规格的进货数量不能超过选品库现有库存');
+      return;
+    }
+    setCart((current) => ({ ...current, [cartKey]: currentQty + 1 }));
   };
 
-  const changeCartQuantity = (productId, quantity, maxQuantity) => {
+  const changeCartQuantity = (cartKey, quantity, maxQuantity) => {
     setCart((current) => {
       if (!Number.isInteger(quantity) || quantity <= 0) {
         const next = { ...current };
-        delete next[productId];
+        delete next[cartKey];
         return next;
       }
-      return { ...current, [productId]: Math.min(quantity, maxQuantity) };
+      return { ...current, [cartKey]: Math.min(quantity, maxQuantity) };
     });
   };
 
-  const removeFromCart = (productId) => {
+  const removeFromCart = (cartKey) => {
     setCart((current) => {
       const next = { ...current };
-      delete next[productId];
+      delete next[cartKey];
       return next;
     });
   };
@@ -268,10 +372,11 @@ export default function SourcingCatalogPage() {
     try {
       purchaseRequestId.current ||= crypto.randomUUID();
       const result = await purchaseSourcingProducts(
-        cartRows.map(({ product, quantity }) => ({
+        cartRows.map(({ product, variant, quantity }) => ({
           product_id: product.id,
+          variant_id: variant.id,
           quantity,
-          expected_unit_price_myr: Number(product.original_price_myr),
+          expected_unit_price_myr: Number(variant.original_price_myr),
         })),
         purchaseRequestId.current
       );
@@ -392,42 +497,10 @@ export default function SourcingCatalogPage() {
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
               />
             </label>
-            <label>
-              <span className="mb-1 block text-xs font-semibold text-slate-700">选品库原价 / 商家进货价 (RM) *</span>
-              <input
-                type="number"
-                min="0.01"
-                step="0.01"
-                required
-                value={form.original_price_myr}
-                onChange={(event) => setForm({ ...form, original_price_myr: event.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
-              />
-            </label>
-            <label>
-              <span className="mb-1 block text-xs font-semibold text-slate-700">建议销售价 (RM) *</span>
-              <input
-                type="number"
-                min={form.original_price_myr || '0.01'}
-                step="0.01"
-                required
-                value={form.suggested_sale_price_myr}
-                onChange={(event) => setForm({ ...form, suggested_sale_price_myr: event.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
-              />
-            </label>
-            <label>
-              <span className="mb-1 block text-xs font-semibold text-slate-700">选品库库存 *</span>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                required
-                value={form.stock_qty}
-                onChange={(event) => setForm({ ...form, stock_qty: event.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
-              />
-            </label>
+            <div className="sm:col-span-2 rounded-xl bg-brand-50 px-4 py-3 text-xs text-brand-800">
+              进货价、建议销售价和库存按下方每个规格分别设置；当前共 {variants.length} 个规格，
+              合计库存 {variants.reduce((total, variant) => total + (Number(variant.stock_qty) || 0), 0)} 件。
+            </div>
             <label>
               <span className="mb-1 block text-xs font-semibold text-slate-700">商品重量 (克)</span>
               <input
@@ -555,6 +628,174 @@ export default function SourcingCatalogPage() {
             ))}
           </div>
 
+          <section className="space-y-3 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
+                  <Layers className="h-4 w-4 text-brand-500" />
+                  商品规格与价格
+                </h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  每行一个可购买规格，例如「颜色：红色」或「尺码：XL」；可单独设置进货价、建议售价、库存和图片。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVariants((current) => [...current, createEmptyVariant()])}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Plus className="h-3.5 w-3.5" /> 添加规格
+              </button>
+            </div>
+
+            {variants.map((variant, index) => (
+              <div
+                key={variant.id || `new-${index}`}
+                className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-700">规格 #{index + 1}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVariants((current) => current.filter((_, variantIndex) => variantIndex !== index))
+                    }
+                    disabled={variants.length <= 1}
+                    className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label={`移除规格 ${index + 1}`}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <label>
+                    <span className="mb-1 block text-[11px] font-semibold text-slate-600">规格名称</span>
+                    <input
+                      required
+                      maxLength={60}
+                      value={variant.option_name || ''}
+                      onChange={(event) =>
+                        setVariants((current) => current.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, option_name: event.target.value } : item
+                        ))
+                      }
+                      placeholder="例如：颜色"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                    />
+                  </label>
+                  <label>
+                    <span className="mb-1 block text-[11px] font-semibold text-slate-600">规格选项</span>
+                    <input
+                      required
+                      maxLength={100}
+                      value={variant.option_value || ''}
+                      onChange={(event) =>
+                        setVariants((current) => current.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, option_value: event.target.value } : item
+                        ))
+                      }
+                      placeholder="例如：红色 / XL"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                    />
+                  </label>
+                  <label>
+                    <span className="mb-1 block text-[11px] font-semibold text-slate-600">规格 SKU（选填）</span>
+                    <input
+                      value={variant.sku || ''}
+                      onChange={(event) =>
+                        setVariants((current) => current.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, sku: event.target.value } : item
+                        ))
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                    />
+                  </label>
+                  <label>
+                    <span className="mb-1 block text-[11px] font-semibold text-slate-600">每件进货价 (RM)</span>
+                    <input
+                      type="number"
+                      required
+                      min="0.01"
+                      step="0.01"
+                      value={variant.original_price_myr}
+                      onChange={(event) =>
+                        setVariants((current) => current.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, original_price_myr: event.target.value } : item
+                        ))
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                    />
+                  </label>
+                  <label>
+                    <span className="mb-1 block text-[11px] font-semibold text-slate-600">每件建议销售价 (RM)</span>
+                    <input
+                      type="number"
+                      required
+                      min={Number(variant.original_price_myr) || '0.01'}
+                      step="0.01"
+                      value={variant.suggested_sale_price_myr}
+                      onChange={(event) =>
+                        setVariants((current) => current.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, suggested_sale_price_myr: event.target.value }
+                            : item
+                        ))
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                    />
+                  </label>
+                  <label>
+                    <span className="mb-1 block text-[11px] font-semibold text-slate-600">该规格库存</span>
+                    <input
+                      type="number"
+                      required
+                      min="0"
+                      step="1"
+                      value={variant.stock_qty}
+                      onChange={(event) =>
+                        setVariants((current) => current.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, stock_qty: event.target.value } : item
+                        ))
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {variant.image_url && (
+                    <img
+                      src={variant.image_url}
+                      alt={`${variant.option_name}: ${variant.option_value}`}
+                      className="h-14 w-14 rounded-lg border border-slate-200 bg-white object-cover"
+                    />
+                  )}
+                  <input
+                    type="url"
+                    value={variant.image_url || ''}
+                    onChange={(event) =>
+                      setVariants((current) => current.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, image_url: event.target.value } : item
+                      ))
+                    }
+                    placeholder="该规格图片 URL（选填）"
+                    className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                  />
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploadingVariantIndex === index ? '上传中...' : '上传规格图片'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(event) => handleVariantImageUpload(index, event)}
+                      disabled={uploadingVariantIndex !== null}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </section>
+
           <div className="space-y-2 border-t border-slate-100 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-700">商品图片（第一张为主图）</span>
@@ -613,7 +854,7 @@ export default function SourcingCatalogPage() {
             </button>
             <button
               type="submit"
-              disabled={saving || uploading || uploadingVideo}
+              disabled={saving || uploading || uploadingVideo || uploadingVariantIndex !== null}
               className="rounded-xl bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50"
             >
               {saving ? '保存中...' : '保存选品商品'}
@@ -641,45 +882,54 @@ export default function SourcingCatalogPage() {
           </div>
           {cartRows.length > 0 ? (
             <div className="mt-4 space-y-2">
-              {cartRows.map(({ product, productId, quantity }) => (
-                <div key={productId} className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3">
+              {cartRows.map(({ product, variant, cartKey, quantity }) => (
+                <div key={cartKey} className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3">
+                  {variant?.image_url && (
+                    <img
+                      src={variant.image_url}
+                      alt={`${variant.option_name}: ${variant.option_value}`}
+                      className="h-12 w-12 rounded-lg object-cover"
+                    />
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold text-slate-800">
                       {product?.name || '商品已下架或不存在'}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500">
-                      {product ? `${formatMYR(product.original_price_myr)} / 件` : '请移除此商品后再结账'}
+                      {variant
+                        ? `${variant.option_name}: ${variant.option_value} · ${formatMYR(variant.original_price_myr)} / 件`
+                        : '规格已下架或不存在，请移除此商品后再结账'}
                     </div>
                   </div>
-                  {product ? (
+                  {product && variant ? (
                     <input
                       type="number"
                       min="1"
-                      max={product.stock_qty}
+                      max={variant.stock_qty}
                       value={quantity}
-                      aria-label={`${product.name}进货数量`}
+                      aria-label={`${product.name} ${variant.option_value} 进货数量`}
                       onChange={(event) =>
-                        changeCartQuantity(productId, Number(event.target.value), product.stock_qty)
+                        changeCartQuantity(cartKey, Number(event.target.value), variant.stock_qty)
                       }
                       className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center text-sm"
                     />
                   ) : (
                     <button
                       type="button"
-                      onClick={() => removeFromCart(productId)}
+                      onClick={() => removeFromCart(cartKey)}
                       className="text-xs font-semibold text-rose-600"
                     >
                       移除
                     </button>
                   )}
                   <div className="w-24 text-right text-sm font-bold text-slate-800">
-                    {product ? formatMYR(Number(product.original_price_myr) * quantity) : '—'}
+                    {variant ? formatMYR(Number(variant.original_price_myr) * quantity) : '—'}
                   </div>
                   {product && (
                     <button
                       type="button"
-                      onClick={() => removeFromCart(productId)}
-                      aria-label={`移除${product.name}`}
+                      onClick={() => removeFromCart(cartKey)}
+                      aria-label={`移除${product.name}规格`}
                       className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                     >
                       <X className="h-4 w-4" />
@@ -753,14 +1003,35 @@ export default function SourcingCatalogPage() {
       ) : filteredProducts.length > 0 ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {filteredProducts.map((product) => {
-            const imageUrl = getImage(product);
-            const outOfStock = Number(product.stock_qty) <= 0;
-            const margin = Number(product.suggested_sale_price_myr) - Number(product.original_price_myr);
+            const productVariants = (product.sourcing_product_variants || []).filter(
+              (variant) => variant.is_active
+            );
+            const selectedVariant =
+              productVariants.find((variant) => variant.id === selectedVariants[product.id]) ||
+              productVariants[0] ||
+              null;
+            const imageUrl = selectedVariant?.image_url || getImage(product);
+            const originalPrice = Number(
+              selectedVariant?.original_price_myr ?? product.original_price_myr
+            );
+            const suggestedPrice = Number(
+              selectedVariant?.suggested_sale_price_myr ?? product.suggested_sale_price_myr
+            );
+            const availableStock = Number(selectedVariant?.stock_qty ?? product.stock_qty);
+            const outOfStock = availableStock <= 0 || !selectedVariant;
+            const margin = suggestedPrice - originalPrice;
             return (
               <article key={product.id} className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="relative aspect-square bg-slate-100">
                   {imageUrl ? (
-                    <img src={imageUrl} alt={product.name} loading="lazy" className="h-full w-full object-cover" />
+                    <img
+                      src={imageUrl}
+                      alt={selectedVariant
+                        ? `${product.name} - ${selectedVariant.option_value}`
+                        : product.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
                     <div className="flex h-full items-center justify-center text-slate-300">
                       <Package className="h-12 w-12" />
@@ -783,7 +1054,7 @@ export default function SourcingCatalogPage() {
                   )}
                   {outOfStock && (
                     <span className="absolute bottom-2 left-2 rounded-full bg-slate-900/80 px-2.5 py-1 text-xs font-semibold text-white">
-                      暂无库存
+                      {selectedVariant ? '该规格暂无库存' : '暂无可售规格'}
                     </span>
                   )}
                 </div>
@@ -795,25 +1066,50 @@ export default function SourcingCatalogPage() {
                       {product.description || '平台精选商品，适合加入你的店铺销售。'}
                     </p>
                   </div>
+                  {productVariants.length > 1 ? (
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold text-slate-600">选择商品规格</span>
+                      <select
+                        value={selectedVariant?.id || ''}
+                        onChange={(event) =>
+                          setSelectedVariants((current) => ({
+                            ...current,
+                            [product.id]: event.target.value,
+                          }))
+                        }
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"
+                      >
+                        {productVariants.map((variant) => (
+                          <option key={variant.id} value={variant.id}>
+                            {variant.option_name}: {variant.option_value} · 进货 {formatMYR(variant.original_price_myr)} · 建议 {formatMYR(variant.suggested_sale_price_myr)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : selectedVariant ? (
+                    <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
+                      {selectedVariant.option_name}: {selectedVariant.option_value}
+                    </div>
+                  ) : null}
                   <div className="mt-auto rounded-xl bg-slate-50 p-3">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-500">进货原价</span>
-                      <span className="font-bold text-slate-900">{formatMYR(product.original_price_myr)}</span>
+                      <span className="text-slate-500">该规格进货价</span>
+                      <span className="font-bold text-slate-900">{formatMYR(originalPrice)}</span>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
                       <span className="text-slate-500">建议销售价</span>
-                      <span className="font-bold text-brand-600">{formatMYR(product.suggested_sale_price_myr)}</span>
+                      <span className="font-bold text-brand-600">{formatMYR(suggestedPrice)}</span>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
-                      <span className="text-slate-400">建议价差 / 可进货</span>
-                      <span className="text-emerald-700">{formatMYR(margin)} · {product.stock_qty} 件</span>
+                      <span className="text-slate-400">建议价差 / 该规格库存</span>
+                      <span className="text-emerald-700">{formatMYR(margin)} · {availableStock} 件</span>
                     </div>
                   </div>
                   {isMerchant && (
                     <button
                       type="button"
-                      onClick={() => addToCart(product)}
-                      disabled={outOfStock}
+                      onClick={() => addToCart(product, selectedVariant)}
+                      disabled={outOfStock || !selectedVariant}
                       className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-500 px-3 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                     >
                       <ShoppingCart className="h-4 w-4" />
