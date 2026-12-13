@@ -16,7 +16,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
-import { DEFAULT_PLATFORM_SETTINGS, ROLE_DASHBOARD_HOME, ROLE_LABELS } from '../../lib/constants.js';
+import { DEFAULT_PLATFORM_SETTINGS, ROLE_DASHBOARD_HOME, ROLE_LABELS, ROLES } from '../../lib/constants.js';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
 import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
@@ -126,6 +126,8 @@ export default function Navbar() {
   };
 
   const dashboardPath = ROLE_DASHBOARD_HOME[role] || '/buyer';
+  const canAccessSourcing = isAuthenticated &&
+    [ROLES.SUPER_ADMIN, ROLES.AGENT_ADMIN, ROLES.MERCHANT].includes(role);
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
@@ -326,6 +328,17 @@ export default function Navbar() {
               )}
             </Link>
           )}
+          {canAccessSourcing && (
+            <Link
+              to="/sourcing"
+              aria-label="选品库"
+              title="选品库"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-brand-100 bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700 transition hover:bg-brand-100"
+            >
+              <Package className="h-4 w-4" />
+              <span className="hidden sm:inline">选品库</span>
+            </Link>
+          )}
           <Link
             to="/cart"
             aria-label={t('cart')}
@@ -457,6 +470,15 @@ export default function Navbar() {
           >
             {t('categories')}
           </Link>
+          {canAccessSourcing && (
+            <Link
+              to="/sourcing"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100"
+            >
+              选品库 · 商家进货
+            </Link>
+          )}
           {isAuthenticated ? (
             <>
               <Link

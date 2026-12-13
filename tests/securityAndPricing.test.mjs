@@ -40,6 +40,39 @@ test('Malaysia 5-digit postcode validation', () => {
   assert.equal(isValidMalaysiaPostcode('ABCDE'), false);
 });
 
+test('Sourcing catalog enforces staff publishing and atomic merchant wallet purchases', () => {
+  const migration = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/023_sourcing_catalog.sql'),
+    'utf8'
+  );
+  assert.match(migration, /alter table public\.sourcing_products enable row level security/i);
+  assert.match(migration, /get_my_role\(\) in \('super_admin', 'agent_admin'\)/i);
+  assert.match(migration, /get_my_role\(\) = 'merchant'\s+and status = 'active'/i);
+  assert.match(migration, /create or replace function public\.purchase_sourcing_products/i);
+  assert.match(migration, /v_role is distinct from 'merchant'/i);
+  assert.match(migration, /v_account_status is distinct from 'active'/i);
+  assert.match(migration, /from public\.wallets[\s\S]*?for update/i);
+  assert.match(migration, /balance_myr < v_total/i);
+  assert.match(migration, /insert into public\.wallet_transactions/i);
+  assert.match(migration, /set_config\('app\.allow_sourcing_purchase', 'true', true\)/i);
+  assert.match(migration, /expected_unit_price_myr/i);
+
+  const service = fs.readFileSync(path.join(ROOT, 'src/services/sourcingService.js'), 'utf8');
+  assert.match(service, /\.rpc\('purchase_sourcing_products'/);
+  assert.equal(/\.from\('wallets'\)\s*\.update/i.test(service), false);
+
+  const app = fs.readFileSync(path.join(ROOT, 'src/App.jsx'), 'utf8');
+  assert.match(app, /path="\/sourcing"/);
+  assert.match(app, /ROLES\.SUPER_ADMIN, ROLES\.AGENT_ADMIN, ROLES\.MERCHANT/);
+
+  const navbar = fs.readFileSync(
+    path.join(ROOT, 'src/components/layout/Navbar.jsx'),
+    'utf8'
+  );
+  assert.match(navbar, /canAccessSourcing/);
+  assert.match(navbar, /to="\/sourcing"/);
+});
+
 test('Security check: frontend contains no service_role secret and public signup sends no role', () => {
   const srcFiles = [];
   function walk(dir) {

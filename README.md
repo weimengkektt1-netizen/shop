@@ -47,6 +47,13 @@ VITE_SUPABASE_ANON_KEY=your-public-anon-key
 4. `supabase/migrations/004_order_rpc.sql`
 5. `supabase/migrations/005_seed.sql`
 
+> 已有项目若已执行至 `022_wallet_topup_proof_url.sql`，启用选品库前还需在 Supabase SQL Editor 执行 `023_sourcing_catalog.sql`。新项目应按文件名顺序执行 `supabase/migrations/` 下的全部迁移。
+
+### 选品库
+- 超级管理员与代理管理员可在右上角「选品库」发布和维护供货商品，设置进货原价、建议销售价、库存、分类和商品图片。
+- 商家可在选品库将商品加入进货车；确认后由数据库事务校验实时价格、库存和平台钱包余额，扣款并把商品及进货数量加入商家店铺。
+- 进货只使用平台钱包余额；商城商品不会因选品库上架而自动公开，需经商家购买后才加入该商家的商品列表。
+
 ### 4. 部署 Edge Functions（用于创建代理管理员与商家账号）
 安装 Supabase CLI 并登录后执行：
 ```bash
@@ -77,4 +84,5 @@ where email = 'your-admin@myyoupin.my';
 - `src/pages/merchant/`：商家经营概览、店铺档案、商品管理、发布/编辑商品、库存管理、订单处理、销售分析
 - `src/pages/agent/`：代理团队概览、团队商家管理、开通团队商家、商家详情、团队商品、团队订单、销售分析
 - `src/pages/admin/`：超级管理员全平台控制台（代理/商家/买家/商品/分类/订单/分析/系统设置）
+- `src/pages/sourcing/`：管理员、代理管理员与商家共用的选品库
 - `supabase/migrations/` & `supabase/functions/`：完整 PostgreSQL 表结构、RLS 策略、触发器、下单 RPC 与 Edge Functions
