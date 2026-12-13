@@ -12,6 +12,7 @@ import {
   Sparkles,
   Headphones,
   Bell,
+  Package,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
