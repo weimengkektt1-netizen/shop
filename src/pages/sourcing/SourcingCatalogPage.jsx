@@ -11,6 +11,7 @@ import {
   saveSourcingProduct,
 } from '../../services/sourcingService.js';
 import { formatMYR } from '../../lib/formatters.js';
+import { getCategoryLabel } from '../../lib/categoryUtils.js';
 import { ROLES } from '../../lib/constants.js';
 
 const CART_STORAGE_PREFIX = 'myyoupin_sourcing_cart_v1';
@@ -485,7 +486,9 @@ export default function SourcingCatalogPage() {
               >
                 <option value="">未分类</option>
                 {categories.map((category) => (
-                  <option key={category.id} value={category.id}>{category.name}</option>
+                  <option key={category.id} value={category.id}>
+                    {getCategoryLabel(category, categories)}
+                  </option>
                 ))}
               </select>
             </label>
@@ -982,7 +985,9 @@ export default function SourcingCatalogPage() {
         >
           <option value="all">全部分类</option>
           {categories.map((category) => (
-            <option key={category.id} value={category.id}>{category.name}</option>
+            <option key={category.id} value={category.id}>
+              {getCategoryLabel(category, categories)}
+            </option>
           ))}
         </select>
         <button

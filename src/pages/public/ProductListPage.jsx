@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
+import { getCategoryLabel } from '../../lib/categoryUtils.js';
 import { fetchActiveCategories, fetchProducts } from '../../services/catalogService.js';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
@@ -129,7 +130,7 @@ export default function ProductListPage() {
                       : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  {categoryName(cat)}
+                  {getCategoryLabel(cat, categories, categoryName)}
                 </button>
               ))}
             </div>

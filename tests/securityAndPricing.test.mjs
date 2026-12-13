@@ -14,6 +14,7 @@ import { MY_COURIERS, PAYMENT_METHODS } from '../src/lib/constants.js';
 import { getSalesDisplayInfo } from '../src/lib/salesCounter.js';
 import { validateMediaUpload } from '../src/lib/uploadValidation.js';
 import { exportMerchantProductsToCSV, parseCsvLine } from '../src/lib/csvUtils.js';
+import { getCategoryLabel, sortCategoriesHierarchically } from '../src/lib/categoryUtils.js';
 
 const ROOT = process.cwd();
 
@@ -38,6 +39,34 @@ test('Malaysia 5-digit postcode validation', () => {
   assert.equal(isValidMalaysiaPostcode('88000'), true);
   assert.equal(isValidMalaysiaPostcode('5045'), false);
   assert.equal(isValidMalaysiaPostcode('ABCDE'), false);
+});
+
+test('Category options stay grouped by parent and show the full category path', () => {
+  const categories = [
+    { id: 'child-b', parent_id: 'root-b', name: '子类 B', sort_order: 2 },
+    { id: 'root-a', parent_id: null, name: '主类 A', sort_order: 1 },
+    { id: 'root-b', parent_id: null, name: '主类 B', sort_order: 2 },
+    { id: 'child-a', parent_id: 'root-a', name: '子类 A', sort_order: 1 },
+  ];
+
+  assert.deepEqual(
+    sortCategoriesHierarchically(categories).map((category) => category.id),
+    ['root-a', 'child-a', 'root-b', 'child-b']
+  );
+  assert.equal(getCategoryLabel(categories[0], categories), '主类 B / 子类 B');
+});
+
+test('Category expansion migration adds detailed two-level taxonomy without overwriting existing slugs', () => {
+  const migration = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/025_expand_product_categories.sql'),
+    'utf8'
+  );
+  assert.match(migration, /mother-baby/);
+  assert.match(migration, /pets-food-treats/);
+  assert.match(migration, /electronics-phones-tablets/);
+  assert.match(migration, /where parent\.parent_id is null/i);
+  assert.match(migration, /on conflict \(slug\) do nothing/i);
+  assert.ok((migration.match(/\('[a-z0-9-]+', '[^']+', '[a-z0-9-]+', \d+\)/g) || []).length >= 60);
 });
 
 test('Sourcing catalog enforces staff publishing and atomic merchant wallet purchases', () => {

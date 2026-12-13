@@ -31,6 +31,7 @@ import {
 } from '../../services/adminService.js';
 import { SALES_DISPLAY_MODES, getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
+import { getCategoryLabel } from '../../lib/categoryUtils.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import SalesCounterModal from '../../components/dashboard/SalesCounterModal.jsx';
 
@@ -349,7 +350,7 @@ export default function AdminProductsPage() {
                 <option value="all">全部分类</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.parent_id ? `↳ ${c.name}` : c.name}
+                    {getCategoryLabel(c, categories)}
                   </option>
                 ))}
               </select>
@@ -794,7 +795,7 @@ export default function AdminProductsPage() {
                   <option value="">未分类</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.parent_id ? `↳ ${c.name}` : c.name}
+                      {getCategoryLabel(c, categories)}
                     </option>
                   ))}
                 </select>

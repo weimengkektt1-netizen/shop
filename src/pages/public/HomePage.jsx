@@ -489,7 +489,7 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-          {categories.slice(0, 6).map((cat) => (
+          {categories.filter((cat) => !cat.parent_id).slice(0, 12).map((cat) => (
             <Link
               key={cat.id}
               to={`/products?category=${encodeURIComponent(cat.slug)}`}

@@ -47,7 +47,7 @@ VITE_SUPABASE_ANON_KEY=your-public-anon-key
 4. `supabase/migrations/004_order_rpc.sql`
 5. `supabase/migrations/005_seed.sql`
 
-> 已有项目若已执行至 `023_sourcing_catalog.sql`，启用选品商品规格前还需在 Supabase SQL Editor 执行 `024_sourcing_product_variants.sql`。新项目应按文件名顺序执行 `supabase/migrations/` 下的全部迁移。
+> 已有项目应按顺序执行尚未应用的迁移；`024_sourcing_product_variants.sql` 启用选品商品规格，`025_expand_product_categories.sql` 扩充商品分类及子分类。新项目应按文件名顺序执行 `supabase/migrations/` 下的全部迁移。
 
 ### 选品库
 - 超级管理员与代理管理员可在右上角「选品库」发布和维护供货商品，并为每个颜色、尺码等规格分别设置进货价、建议销售价、库存、SKU 和规格图片。

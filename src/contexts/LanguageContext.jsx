@@ -12,6 +12,12 @@ export const CATEGORY_TRANSLATIONS = {
   'beauty-cosmetics': { zh: '美容化妆品', en: 'Beauty & Cosmetics', ms: 'Kosmetik & Kecantikan' },
   menswear: { zh: '男装', en: "Men's Fashion", ms: 'Pakaian Lelaki' },
   womenswear: { zh: '女装', en: "Women's Fashion", ms: 'Pakaian Wanita' },
+  'mother-baby': { zh: '母婴与儿童', en: 'Mother & Baby', ms: 'Ibu & Bayi' },
+  'pet-supplies': { zh: '宠物用品', en: 'Pet Supplies', ms: 'Bekalan Haiwan Peliharaan' },
+  'sports-outdoors': { zh: '运动户外', en: 'Sports & Outdoors', ms: 'Sukan & Aktiviti Luar' },
+  'auto-moto': { zh: '汽车摩托', en: 'Automotive & Motorcycle', ms: 'Automotif & Motosikal' },
+  'office-stationery': { zh: '办公文具与书籍', en: 'Office, Stationery & Books', ms: 'Pejabat, Alat Tulis & Buku' },
+  'toys-games': { zh: '玩具与游戏', en: 'Toys & Games', ms: 'Mainan & Permainan' },
 };
 
 export const ORDER_STATUS_I18N = {

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Upload, Plus, Trash2, Video, Layers, History } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { fetchActiveCategories } from '../../services/catalogService.js';
+import { getCategoryLabel } from '../../lib/categoryUtils.js';
 import {
   fetchMerchantProductById,
   saveMerchantProduct,
@@ -230,7 +231,7 @@ export default function ProductFormPage() {
             >
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {getCategoryLabel(c, categories)}
                 </option>
               ))}
             </select>
