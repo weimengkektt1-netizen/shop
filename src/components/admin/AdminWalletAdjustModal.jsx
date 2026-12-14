@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Wallet, X } from 'lucide-react';
 import { adjustUserWalletAdmin } from '../../services/adminService.js';
-import { WALLET_TX_LABELS, fetchMyWalletTransactions } from '../../services/walletService.js';
+import {
+  WALLET_BUCKET_LABELS,
+  WALLET_TX_LABELS,
+  fetchMyWalletTransactions,
+  resolveWalletBucket,
+} from '../../services/walletService.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../common/StatusBadge.jsx';
 
@@ -15,6 +20,9 @@ const MODES = [
 ];
 
 export default function AdminWalletAdjustModal({ targetUser, onClose, onSuccess }) {
+  const [walletBucket, setWalletBucket] = useState(
+    targetUser?.role === 'merchant' || targetUser?.role === 'agent_admin' ? 'earnings' : 'recharge'
+  );
   const [mode, setMode] = useState('credit');
   const [amount, setAmount] = useState('50');
   const [note, setNote] = useState('');
@@ -43,6 +51,7 @@ export default function AdminWalletAdjustModal({ targetUser, onClose, onSuccess 
         mode,
         amountMYR: amount,
         note,
+        walletBucket,
       });
       await onSuccess?.();
       onClose();
@@ -78,17 +87,33 @@ export default function AdminWalletAdjustModal({ targetUser, onClose, onSuccess 
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="p-3.5 rounded-2xl bg-brand-50 border border-brand-200">
-            <div className="text-slate-600">当前可用余额</div>
-            <div className="text-xl font-extrabold text-brand-600 mt-0.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="p-3.5 rounded-2xl bg-brand-50 border border-brand-200 space-y-1">
+            <div className="flex items-center justify-between text-slate-600">
+              <span className="font-semibold">进货充值钱包（不可提现）</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-brand-100 text-brand-700 font-bold">
+                选品库专用
+              </span>
+            </div>
+            <div className="text-xl font-extrabold text-brand-600">
               {formatMYR(currentWallet.balance_myr)}
             </div>
+            <div className="text-[11px] text-slate-500">
+              冻结：{formatMYR(currentWallet.frozen_myr)}
+            </div>
           </div>
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-            <div className="text-slate-600">当前冻结资金</div>
-            <div className="text-xl font-extrabold text-slate-900 mt-0.5">
-              {formatMYR(currentWallet.frozen_myr)}
+          <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1">
+            <div className="flex items-center justify-between text-slate-600">
+              <span className="font-semibold">卖货收益钱包（可提现）</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold">
+                独立核算
+              </span>
+            </div>
+            <div className="text-xl font-extrabold text-emerald-700">
+              {formatMYR(currentWallet.earnings_balance_myr)}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              提现冻结：{formatMYR(currentWallet.earnings_frozen_myr)}
             </div>
           </div>
         </div>
@@ -100,6 +125,35 @@ export default function AdminWalletAdjustModal({ targetUser, onClose, onSuccess 
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1.5">选择要调整的独立钱包账户 *</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setWalletBucket('recharge')}
+                className={`p-2.5 rounded-xl border text-left transition ${
+                  walletBucket === 'recharge'
+                    ? 'border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500/20'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <div className="font-bold">进货充值钱包</div>
+                <div className="text-[11px] opacity-80">仅限选品库采购，不可提现</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setWalletBucket('earnings')}
+                className={`p-2.5 rounded-xl border text-left transition ${
+                  walletBucket === 'earnings'
+                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-500/20'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <div className="font-bold">卖货收益钱包</div>
+                <div className="text-[11px] opacity-80">独立核算收益，支持银行提现</div>
+              </button>
+            </div>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block font-semibold text-slate-700 mb-1">资金操作类型</label>
@@ -170,8 +224,17 @@ export default function AdminWalletAdjustModal({ targetUser, onClose, onSuccess 
               {recentTxs.map((tx) => (
                 <div key={tx.id} className="px-3 py-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-semibold text-slate-800">
-                      {WALLET_TX_LABELS[tx.tx_type] || tx.tx_type}
+                    <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                          resolveWalletBucket(tx) === 'earnings'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-brand-50 text-brand-700'
+                        }`}
+                      >
+                        {WALLET_BUCKET_LABELS[resolveWalletBucket(tx)]}
+                      </span>
+                      <span>{WALLET_TX_LABELS[tx.tx_type] || tx.tx_type}</span>
                     </div>
                     <div className="text-[11px] text-slate-500 truncate">
                       {tx.note} · {formatDateTimeMY(tx.created_at)}

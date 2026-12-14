@@ -254,7 +254,8 @@ export default function AgentAdminManagementPage() {
                         {t.orderCount} 笔订单 · <span className="font-bold text-brand-600">{formatMYR(t.gmvMYR)}</span>
                       </div>
                       <div className="text-[11px] text-emerald-700 font-semibold">
-                        钱包余额 {formatMYR(t.wallet?.balance_myr)}
+                        可提收益 {formatMYR(t.wallet?.earnings_balance_myr)} · 充值钱包{' '}
+                        {formatMYR(t.wallet?.balance_myr)}
                       </div>
                     </td>
                     <td className="px-4 py-3">

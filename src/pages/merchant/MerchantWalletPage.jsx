@@ -8,8 +8,8 @@ export default function MerchantWalletPage() {
   return (
     <div className="space-y-8">
       <WalletCenterPanel
-        title="商家资金钱包与提现"
-        subtitle="查看平台结算货款、钱包余额与冻结资金，支持提交银行提现申请与充值"
+        title="商家双钱包资金中心（进货钱包 & 卖货收益钱包）"
+        subtitle="进货充值钱包仅限在选品库采购买进商品（不可提现）；卖货收益钱包独立核算订单货款并支持随时银行提现"
         mode="merchant"
       />
 

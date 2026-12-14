@@ -693,3 +693,42 @@ test('System settings shipping carriers support full create, edit, toggle, and d
   assert.match(carriersTab, /handleDelete/);
   assert.match(carriersTab, /handleToggleEnabled/);
 });
+
+test('Integrated admin order review/status/payout and independent dual wallets (recharge vs earnings) are enforced', () => {
+  const m23Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/023_integrated_order_payout_and_dual_wallets.sql'),
+    'utf8'
+  );
+  assert.match(m23Sql, /add column if not exists earnings_balance_myr/i);
+  assert.match(m23Sql, /add column if not exists earnings_frozen_myr/i);
+  assert.match(m23Sql, /add column if not exists total_earnings_myr/i);
+  assert.match(m23Sql, /add column if not exists wallet_bucket/i);
+  assert.match(m23Sql, /v_wallet\.earnings_balance_myr < v_amt/);
+  assert.match(m23Sql, /create or replace function public\.spend_sourcing_wallet/i);
+  assert.match(m23Sql, /p_action = 'complete_and_settle'/);
+  assert.match(m23Sql, /earnings_balance_myr = earnings_balance_myr \+ v_fin\.merchant_net_myr/);
+
+  const adminOrders = fs.readFileSync(
+    path.join(ROOT, 'src/pages/admin/AdminOrdersPage.jsx'),
+    'utf8'
+  );
+  assert.match(adminOrders, /completeAndSettleOrderAdmin/);
+  assert.match(adminOrders, /审核完成订单并下发款项给卖家/);
+  assert.match(adminOrders, /审核通过并保存状态\/物流/);
+
+  const walletPanel = fs.readFileSync(
+    path.join(ROOT, 'src/components/wallet/WalletCenterPanel.jsx'),
+    'utf8'
+  );
+  assert.match(walletPanel, /earnings_balance_myr/);
+  assert.match(walletPanel, /不可提现/);
+  assert.match(walletPanel, /resolveWalletBucket/);
+
+  const adjustModal = fs.readFileSync(
+    path.join(ROOT, 'src/components/admin/AdminWalletAdjustModal.jsx'),
+    'utf8'
+  );
+  assert.match(adjustModal, /walletBucket/);
+  assert.match(adjustModal, /进货充值钱包/);
+  assert.match(adjustModal, /卖货收益钱包/);
+});

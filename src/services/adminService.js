@@ -45,7 +45,7 @@ export async function fetchAdminOverview() {
       .order('created_at', { ascending: false }),
     client.from('support_conversations').select('id, status'),
     client.from('product_reviews').select('id, is_visible'),
-    client.from('wallets').select('user_id, balance_myr, frozen_myr'),
+    client.from('wallets').select('*'),
     client.from('wallet_topups').select('id, status, amount_myr'),
     client.from('wallet_withdrawals').select('id, status, amount_myr'),
     client.from('after_sales_requests').select('id, status'),
@@ -108,7 +108,7 @@ export async function fetchAdminOverview() {
 
   const walletList = wallets || [];
   const totalWalletBalanceMYR = walletList.reduce(
-    (s, w) => s + Number(w.balance_myr || 0),
+    (s, w) => s + Number(w.balance_myr || 0) + Number(w.earnings_balance_myr || 0),
     0
   );
   const rmaList = afterSalesList || [];
@@ -609,20 +609,24 @@ export async function deleteCategoryAdmin(categoryId) {
 
 export async function fetchAllOrdersAdmin() {
   const client = assertSupabaseConfigured();
-  const { data, error } = await client
-    .from('orders')
-    .select(
-      `
+  const [{ data, error }, { data: financials }] = await Promise.all([
+    client
+      .from('orders')
+      .select(
+        `
       *,
       merchants ( id, store_name, slug ),
       agent_teams ( id, name, code ),
-      order_items ( id, product_id, product_name_snapshot, unit_price_myr, quantity, line_total_myr )
+      order_items ( id, product_id, product_name_snapshot, variant_label, unit_price_myr, quantity, line_total_myr )
     `
-    )
-    .order('created_at', { ascending: false });
+      )
+      .order('created_at', { ascending: false }),
+    client.from('order_financials').select('*'),
+  ]);
   if (error) throw error;
 
   const orders = data || [];
+  const finMap = Object.fromEntries((financials || []).map((f) => [f.order_id, f]));
   const buyerIds = [...new Set(orders.map((o) => o.buyer_id).filter(Boolean))];
   let buyerMap = {};
   if (buyerIds.length > 0) {
@@ -636,6 +640,7 @@ export async function fetchAllOrdersAdmin() {
   return orders.map((o) => ({
     ...o,
     buyerProfile: buyerMap[o.buyer_id] || null,
+    financial: finMap[o.id] || null,
   }));
 }
 
@@ -654,6 +659,46 @@ export async function processOrderAdmin(
   });
   if (error) throw error;
   return data;
+}
+
+export async function completeAndSettleOrderAdmin(
+  orderId,
+  { auditNote = '', courierName = null, trackingNumber = null } = {}
+) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('admin_process_order', {
+    p_order_id: orderId,
+    p_action: 'complete_and_settle',
+    p_audit_note: auditNote,
+    p_next_order_status: 'delivered',
+    p_courier_name: courierName,
+    p_tracking_number: trackingNumber,
+  });
+  if (!error) return data;
+
+  const isLegacyRpc = /不支持的操作类型:\s*complete_and_settle/i.test(error.message || '');
+  if (!isLegacyRpc) throw error;
+
+  // 兼容尚未执行 023 SQL 的旧库：依次审核通过 -> 更新为已签收及物流 -> 执行分账结算
+  await processOrderAdmin(orderId, {
+    action: 'approve',
+    auditNote: auditNote || '管理员审核完成订单并下发款项',
+    nextOrderStatus: 'delivered',
+  });
+  if (courierName || trackingNumber) {
+    await processOrderAdmin(orderId, {
+      action: 'update_status_logistics',
+      auditNote: auditNote || '管理员审核完成订单并下发款项',
+      nextOrderStatus: 'delivered',
+      courierName,
+      trackingNumber,
+    });
+  }
+  const { data: settleData, error: settleErr } = await client.rpc('settle_order_financials', {
+    p_order_id: orderId,
+  });
+  if (settleErr) throw settleErr;
+  return { success: true, action: 'complete_and_settle', settlement: settleData };
 }
 
 export async function updateOrderStatusAdmin(orderId, orderStatus) {
@@ -689,6 +734,9 @@ export async function fetchAllWalletsAdmin() {
       user_id: p.id,
       balance_myr: 0,
       frozen_myr: 0,
+      earnings_balance_myr: 0,
+      earnings_frozen_myr: 0,
+      total_earnings_myr: 0,
       total_recharged_myr: 0,
       total_spent_myr: 0,
       total_withdrawn_myr: 0,
@@ -782,16 +830,38 @@ export async function fetchAllWalletTransactionsAdmin(limit = 120) {
   return rows.map((r) => ({ ...r, userProfile: profileMap[r.user_id] || null }));
 }
 
-export async function adjustUserWalletAdmin({ targetUserId, mode, amountMYR, note = '' }) {
+export async function adjustUserWalletAdmin({
+  targetUserId,
+  mode,
+  amountMYR,
+  note = '',
+  walletBucket = null,
+}) {
   const client = assertSupabaseConfigured();
+  const resolvedBucket = walletBucket || (mode === 'settlement' ? 'earnings' : 'recharge');
   const { data, error } = await client.rpc('admin_adjust_wallet', {
     p_target_user_id: targetUserId,
     p_mode: mode,
     p_amount_myr: Number(amountMYR),
     p_note: note,
+    p_wallet_bucket: resolvedBucket,
   });
-  if (error) throw error;
-  return data;
+  if (!error) return data;
+
+  const isMissingOverload =
+    error.code === 'PGRST202' ||
+    error.code === '42883' ||
+    /Could not find the function/i.test(error.message || '');
+  if (!isMissingOverload) throw error;
+
+  const { data: legacyData, error: legacyErr } = await client.rpc('admin_adjust_wallet', {
+    p_target_user_id: targetUserId,
+    p_mode: mode,
+    p_amount_myr: Number(amountMYR),
+    p_note: note,
+  });
+  if (legacyErr) throw legacyErr;
+  return legacyData;
 }
 
 export async function fetchAdminAuditLogs(limit = 100) {

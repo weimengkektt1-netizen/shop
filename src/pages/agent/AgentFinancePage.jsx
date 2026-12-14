@@ -45,9 +45,9 @@ export default function AgentFinancePage() {
       )}
 
       <WalletCenterPanel
-        title="代理团队佣金钱包与提现"
-        subtitle="实时查看团队名下订单已结算与待结算代理佣金，支持直接提现至马来西亚银行账户"
-        mode="merchant"
+        title="代理团队双钱包与佣金提现"
+        subtitle="实时查看独立核算的代理佣金收益钱包（支持银行提现）与充值备用钱包（不可提现）"
+        mode="agent"
       />
 
       {agentTeamInfo?.id && (

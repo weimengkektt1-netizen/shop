@@ -330,13 +330,16 @@ export default function AdminMerchantsPage() {
                     <td className="px-4 py-3 text-slate-600">
                       {m.city}, {m.state}
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="font-extrabold text-brand-600">
-                        {formatMYR(m.wallet?.balance_myr)}
+                    <td className="px-4 py-3 space-y-0.5">
+                      <div className="text-[11px] text-slate-600">
+                        进货：<strong className="text-brand-600">{formatMYR(m.wallet?.balance_myr)}</strong>
                       </div>
-                      {Number(m.wallet?.frozen_myr || 0) > 0 && (
-                        <div className="text-[11px] text-amber-600">
-                          冻结 {formatMYR(m.wallet?.frozen_myr)}
+                      <div className="text-[11px] text-slate-600">
+                        收益：<strong className="text-emerald-700">{formatMYR(m.wallet?.earnings_balance_myr)}</strong>
+                      </div>
+                      {Number(m.wallet?.earnings_frozen_myr || m.wallet?.frozen_myr || 0) > 0 && (
+                        <div className="text-[10px] text-amber-600">
+                          冻结 {formatMYR(Number(m.wallet?.earnings_frozen_myr || 0) + Number(m.wallet?.frozen_myr || 0))}
                         </div>
                       )}
                     </td>

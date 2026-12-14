@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  BadgeCheck,
+  Banknote,
   Bot,
   CheckCircle2,
   ClipboardCheck,
@@ -17,11 +19,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  completeAndSettleOrderAdmin,
   fetchAllOrdersAdmin,
   fetchOrderAutomationSummaryAdmin,
   processOrderAdmin,
   runOrderAutomationAdmin,
 } from '../../services/adminService.js';
+import {
+  SETTLEMENT_STATUS_LABELS,
+  verifyPaymentTransactionAdmin,
+} from '../../services/financeService.js';
 import { fetchPaymentTransactionForOrder } from '../../services/orderService.js';
 import {
   buildCarrierTrackingUrl,
@@ -40,11 +47,14 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 const AUDIT_TABS = [
   { id: 'all', label: '全部订单' },
   { id: 'pending_review', label: '待平台审核' },
+  { id: 'to_ship', label: '待备货 / 发货' },
+  { id: 'to_settle', label: '待完成 / 下发款项' },
   { id: 'flagged', label: '异常挂起' },
   { id: 'refund_pending', label: '待处理退款' },
-  { id: 'to_ship', label: '待备货 / 发货' },
   { id: 'approved', label: '已审核通过' },
 ];
+
+const QUICK_PROGRESS_STEPS = ['pending', 'paid', 'processing', 'shipped', 'delivered'];
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState([]);
@@ -57,7 +67,7 @@ export default function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [teamFilter, setTeamFilter] = useState('all');
 
-  // Detail & Audit Modal state
+  // Detail & Integrated Audit / Status / Payout Modal state
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [orderPaymentTx, setOrderPaymentTx] = useState(null);
   const [carriers, setCarriers] = useState([]);
@@ -66,6 +76,7 @@ export default function AdminOrdersPage() {
   const [draftCourier, setDraftCourier] = useState('');
   const [draftTracking, setDraftTracking] = useState('');
   const [modalError, setModalError] = useState('');
+  const [modalNotice, setModalNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Automation lifecycle inspection state
@@ -75,13 +86,13 @@ export default function AdminOrdersPage() {
   const [runningAuto, setRunningAuto] = useState(false);
 
   const courierOptions = useMemo(() => {
-    const set = new Set();
-    carriers.forEach((c) => c?.name && set.add(c.name));
-    MY_COURIERS.forEach((c) => set.add(c));
-    return Array.from(set);
+    if (carriers.length > 0) {
+      return carriers.filter((c) => c.is_enabled !== false).map((c) => c.name).filter(Boolean);
+    }
+    return MY_COURIERS;
   }, [carriers]);
 
-  const load = async () => {
+  const load = async (keepSelectedId = null) => {
     setLoading(true);
     setError('');
     try {
@@ -93,9 +104,12 @@ export default function AdminOrdersPage() {
       setOrders(list);
       setAutoSummary(summary);
       setCarriers(carrierList);
-      if (selectedOrder) {
-        const refreshed = list.find((o) => o.id === selectedOrder.id) || null;
-        if (refreshed) openModal(refreshed);
+      const targetId = keepSelectedId || selectedOrder?.id || null;
+      if (targetId) {
+        const refreshed = list.find((o) => o.id === targetId) || null;
+        if (refreshed) {
+          syncModalState(refreshed, carrierList, { preserveNotice: true });
+        }
       }
     } catch (err) {
       setError(err.message || '加载全平台订单失败');
@@ -127,6 +141,11 @@ export default function AdminOrdersPage() {
     return [...map.entries()];
   }, [orders]);
 
+  const isOrderUnsettledActive = (o) =>
+    !['cancelled', 'refunded'].includes(o.order_status) &&
+    o.payment_status !== 'refunded' &&
+    o.financial?.settlement_status !== 'settled';
+
   const tabCounts = useMemo(() => {
     return {
       all: orders.length,
@@ -135,9 +154,14 @@ export default function AdminOrdersPage() {
           (o.admin_audit_status || 'pending_review') === 'pending_review' &&
           o.order_status !== 'cancelled'
       ).length,
+      to_ship: orders.filter((o) => ['paid', 'processing'].includes(o.order_status)).length,
+      to_settle: orders.filter(
+        (o) =>
+          ['paid', 'processing', 'shipped', 'delivered'].includes(o.order_status) &&
+          isOrderUnsettledActive(o)
+      ).length,
       flagged: orders.filter((o) => o.admin_audit_status === 'flagged').length,
       refund_pending: orders.filter((o) => o.payment_status === 'refund_pending').length,
-      to_ship: orders.filter((o) => ['paid', 'processing'].includes(o.order_status)).length,
       approved: orders.filter((o) => o.admin_audit_status === 'approved').length,
     };
   }, [orders]);
@@ -151,6 +175,14 @@ export default function AdminOrdersPage() {
       } else if (activeTab === 'flagged' && auditStatus !== 'flagged') return false;
       else if (activeTab === 'refund_pending' && o.payment_status !== 'refund_pending') return false;
       else if (activeTab === 'to_ship' && !['paid', 'processing'].includes(o.order_status))
+        return false;
+      else if (
+        activeTab === 'to_settle' &&
+        !(
+          ['paid', 'processing', 'shipped', 'delivered'].includes(o.order_status) &&
+          isOrderUnsettledActive(o)
+        )
+      )
         return false;
       else if (activeTab === 'approved' && auditStatus !== 'approved') return false;
 
@@ -178,18 +210,27 @@ export default function AdminOrdersPage() {
     });
   }, [orders, activeTab, statusFilter, teamFilter, search]);
 
-  const openModal = (order) => {
+  const syncModalState = (order, carrierListOverride = null, { preserveNotice = false } = {}) => {
+    const activeCarriers = (carrierListOverride || carriers)
+      .filter((c) => c.is_enabled !== false)
+      .map((c) => c.name);
+    const defaultCourier = activeCarriers[0] || MY_COURIERS[0];
     setSelectedOrder(order);
-    setOrderPaymentTx(null);
     setAuditNote(order.admin_audit_note || '');
     setDraftStatus(order.order_status);
-    setDraftCourier(order.courier_name || courierOptions[0] || MY_COURIERS[0]);
+    setDraftCourier(order.courier_name || defaultCourier);
     setDraftTracking(order.tracking_number || '');
     setModalError('');
-    setError('');
+    if (!preserveNotice) setModalNotice('');
     fetchPaymentTransactionForOrder(order.id)
       .then(setOrderPaymentTx)
       .catch(() => {});
+  };
+
+  const openModal = (order) => {
+    setOrderPaymentTx(null);
+    setError('');
+    syncModalState(order);
   };
 
   const handleAction = async (orderId, action, extra = {}) => {
@@ -209,6 +250,7 @@ export default function AdminOrdersPage() {
     setError('');
     setModalError('');
     setNotice('');
+    setModalNotice('');
     try {
       await processOrderAdmin(orderId, {
         action,
@@ -217,12 +259,95 @@ export default function AdminOrdersPage() {
         courierName: extra.courierName ?? null,
         trackingNumber: extra.trackingNumber ?? null,
       });
-      setNotice('订单操作已保存并同步至数据库。');
-      await load();
+      const okMsg =
+        action === 'approve'
+          ? '已审核通过并同步保存订单状态与物流信息。'
+          : action === 'update_status_logistics'
+            ? '订单状态与物流单号已更新。'
+            : '订单操作已保存并同步至数据库。';
+      setNotice(okMsg);
+      if (selectedOrder?.id === orderId) setModalNotice(okMsg);
+      await load(selectedOrder?.id === orderId ? orderId : null);
     } catch (err) {
       const msg = err.message || '执行订单审核操作失败';
       setError(msg);
       if (selectedOrder) setModalError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCompleteAndSettle = async (order) => {
+    const netAmount =
+      order.financial?.merchant_net_myr != null
+        ? formatMYR(order.financial.merchant_net_myr)
+        : `按实付 ${formatMYR(order.total_myr)} 扣除佣金后`;
+    if (
+      !window.confirm(
+        `确认审核完成订单 ${order.order_number} 并立即下发款项给卖家吗？\n\n• 订单状态将更新为「已签收完成」且审核状态设为「审核通过」\n• 卖家净货款（${netAmount}）将直接入账至卖家「可提现卖货收益钱包」（独立于进货充值钱包）\n• 系统自动防重，不会重复打款`
+      )
+    ) {
+      return;
+    }
+    setSubmitting(true);
+    setError('');
+    setModalError('');
+    setNotice('');
+    setModalNotice('');
+    try {
+      const res = await completeAndSettleOrderAdmin(order.id, {
+        auditNote: auditNote || '管理员审核完成订单并下发款项至卖家收益钱包',
+        courierName: draftCourier,
+        trackingNumber: draftTracking,
+      });
+      const already = res?.settlement?.already_settled;
+      const settledNet = res?.settlement?.merchant_net_myr;
+      const okMsg = already
+        ? `订单 ${order.order_number} 已完成（该笔货款此前已下发，未重复入账）。`
+        : `订单 ${order.order_number} 已审核完成！${
+            settledNet != null ? `已下发 ${formatMYR(settledNet)} ` : '货款已下发'
+          }至卖家「可提现卖货收益钱包」。`;
+      setNotice(okMsg);
+      if (selectedOrder?.id === order.id) setModalNotice(okMsg);
+      await load(order.id);
+    } catch (err) {
+      const msg = err.message || '审核完成并下发款项失败';
+      setError(msg);
+      if (selectedOrder) setModalError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyPaymentProofInline = async (decision) => {
+    if (!orderPaymentTx || !selectedOrder) return;
+    if (
+      !window.confirm(
+        decision === 'paid'
+          ? `确认已核实收款单 ${orderPaymentTx.payment_ref}（${formatMYR(orderPaymentTx.amount_myr)}）到账并放行订单？`
+          : `确认驳回收款凭证 ${orderPaymentTx.payment_ref}？`
+      )
+    ) {
+      return;
+    }
+    setSubmitting(true);
+    setModalError('');
+    setModalNotice('');
+    try {
+      await verifyPaymentTransactionAdmin(
+        orderPaymentTx.id,
+        decision,
+        auditNote || (decision === 'paid' ? '订单中心核验凭证到账放行' : '转账凭证信息不符')
+      );
+      const okMsg =
+        decision === 'paid'
+          ? '已核实收款入账，订单状态已同步为「已付款」。'
+          : '已驳回该笔收款凭证。';
+      setModalNotice(okMsg);
+      setNotice(okMsg);
+      await load(selectedOrder.id);
+    } catch (err) {
+      setModalError(err.message || '核验收款凭证失败');
     } finally {
       setSubmitting(false);
     }
@@ -241,6 +366,8 @@ export default function AdminOrdersPage() {
       '付款状态',
       '订单状态',
       '平台审核',
+      '结算状态',
+      '卖家收益净额(RM)',
       '商品小计(RM)',
       '运费(RM)',
       '优惠抵扣(RM)',
@@ -264,6 +391,10 @@ export default function AdminOrdersPage() {
         PAYMENT_STATUS_LABELS[o.payment_status] || o.payment_status,
         ORDER_STATUS_LABELS[o.order_status] || o.order_status,
         ADMIN_AUDIT_STATUS_LABELS[o.admin_audit_status || 'pending_review'] || o.admin_audit_status,
+        SETTLEMENT_STATUS_LABELS[o.financial?.settlement_status] || '未同步',
+        o.financial?.merchant_net_myr != null
+          ? Number(o.financial.merchant_net_myr).toFixed(2)
+          : '',
         Number(o.subtotal_myr || 0).toFixed(2),
         Number(o.shipping_fee_myr || 0).toFixed(2),
         Number(o.discount_myr || 0).toFixed(2),
@@ -290,7 +421,7 @@ export default function AdminOrdersPage() {
   const handleRunAutomation = async () => {
     if (
       !window.confirm(
-        `确认立即执行全站自动化巡检？\n• 将自动关闭超 ${unpaidHours} 小时未付款订单并退还库存\n• 将自动确认发货满 ${autoConfirmDays} 天的订单并触发分账结算`
+        `确认立即执行全站自动化巡检？\n• 将自动关闭超 ${unpaidHours} 小时未付款订单并退还库存\n• 将自动确认发货满 ${autoConfirmDays} 天的订单并下发卖货收益至卖家收益钱包`
       )
     ) {
       return;
@@ -301,7 +432,7 @@ export default function AdminOrdersPage() {
     try {
       const res = await runOrderAutomationAdmin(unpaidHours, autoConfirmDays);
       setNotice(
-        `自动化巡检完成：关闭超时未付订单 ${res?.cancelled_count ?? 0} 笔（已退还库存），自动确认收货并结算 ${res?.confirmed_count ?? 0} 笔。`
+        `自动化巡检完成：关闭超时未付订单 ${res?.cancelled_count ?? 0} 笔（已退还库存），自动确认收货并下发卖家收益 ${res?.confirmed_count ?? 0} 笔。`
       );
       await load();
     } catch (err) {
@@ -311,13 +442,17 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const selectedIsSettled = selectedOrder?.financial?.settlement_status === 'settled';
+  const selectedIsCancelled =
+    selectedOrder?.order_status === 'cancelled' || selectedOrder?.payment_status === 'refunded';
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">全平台订单审核与物流监管中心</h2>
+          <h2 className="text-lg font-bold text-slate-900">全平台订单一体化审核、履约与结算中心</h2>
           <p className="text-xs text-slate-500">
-            审核全站商家与代理团队订单、核查收货/付款详情、拦截异常单并退回库存、执行自动关单与收货结算闭环
+            在同一订单面板中一站式完成：核验付款凭证 → 审核订单并更新货物/物流状态 → 一键审核完成并将卖货收益下发至卖家可提现收益钱包
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -331,7 +466,7 @@ export default function AdminOrdersPage() {
           </button>
           <button
             type="button"
-            onClick={load}
+            onClick={() => load()}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
           >
             <RefreshCw className="w-3.5 h-3.5" /> 刷新
@@ -345,7 +480,7 @@ export default function AdminOrdersPage() {
           <Bot className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <div className="font-bold text-white flex flex-wrap items-center gap-2">
-              <span>运营自动化闭环巡检（自动关单释放库存 + 超期发货自动收货结算）</span>
+              <span>运营自动化闭环巡检（自动关单释放库存 + 超期发货自动收货并下发收益）</span>
               {autoSummary && (
                 <span className="px-2 py-0.5 rounded-full bg-white/10 text-amber-300 text-[11px]">
                   待关单 {autoSummary.unpaid_expired_count ?? 0} 笔 · 待自动确认收货{' '}
@@ -468,8 +603,9 @@ export default function AdminOrdersPage() {
         </div>
       )}
       {notice && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
-          {notice}
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{notice}</span>
         </div>
       )}
 
@@ -488,16 +624,18 @@ export default function AdminOrdersPage() {
                   <th className="px-4 py-3">订单号 / 支付</th>
                   <th className="px-4 py-3">买家与收件信息</th>
                   <th className="px-4 py-3">商家 / 团队</th>
-                  <th className="px-4 py-3">金额 (MYR)</th>
+                  <th className="px-4 py-3">金额 / 卖家收益</th>
                   <th className="px-4 py-3">订单 / 付款状态</th>
-                  <th className="px-4 py-3">平台审核</th>
-                  <th className="px-4 py-3 text-right">审核与操作</th>
+                  <th className="px-4 py-3">平台审核 / 结算</th>
+                  <th className="px-4 py-3 text-right">一体化处理</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredOrders.map((o) => {
                   const ship = o.shipping_snapshot || {};
                   const auditStatus = o.admin_audit_status || 'pending_review';
+                  const fin = o.financial;
+                  const isSettled = fin?.settlement_status === 'settled';
                   return (
                     <tr key={o.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3">
@@ -505,6 +643,11 @@ export default function AdminOrdersPage() {
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {(o.payment_method || '').toUpperCase()} · {formatDateTimeMY(o.created_at)}
                         </div>
+                        {o.tracking_number && (
+                          <div className="text-[11px] text-indigo-600 font-mono mt-0.5">
+                            {o.courier_name || '物流'}: {o.tracking_number}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-800">
@@ -522,8 +665,11 @@ export default function AdminOrdersPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-bold text-brand-600">{formatMYR(o.total_myr)}</div>
-                        <div className="text-[11px] text-slate-400">
-                          {(o.order_items || []).length} 项商品
+                        <div className="text-[11px] text-slate-500">
+                          {(o.order_items || []).length} 项 · 卖家净得{' '}
+                          <strong className="text-emerald-700">
+                            {fin ? formatMYR(fin.merchant_net_myr) : '-'}
+                          </strong>
                         </div>
                       </td>
                       <td className="px-4 py-3">
@@ -532,34 +678,32 @@ export default function AdminOrdersPage() {
                           <StatusBadge value={o.payment_status} type="payment" />
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge value={auditStatus} type="audit" />
-                        {o.admin_audit_note && (
-                          <div className="text-[11px] text-slate-400 mt-1 max-w-[140px] truncate" title={o.admin_audit_note}>
-                            {o.admin_audit_note}
+                      <td className="px-4 py-3 space-y-1">
+                        <div>
+                          <StatusBadge value={auditStatus} type="audit" />
+                        </div>
+                        {o.order_status !== 'cancelled' && (
+                          <div>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                isSettled
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              {isSettled ? '✓ 已下发卖家收益' : '待下发卖家款项'}
+                            </span>
                           </div>
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          {auditStatus === 'pending_review' && o.order_status !== 'cancelled' && (
-                            <button
-                              type="button"
-                              disabled={submitting}
-                              onClick={() =>
-                                handleAction(o.id, 'approve', { auditNote: '管理员快速审核通过' })
-                              }
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold"
-                            >
-                              审核通过
-                            </button>
-                          )}
                           <button
                             type="button"
                             onClick={() => openModal(o)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-semibold"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-brand-600 font-semibold transition"
                           >
-                            <ClipboardCheck className="w-3.5 h-3.5" /> 详情审核
+                            <ClipboardCheck className="w-3.5 h-3.5" /> 审核 / 改态 / 下发
                           </button>
                         </div>
                       </td>
@@ -572,15 +716,15 @@ export default function AdminOrdersPage() {
         </div>
       )}
 
-      {/* Order Detail & Audit Modal */}
+      {/* Integrated Order Audit, Fulfillment & Payout Modal */}
       {selectedOrder && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6 space-y-5">
+        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-6 space-y-5">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-lg font-extrabold text-slate-900">
-                    订单审核 · {selectedOrder.order_number}
+                    订单一体化处理 · {selectedOrder.order_number}
                   </h3>
                   <StatusBadge value={selectedOrder.order_status} type="order" />
                   <StatusBadge value={selectedOrder.payment_status} type="payment" />
@@ -588,10 +732,15 @@ export default function AdminOrdersPage() {
                     value={selectedOrder.admin_audit_status || 'pending_review'}
                     type="audit"
                   />
+                  {selectedIsSettled && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                      <BadgeCheck className="w-3.5 h-3.5" /> 货款已下发卖家收益钱包
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
                   下单时间：{formatDateTimeMY(selectedOrder.created_at)} · 所属商家：
-                  {selectedOrder.merchants?.store_name} · 归属：
+                  <strong>{selectedOrder.merchants?.store_name}</strong> · 归属：
                   {selectedOrder.agent_teams
                     ? `${selectedOrder.agent_teams.name} (${selectedOrder.agent_teams.code})`
                     : '平台直营'}
@@ -606,7 +755,19 @@ export default function AdminOrdersPage() {
               </button>
             </div>
 
-            {/* Buyer & Shipping Snapshot */}
+            {modalError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                {modalError}
+              </div>
+            )}
+            {modalNotice && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{modalNotice}</span>
+              </div>
+            )}
+
+            {/* Buyer & Financial Summary */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
                 <div className="font-bold text-slate-900 flex items-center gap-1.5">
@@ -637,19 +798,17 @@ export default function AdminOrdersPage() {
 
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
                 <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                  <Package className="w-4 h-4 text-brand-500" /> 金额与付款明细
+                  <Banknote className="w-4 h-4 text-emerald-600" /> 金额分账与下发卖家款项预览
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>支付渠道</span>
                   <span className="font-semibold uppercase">{selectedOrder.payment_method}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>商品小计</span>
-                  <span>{formatMYR(selectedOrder.subtotal_myr)}</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>运费</span>
-                  <span>{formatMYR(selectedOrder.shipping_fee_myr)}</span>
+                  <span>商品小计 / 运费</span>
+                  <span>
+                    {formatMYR(selectedOrder.subtotal_myr)} + {formatMYR(selectedOrder.shipping_fee_myr)}
+                  </span>
                 </div>
                 {Number(selectedOrder.discount_myr || 0) > 0 && (
                   <div className="flex justify-between text-emerald-700">
@@ -657,24 +816,58 @@ export default function AdminOrdersPage() {
                     <span>-{formatMYR(selectedOrder.discount_myr)}</span>
                   </div>
                 )}
-                <div className="flex justify-between font-extrabold text-brand-600 text-sm pt-1.5 border-t border-slate-200">
-                  <span>实付总额</span>
-                  <span>{formatMYR(selectedOrder.total_myr)}</span>
+                <div className="flex justify-between font-bold text-slate-900 pt-1 border-t border-slate-200">
+                  <span>买家实付总额</span>
+                  <span className="text-brand-600">{formatMYR(selectedOrder.total_myr)}</span>
                 </div>
+                {selectedOrder.financial && (
+                  <div className="pt-1.5 mt-1 border-t border-dashed border-slate-300 space-y-1">
+                    <div className="flex justify-between text-slate-500">
+                      <span>平台佣金 ({selectedOrder.financial.platform_commission_pct}%)</span>
+                      <span>-{formatMYR(selectedOrder.financial.platform_commission_myr)}</span>
+                    </div>
+                    {Number(selectedOrder.financial.agent_commission_myr || 0) > 0 && (
+                      <div className="flex justify-between text-slate-500">
+                        <span>代理佣金 ({selectedOrder.financial.agent_commission_pct}%)</span>
+                        <span>-{formatMYR(selectedOrder.financial.agent_commission_myr)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between font-extrabold text-emerald-700 text-sm">
+                      <span>下发至卖家可提现收益钱包</span>
+                      <span>{formatMYR(selectedOrder.financial.merchant_net_myr)}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 flex justify-between">
+                      <span>结算状态</span>
+                      <span className="font-semibold">
+                        {SETTLEMENT_STATUS_LABELS[selectedOrder.financial.settlement_status] ||
+                          selectedOrder.financial.settlement_status}
+                        {selectedOrder.financial.settled_at
+                          ? ` · ${formatDateTimeMY(selectedOrder.financial.settled_at)}`
+                          : ''}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Order Items */}
             <div className="border border-slate-200 rounded-2xl overflow-hidden text-xs">
-              <div className="bg-slate-50 px-4 py-2.5 font-bold text-slate-700 border-b border-slate-200">
+              <div className="bg-slate-50 px-4 py-2.5 font-bold text-slate-700 border-b border-slate-200 flex items-center gap-1.5">
+                <Package className="w-4 h-4 text-brand-500" />
                 商品明细（{(selectedOrder.order_items || []).length} 件）
               </div>
               <div className="divide-y divide-slate-100">
                 {(selectedOrder.order_items || []).map((item) => (
-                  <div key={item.id} className="px-4 py-2.5 flex items-center justify-between">
+                  <div key={item.id} className="px-4 py-2.5 flex items-center justify-between gap-2">
                     <div>
                       <div className="font-semibold text-slate-900">
                         {item.product_name_snapshot}
+                        {item.variant_label && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
+                            {item.variant_label}
+                          </span>
+                        )}
                       </div>
                       <div className="text-slate-500">
                         {formatMYR(item.unit_price_myr)} × {item.quantity}
@@ -688,20 +881,42 @@ export default function AdminOrdersPage() {
               </div>
             </div>
 
-            {/* Linked Payment Transaction & Proof Slip */}
+            {/* Linked Payment Transaction & Inline Verification */}
             {orderPaymentTx && (
-              <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2 text-xs">
+              <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-bold text-emerald-900 flex items-center gap-1.5">
                     <CreditCard className="w-4 h-4 text-emerald-600" />
-                    关联收款单：{orderPaymentTx.payment_ref}（状态：{orderPaymentTx.status}）
+                    关联收款单：{orderPaymentTx.payment_ref}（当前状态：{orderPaymentTx.status}）
                   </div>
-                  <Link
-                    to="/admin/finance?tab=payments"
-                    className="inline-flex items-center gap-1 text-emerald-700 hover:underline font-semibold"
-                  >
-                    前往收款核验中心 <ExternalLink className="w-3 h-3" />
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    {orderPaymentTx.status === 'awaiting_verification' && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleVerifyPaymentProofInline('paid')}
+                          className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"
+                        >
+                          核验凭证并标记实付
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleVerifyPaymentProofInline('failed')}
+                          className="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold disabled:opacity-50"
+                        >
+                          驳回凭证
+                        </button>
+                      </>
+                    )}
+                    <Link
+                      to="/admin/finance?tab=payments"
+                      className="inline-flex items-center gap-1 text-emerald-700 hover:underline font-semibold"
+                    >
+                      收款核验中心 <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
                 </div>
                 {orderPaymentTx.proof_note && (
                   <div className="text-slate-700">转账备注：{orderPaymentTx.proof_note}</div>
@@ -726,17 +941,12 @@ export default function AdminOrdersPage() {
               </div>
             )}
 
-            {modalError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-                {modalError}
-              </div>
-            )}
-
-            {/* Logistics & Order Status Override */}
-            <div className="p-4 rounded-2xl border border-slate-200 space-y-3 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                  <Truck className="w-4 h-4 text-indigo-600" /> 物流与状态调节（支持平台介入）
+            {/* Integrated Status + Logistics + Audit + Seller Payout Panel */}
+            <div className="p-5 rounded-2xl border-2 border-slate-200 bg-slate-50/60 space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                  <Truck className="w-4 h-4 text-brand-500" />
+                  一体化操作台：更新货物/订单状态 · 平台审核 · 下发款项给卖家
                 </div>
                 {(() => {
                   const matched = carriers.find(
@@ -755,13 +965,43 @@ export default function AdminOrdersPage() {
                   ) : null;
                 })()}
               </div>
+
+              {/* Quick Progress Pills */}
+              {!selectedIsCancelled && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold text-slate-600">
+                    快捷选择订单流转进度（点选后点击下方保存或直接完成下发）：
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_PROGRESS_STEPS.map((st, idx) => {
+                      const active = draftStatus === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setDraftStatus(st)}
+                          className={`px-3 py-1.5 rounded-xl font-semibold border transition ${
+                            active
+                              ? 'bg-brand-500 text-white border-brand-500 shadow-xs'
+                              : 'bg-white text-slate-700 border-slate-200 hover:border-brand-300'
+                          }`}
+                        >
+                          {idx + 1}. {ORDER_STATUS_LABELS[st]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">订单状态</label>
+                  <label className="block font-semibold text-slate-700 mb-1">目标订单状态</label>
                   <select
                     value={draftStatus}
+                    disabled={selectedIsCancelled}
                     onChange={(e) => setDraftStatus(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white disabled:bg-slate-100"
                   >
                     {ORDER_STATUS_FLOW.map((st) => (
                       <option key={st} value={st}>
@@ -771,12 +1011,15 @@ export default function AdminOrdersPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">快递渠道</label>
+                  <label className="block font-semibold text-slate-700 mb-1">快递承运商</label>
                   <select
                     value={draftCourier}
                     onChange={(e) => setDraftCourier(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                   >
+                    {!courierOptions.includes(draftCourier) && draftCourier && (
+                      <option value={draftCourier}>{draftCourier}</option>
+                    )}
                     {courierOptions.map((c) => (
                       <option key={c} value={c}>
                         {c}
@@ -785,93 +1028,130 @@ export default function AdminOrdersPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">运单号</label>
+                  <label className="block font-semibold text-slate-700 mb-1">物流运单号</label>
                   <input
                     type="text"
                     value={draftTracking}
                     onChange={(e) => setDraftTracking(e.target.value)}
-                    placeholder="填写或修正运单号..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                    placeholder="填写或更新运单号..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                   />
                 </div>
               </div>
-              <div className="flex justify-end">
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  平台审核备注 / 物流与结算说明
+                </label>
+                <textarea
+                  rows={2}
+                  value={auditNote}
+                  onChange={(e) => setAuditNote(e.target.value)}
+                  placeholder="例如：核实买家付款无误，已安排发货 / 买家签收确认，下发货款至卖家卖货收益钱包..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500"
+                />
+              </div>
+
+              {/* Primary Integrated Action Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-200">
+                <div className="flex flex-wrap gap-2">
+                  {!selectedIsCancelled && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() =>
+                          handleAction(selectedOrder.id, 'approve', {
+                            nextOrderStatus: draftStatus,
+                            courierName: draftCourier,
+                            trackingNumber: draftTracking,
+                            auditNote: auditNote || '管理员审核通过并更新订单状态',
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        审核通过并保存状态/物流
+                      </button>
+
+                      {selectedIsSettled ? (
+                        <span className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-100 text-emerald-800 font-bold border border-emerald-200">
+                          <BadgeCheck className="w-4 h-4" />
+                          已完成并下发至卖家收益钱包 ({formatMYR(selectedOrder.financial?.merchant_net_myr)})
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleCompleteAndSettle(selectedOrder)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs disabled:opacity-50"
+                        >
+                          <Banknote className="w-4 h-4" />
+                          审核完成订单并下发款项给卖家
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() =>
+                          handleAction(selectedOrder.id, 'update_status_logistics', {
+                            nextOrderStatus: draftStatus,
+                            courierName: draftCourier,
+                            trackingNumber: draftTracking,
+                          })
+                        }
+                        className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold disabled:opacity-50"
+                      >
+                        仅更新状态/物流
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrder(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 font-semibold hover:bg-slate-100"
+                >
+                  关闭
+                </button>
+              </div>
+
+              {/* Risk / Cancel / Refund Secondary Bar */}
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-dashed border-slate-200">
+                <span className="text-[11px] text-slate-400 mr-1">风控与售后处置：</span>
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={() =>
-                    handleAction(selectedOrder.id, 'update_status_logistics', {
-                      nextOrderStatus: draftStatus,
-                      courierName: draftCourier,
-                      trackingNumber: draftTracking,
-                    })
-                  }
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-50"
+                  onClick={() => handleAction(selectedOrder.id, 'flag')}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-semibold disabled:opacity-50"
                 >
-                  保存状态与物流单号
+                  <Flag className="w-3.5 h-3.5" /> 标记异常挂起
                 </button>
-              </div>
-            </div>
-
-            {/* Platform Audit Decisions */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-              <label className="block font-bold text-slate-900">
-                平台审核备注 / 处置说明
-              </label>
-              <textarea
-                rows={2}
-                value={auditNote}
-                onChange={(e) => setAuditNote(e.target.value)}
-                placeholder="例如：收件地址与付款记录核验一致，准予放行；或写明风控/驳回/退款原因..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500"
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => handleAction(selectedOrder.id, 'approve')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"
-                  >
-                    <CheckCircle2 className="w-4 h-4" /> 审核通过
-                  </button>
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => handleAction(selectedOrder.id, 'flag')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold disabled:opacity-50"
-                  >
-                    <Flag className="w-4 h-4" /> 标记异常挂起
-                  </button>
+                {!selectedIsCancelled && !selectedIsSettled && (
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={() => handleAction(selectedOrder.id, 'reject_cancel')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold disabled:opacity-50"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold disabled:opacity-50"
                   >
-                    <XCircle className="w-4 h-4" /> 驳回并取消（退库存）
+                    <XCircle className="w-3.5 h-3.5" /> 驳回并取消（退库存）
                   </button>
-                  {(selectedOrder.payment_status === 'refund_pending' ||
-                    (selectedOrder.order_status === 'cancelled' &&
-                      selectedOrder.payment_status === 'paid')) &&
-                    selectedOrder.payment_status !== 'refunded' && (
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => handleAction(selectedOrder.id, 'mark_refunded')}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold disabled:opacity-50"
-                      >
-                        确认已退款
-                      </button>
-                    )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedOrder(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 font-semibold hover:bg-slate-100"
-                >
-                  关闭
-                </button>
+                )}
+                {(selectedOrder.payment_status === 'refund_pending' ||
+                  (selectedOrder.order_status === 'cancelled' &&
+                    selectedOrder.payment_status === 'paid')) &&
+                  selectedOrder.payment_status !== 'refunded' && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleAction(selectedOrder.id, 'mark_refunded')}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold disabled:opacity-50"
+                    >
+                      确认已退款
+                    </button>
+                  )}
               </div>
             </div>
           </div>

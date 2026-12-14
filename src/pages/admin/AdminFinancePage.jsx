@@ -22,8 +22,10 @@ import {
 } from '../../services/adminService.js';
 import {
   TOPUP_STATUS_LABELS,
+  WALLET_BUCKET_LABELS,
   WALLET_TX_LABELS,
   extractTopupProof,
+  resolveWalletBucket,
 } from '../../services/walletService.js';
 import { fetchPaymentGatewayConfigs } from '../../services/financeService.js';
 import { PAYMENT_METHODS } from '../../lib/constants.js';
@@ -80,6 +82,7 @@ export default function AdminFinancePage() {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [bucketFilter, setBucketFilter] = useState('all');
   const [noteDrafts, setNoteDrafts] = useState({});
   const [adjustTarget, setAdjustTarget] = useState(null);
 
@@ -111,12 +114,17 @@ export default function AdminFinancePage() {
   }, []);
 
   const stats = useMemo(() => {
-    const totalAvailable = wallets.reduce((s, w) => s + Number(w.wallet?.balance_myr || 0), 0);
-    const totalFrozen = wallets.reduce((s, w) => s + Number(w.wallet?.frozen_myr || 0), 0);
+    const totalRecharge = wallets.reduce((s, w) => s + Number(w.wallet?.balance_myr || 0), 0);
+    const totalEarnings = wallets.reduce((s, w) => s + Number(w.wallet?.earnings_balance_myr || 0), 0);
+    const totalFrozen = wallets.reduce(
+      (s, w) => s + Number(w.wallet?.frozen_myr || 0) + Number(w.wallet?.earnings_frozen_myr || 0),
+      0
+    );
     const pendingTopups = topups.filter((t) => t.status === 'pending');
     const pendingWithdrawals = withdrawals.filter((w) => w.status === 'pending');
     return {
-      totalAvailable,
+      totalRecharge,
+      totalEarnings,
       totalFrozen,
       pendingTopupsCount: pendingTopups.length,
       pendingTopupsMYR: pendingTopups.reduce((s, t) => s + Number(t.amount_myr || 0), 0),
@@ -193,8 +201,9 @@ export default function AdminFinancePage() {
 
   const filteredTransactions = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return transactions;
     return transactions.filter((tx) => {
+      if (bucketFilter !== 'all' && resolveWalletBucket(tx) !== bucketFilter) return false;
+      if (!q) return true;
       const hay = [
         tx.userProfile?.full_name,
         tx.userProfile?.email,
@@ -206,7 +215,7 @@ export default function AdminFinancePage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [transactions, search]);
+  }, [transactions, search, bucketFilter]);
 
   const handleReviewTopup = async (topupId, decision, amountMYR) => {
     if (
@@ -283,23 +292,26 @@ export default function AdminFinancePage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card">
           <div className="text-xs text-slate-500 flex items-center gap-1.5">
-            <Wallet className="w-4 h-4 text-brand-500" /> 全站用户可用余额总计
+            <Wallet className="w-4 h-4 text-brand-500" /> 进货充值钱包总计（不可提现）
           </div>
           <div className="text-2xl font-extrabold text-brand-600 mt-1">
-            {formatMYR(stats.totalAvailable)}
+            {formatMYR(stats.totalRecharge)}
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card">
           <div className="text-xs text-slate-500 flex items-center gap-1.5">
-            <Lock className="w-4 h-4 text-amber-500" /> 全站冻结资金总计
+            <Wallet className="w-4 h-4 text-emerald-600" /> 卖货收益钱包总计（可提现）
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1">
-            {formatMYR(stats.totalFrozen)}
+          <div className="text-2xl font-extrabold text-emerald-700 mt-1">
+            {formatMYR(stats.totalEarnings)}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1">
+            <Lock className="w-3 h-3 text-amber-500" /> 含全站冻结 {formatMYR(stats.totalFrozen)}
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card">
           <div className="text-xs text-slate-500 flex items-center gap-1.5">
-            <ArrowDownCircle className="w-4 h-4 text-emerald-500" /> 待审核充值申请
+            <ArrowDownCircle className="w-4 h-4 text-emerald-500" /> 待审核充值申请（进货钱包）
           </div>
           <div className="text-2xl font-extrabold text-emerald-600 mt-1">
             {stats.pendingTopupsCount} 笔 · {formatMYR(stats.pendingTopupsMYR)}
@@ -307,7 +319,7 @@ export default function AdminFinancePage() {
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card">
           <div className="text-xs text-slate-500 flex items-center gap-1.5">
-            <ArrowUpCircle className="w-4 h-4 text-purple-500" /> 待处理提现申请
+            <ArrowUpCircle className="w-4 h-4 text-purple-500" /> 待打款提现申请（卖货收益）
           </div>
           <div className="text-2xl font-extrabold text-purple-600 mt-1">
             {stats.pendingWithdrawalsCount} 笔 · {formatMYR(stats.pendingWithdrawalsMYR)}
@@ -348,7 +360,7 @@ export default function AdminFinancePage() {
       {/* Search & Filter Bar */}
       {['topups', 'withdrawals', 'wallets', 'ledger'].includes(tab) && (
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
-        <div className={tab === 'ledger' ? 'md:col-span-12 relative' : 'md:col-span-8 relative'}>
+        <div className="md:col-span-8 relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -358,6 +370,19 @@ export default function AdminFinancePage() {
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
           />
         </div>
+        {tab === 'ledger' && (
+          <div className="md:col-span-4">
+            <select
+              value={bucketFilter}
+              onChange={(e) => setBucketFilter(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+            >
+              <option value="all">全部钱包类型</option>
+              <option value="recharge">进货充值钱包（不可提现）</option>
+              <option value="earnings">卖货收益钱包（可提现）</option>
+            </select>
+          </div>
+        )}
         {(tab === 'topups' || tab === 'withdrawals') && (
           <div className="md:col-span-4">
             <select
@@ -628,9 +653,10 @@ export default function AdminFinancePage() {
                 <tr>
                   <th className="px-4 py-3">用户 / 店铺</th>
                   <th className="px-4 py-3">角色</th>
-                  <th className="px-4 py-3 text-right">可用余额</th>
-                  <th className="px-4 py-3 text-right">冻结资金</th>
-                  <th className="px-4 py-3 text-right">累计充值</th>
+                  <th className="px-4 py-3 text-right">进货充值钱包 (不可提现)</th>
+                  <th className="px-4 py-3 text-right">卖货收益钱包 (可提现)</th>
+                  <th className="px-4 py-3 text-right">提现/风控冻结</th>
+                  <th className="px-4 py-3 text-right">累计充值 / 收益</th>
                   <th className="px-4 py-3 text-right">操作</th>
                 </tr>
               </thead>
@@ -654,11 +680,20 @@ export default function AdminFinancePage() {
                     <td className="px-4 py-3 text-right font-extrabold text-brand-600">
                       {formatMYR(u.wallet?.balance_myr)}
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold text-amber-600">
-                      {formatMYR(u.wallet?.frozen_myr)}
+                    <td className="px-4 py-3 text-right font-extrabold text-emerald-700">
+                      {formatMYR(u.wallet?.earnings_balance_myr)}
                     </td>
-                    <td className="px-4 py-3 text-right text-slate-600">
-                      {formatMYR(u.wallet?.total_recharged_myr)}
+                    <td className="px-4 py-3 text-right font-semibold text-amber-600">
+                      {formatMYR(
+                        Number(u.wallet?.earnings_frozen_myr || 0) +
+                          Number(u.wallet?.frozen_myr || 0)
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right text-slate-600 text-[11px]">
+                      <div>充：{formatMYR(u.wallet?.total_recharged_myr)}</div>
+                      <div className="text-emerald-700">
+                        赚：{formatMYR(u.wallet?.total_earnings_myr)}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
@@ -666,7 +701,7 @@ export default function AdminFinancePage() {
                         onClick={() => setAdjustTarget(u)}
                         className="px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-semibold"
                       >
-                        调账 / 充值
+                        双钱包调账
                       </button>
                     </td>
                   </tr>
@@ -686,14 +721,17 @@ export default function AdminFinancePage() {
                   <tr>
                     <th className="px-4 py-3">时间</th>
                     <th className="px-4 py-3">用户</th>
+                    <th className="px-4 py-3">所属钱包</th>
                     <th className="px-4 py-3">流水类型</th>
                     <th className="px-4 py-3">备注说明</th>
                     <th className="px-4 py-3 text-right">变动金额</th>
-                    <th className="px-4 py-3 text-right">变动后余额</th>
+                    <th className="px-4 py-3 text-right">该钱包余额</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredTransactions.map((tx) => (
+                  {filteredTransactions.map((tx) => {
+                    const bucket = resolveWalletBucket(tx);
+                    return (
                     <tr key={tx.id}>
                       <td className="px-4 py-3 text-slate-500">
                         {formatDateTimeMY(tx.created_at)}
@@ -703,6 +741,17 @@ export default function AdminFinancePage() {
                           {tx.userProfile?.full_name || '-'}
                         </div>
                         <div className="text-[11px] text-slate-400">{tx.userProfile?.email}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            bucket === 'earnings'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-brand-50 text-brand-700 border-brand-200'
+                          }`}
+                        >
+                          {WALLET_BUCKET_LABELS[bucket] || bucket}
+                        </span>
                       </td>
                       <td className="px-4 py-3 font-medium text-slate-800">
                         <History className="w-3.5 h-3.5 inline mr-1 text-slate-400" />
@@ -721,7 +770,8 @@ export default function AdminFinancePage() {
                         {formatMYR(tx.balance_after_myr)}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             )}

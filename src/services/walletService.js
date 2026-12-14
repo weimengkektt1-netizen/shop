@@ -1,18 +1,34 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
 
 export const WALLET_TX_LABELS = {
-  topup: '钱包充值入账',
+  topup: '进货钱包充值入账',
   purchase: '订单余额消费',
+  sourcing_purchase: '选品库采购扣款',
   refund: '订单退款退回',
-  withdrawal: '提现申请冻结',
-  withdrawal_refund: '提现驳回退回',
+  withdrawal: '卖货收益提现冻结',
+  withdrawal_refund: '提现驳回退回收益',
   admin_credit: '平台后台加款',
   admin_debit: '平台后台扣款',
   freeze: '资金冻结',
   unfreeze: '资金解冻',
-  settlement: '商家货款结算',
-  commission: '代理佣金入账',
+  settlement: '卖货收益结算入账',
+  commission: '代理佣金收益入账',
 };
+
+export const WALLET_BUCKET_LABELS = {
+  recharge: '进货充值钱包',
+  earnings: '卖货收益钱包',
+};
+
+export function resolveWalletBucket(tx) {
+  if (tx?.wallet_bucket === 'earnings' || tx?.wallet_bucket === 'recharge') {
+    return tx.wallet_bucket;
+  }
+  if (['settlement', 'commission', 'withdrawal', 'withdrawal_refund'].includes(tx?.tx_type)) {
+    return 'earnings';
+  }
+  return 'recharge';
+}
 
 export const TOPUP_STATUS_LABELS = {
   pending: '待平台审核',
@@ -34,6 +50,9 @@ export async function fetchMyWallet(userId) {
       user_id: userId,
       balance_myr: 0,
       frozen_myr: 0,
+      earnings_balance_myr: 0,
+      earnings_frozen_myr: 0,
+      total_earnings_myr: 0,
       total_recharged_myr: 0,
       total_spent_myr: 0,
       total_withdrawn_myr: 0,
@@ -144,6 +163,23 @@ export async function submitWithdrawalRequest({
     p_bank_account_no: bank_account_no,
     p_bank_holder_name: bank_holder_name,
     p_user_note: user_note,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function spendSourcingWallet({
+  amount_myr,
+  reference_type = 'sourcing',
+  reference_id = null,
+  note = '选品库采购商品扣款',
+}) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('spend_sourcing_wallet', {
+    p_amount_myr: Number(amount_myr),
+    p_reference_type: reference_type,
+    p_reference_id: reference_id,
+    p_note: note,
   });
   if (error) throw error;
   return data;
