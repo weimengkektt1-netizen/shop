@@ -275,14 +275,14 @@ export default function ProductFormPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">库存数量 *</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              当前库存（只读 · 仅由选品库采购增加）
+            </label>
             <input
               type="number"
-              min="0"
-              required
+              disabled
               value={form.stock_qty}
-              onChange={(e) => setForm({ ...form, stock_qty: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 cursor-not-allowed"
             />
           </div>
 
@@ -422,7 +422,7 @@ export default function ProductFormPage() {
                     option_value: '',
                     sku: '',
                     price_myr: form.price_myr || 0,
-                    stock_qty: 10,
+                    stock_qty: 0,
                     weight_grams: form.weight_grams || 500,
                   },
                 ])
@@ -474,12 +474,11 @@ export default function ProductFormPage() {
               />
               <input
                 type="number"
+                disabled
                 value={v.stock_qty}
-                onChange={(e) =>
-                  setVariants((list) => list.map((it, i) => (i === idx ? { ...it, stock_qty: e.target.value } : it)))
-                }
-                placeholder="库存"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+                title="规格库存由选品库采购自动维护，不可手动修改"
+                placeholder="库存(只读)"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-100 text-slate-500 cursor-not-allowed"
               />
               <button
                 type="button"

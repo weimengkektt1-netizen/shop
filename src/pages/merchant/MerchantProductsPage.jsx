@@ -6,10 +6,8 @@ import {
   Package,
   TrendingUp,
   Download,
-  Upload,
   Search,
   ExternalLink,
-  FileSpreadsheet,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
@@ -23,9 +21,7 @@ import {
 } from '../../services/catalogService.js';
 import {
   downloadCSVFile,
-  downloadProductImportTemplateCSV,
   exportMerchantProductsToCSV,
-  importMerchantProductsFromCSV,
 } from '../../services/csvProductService.js';
 import { SALES_DISPLAY_MODES, getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { formatMYR } from '../../lib/formatters.js';
@@ -96,23 +92,6 @@ export default function MerchantProductsPage() {
     );
   };
 
-  const handleImportCSV = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !merchantInfo?.id) return;
-    setCsvError('');
-    setCsvStatus('');
-    try {
-      const text = await file.text();
-      const res = await importMerchantProductsFromCSV(merchantInfo.id, text, categories);
-      setCsvStatus(`成功批量导入 ${res.importedCount} 件商品，已同步至商品列表。`);
-      await load();
-    } catch (err) {
-      setCsvError(err.message || 'CSV 批量导入失败');
-    } finally {
-      e.target.value = '';
-    }
-  };
-
   const handleToggleStatus = async (p) => {
     if (p.status === 'suspended') {
       setCsvError('该商品已被平台管理员违规下架，请联系平台客服申诉恢复。');
@@ -150,16 +129,9 @@ export default function MerchantProductsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900">店铺商品管理</h2>
-          <p className="text-xs text-slate-500">管理您发布的全部商品、定价、CSV 批量导入导出与上架状态</p>
+          <p className="text-xs text-slate-500">管理从选品库采购上架的店铺商品、定价、CSV 导出与上下架状态</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={downloadProductImportTemplateCSV}
-            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" /> 下载模板
-          </button>
           <button
             type="button"
             onClick={handleExportCSV}
@@ -168,15 +140,6 @@ export default function MerchantProductsPage() {
           >
             <Download className="w-3.5 h-3.5" /> 导出 CSV
           </button>
-          <label className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer transition">
-            <Upload className="w-3.5 h-3.5" /> 导入 CSV 批量上架
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              onChange={handleImportCSV}
-              className="hidden"
-            />
-          </label>
         </div>
       </div>
 
