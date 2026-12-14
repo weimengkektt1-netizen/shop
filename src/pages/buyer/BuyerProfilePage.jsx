@@ -46,21 +46,35 @@ export default function BuyerProfilePage() {
   const [pwErr, setPwErr] = useState('');
   const [deactivating, setDeactivating] = useState(false);
   const [loginLogs, setLoginLogs] = useState([]);
+  const [loadingExtras, setLoadingExtras] = useState(true);
 
-  const loadAccountExtras = async () => {
-    if (!user?.id) return;
-    const [acc, txs, logs] = await Promise.all([
-      fetchMyLoyaltyAccount(user.id).catch(() => null),
-      fetchMyLoyaltyTransactions(user.id).catch(() => []),
-      fetchMyLoginLogs(user.id).catch(() => []),
-    ]);
-    if (acc) setLoyalty(acc);
-    setLoyaltyTx(txs || []);
-    setLoginLogs(logs || []);
+  const loadAccountExtras = async (isCancelled = () => false) => {
+    if (!user?.id) {
+      if (!isCancelled()) setLoadingExtras(false);
+      return;
+    }
+    if (!isCancelled()) setLoadingExtras(true);
+    try {
+      const [acc, txs, logs] = await Promise.all([
+        fetchMyLoyaltyAccount(user.id).catch(() => null),
+        fetchMyLoyaltyTransactions(user.id).catch(() => []),
+        fetchMyLoginLogs(user.id).catch(() => []),
+      ]);
+      if (isCancelled()) return;
+      if (acc) setLoyalty(acc);
+      setLoyaltyTx(txs || []);
+      setLoginLogs(logs || []);
+    } finally {
+      if (!isCancelled()) setLoadingExtras(false);
+    }
   };
 
   useEffect(() => {
-    loadAccountExtras();
+    let cancelled = false;
+    loadAccountExtras(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [user?.id]);
 
   useEffect(() => {
@@ -235,11 +249,15 @@ export default function BuyerProfilePage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-slate-50 p-4 rounded-xl">
           <div>
             <div className="text-slate-500">当前可用积分</div>
-            <div className="text-lg font-extrabold text-brand-600">{loyalty.points_balance} 点</div>
+            <div className="text-lg font-extrabold text-brand-600">
+              {loadingExtras ? '加载中...' : `${loyalty.points_balance} 点`}
+            </div>
           </div>
           <div>
             <div className="text-slate-500">累计成长积分</div>
-            <div className="text-lg font-extrabold text-slate-900">{loyalty.lifetime_points} 点</div>
+            <div className="text-lg font-extrabold text-slate-900">
+              {loadingExtras ? '加载中...' : `${loyalty.lifetime_points} 点`}
+            </div>
           </div>
           <div>
             <div className="text-slate-500">升级提示</div>
@@ -397,9 +415,11 @@ export default function BuyerProfilePage() {
 
         <div className="space-y-1.5 text-xs">
           <div className="font-semibold text-slate-700 flex items-center gap-1.5">
-            <History className="w-3.5 h-3.5 text-slate-400" /> 最近登录记录 ({loginLogs.length})
+            <History className="w-3.5 h-3.5 text-slate-400" /> 最近登录记录 ({loadingExtras ? '...' : loginLogs.length})
           </div>
-          {loginLogs.length === 0 ? (
+          {loadingExtras ? (
+            <div className="text-slate-400">正在加载登录记录...</div>
+          ) : loginLogs.length === 0 ? (
             <div className="text-slate-400">暂无登录日志</div>
           ) : (
             <div className="divide-y divide-slate-100 max-h-36 overflow-y-auto border border-slate-100 rounded-xl px-3">
