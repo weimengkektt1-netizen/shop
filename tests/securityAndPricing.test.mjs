@@ -889,3 +889,28 @@ test('Sourcing catalog supports unlimited stock without requiring stock entry or
   assert.equal(detailPage.includes('该规格暂时缺货'), false);
   assert.match(detailPage, /现货充足/);
 });
+
+test('Migration 029 enforces DB-level merchant product insert/stock protection, and App uses lazy route splitting with SEO metadata', () => {
+  const m29Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/029_merchant_product_stock_guard_and_ledger_recalibration.sql'),
+    'utf8'
+  );
+  assert.match(m29Sql, /create policy "products_super_admin_only_insert"/i);
+  assert.match(m29Sql, /trg_protect_product_stock_from_merchant/i);
+  assert.match(m29Sql, /trg_protect_variant_stock_from_merchant/i);
+
+  const appJsx = fs.readFileSync(path.join(ROOT, 'src/App.jsx'), 'utf8');
+  assert.match(appJsx, /Suspense/);
+  assert.match(appJsx, /lazy\(\(\) => import\(/);
+
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(indexHtml, /rel="icon"/);
+  assert.match(indexHtml, /property="og:title"/);
+  assert.match(indexHtml, /https:\/\/myyoupin\.com\//);
+  assert.equal(fs.existsSync(path.join(ROOT, 'public/favicon.svg')), true);
+  assert.equal(fs.existsSync(path.join(ROOT, 'public/robots.txt')), true);
+
+  const sourcingSvc = fs.readFileSync(path.join(ROOT, 'src/services/sourcingService.js'), 'utf8');
+  assert.match(sourcingSvc, /downloadSourcingImportTemplateCSV/);
+  assert.match(sourcingSvc, /importSourcingProductsFromCSV/);
+});
