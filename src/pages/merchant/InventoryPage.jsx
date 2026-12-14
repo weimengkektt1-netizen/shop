@@ -1,14 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Check, Search, Boxes, ChevronDown, ChevronRight } from 'lucide-react';
+import { Search, Boxes, ChevronDown, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import {
-  fetchMerchantProducts,
-  updateMerchantProductStock,
-} from '../../services/merchantService.js';
-import {
-  fetchAllProductVariantsMerchant,
-  updateVariantStockMerchant,
-} from '../../services/catalogExtrasService.js';
+import { fetchMerchantProducts } from '../../services/merchantService.js';
+import { fetchAllProductVariantsMerchant } from '../../services/catalogExtrasService.js';
 import { formatMYR } from '../../lib/formatters.js';
 import EmptyState from '../../components/common/EmptyState.jsx';
 
@@ -19,11 +13,8 @@ export default function InventoryPage() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [lowOnly, setLowOnly] = useState(false);
-  const [draftStock, setDraftStock] = useState({});
-  const [savedId, setSavedId] = useState('');
   const [expandedId, setExpandedId] = useState(null);
   const [variantsByProd, setVariantsByProd] = useState({});
-  const [variantDraft, setVariantDraft] = useState({});
 
   const load = async () => {
     if (!merchantInfo?.id) {
@@ -35,11 +26,6 @@ export default function InventoryPage() {
     try {
       const list = await fetchMerchantProducts(merchantInfo.id);
       setProducts(list);
-      const map = {};
-      list.forEach((p) => {
-        map[p.id] = p.stock_qty;
-      });
-      setDraftStock(map);
     } catch (err) {
       setError(err.message || '加载库存列表失败');
     } finally {
@@ -51,18 +37,6 @@ export default function InventoryPage() {
     load();
   }, [merchantInfo?.id]);
 
-  const handleSave = async (productId) => {
-    setError('');
-    try {
-      await updateMerchantProductStock(merchantInfo.id, productId, draftStock[productId]);
-      setSavedId(productId);
-      setTimeout(() => setSavedId(''), 1500);
-      await load();
-    } catch (err) {
-      setError(err.message || '保存商品库存失败');
-    }
-  };
-
   const handleExpandVariants = async (productId) => {
     if (expandedId === productId) {
       setExpandedId(null);
@@ -72,26 +46,8 @@ export default function InventoryPage() {
     try {
       const vList = await fetchAllProductVariantsMerchant(productId);
       setVariantsByProd((prev) => ({ ...prev, [productId]: vList }));
-      const vMap = {};
-      vList.forEach((v) => {
-        vMap[v.id] = v.stock_qty;
-      });
-      setVariantDraft((prev) => ({ ...prev, ...vMap }));
     } catch (err) {
       setError(err.message || '加载商品规格库存失败');
-    }
-  };
-
-  const handleSaveVariantStock = async (productId, variantId) => {
-    setError('');
-    try {
-      await updateVariantStockMerchant(variantId, merchantInfo.id, variantDraft[variantId]);
-      setSavedId(variantId);
-      setTimeout(() => setSavedId(''), 1500);
-      const vList = await fetchAllProductVariantsMerchant(productId);
-      setVariantsByProd((prev) => ({ ...prev, [productId]: vList }));
-    } catch (err) {
-      setError(err.message || '更新规格库存失败');
     }
   };
 
@@ -110,9 +66,9 @@ export default function InventoryPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">库存与多规格 SKU 管理</h2>
+          <h2 className="text-lg font-bold text-slate-900">库存与多规格 SKU 查看</h2>
           <p className="text-xs text-slate-500">
-            快速调整主商品及各规格 SKU 现货库存，及时补充低库存预警商品
+            查看主商品及各规格 SKU 现货库存与低库存预警（库存仅支持通过选品库采购补充）
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -162,8 +118,7 @@ export default function InventoryPage() {
                   <th className="px-4 py-3">SKU</th>
                   <th className="px-4 py-3">售价</th>
                   <th className="px-4 py-3">预警线</th>
-                  <th className="px-4 py-3">当前库存</th>
-                  <th className="px-4 py-3 text-right">更新库存</th>
+                  <th className="px-4 py-3 text-right">当前库存</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -191,7 +146,7 @@ export default function InventoryPage() {
                         <td className="px-4 py-3 text-slate-500">{p.sku || '-'}</td>
                         <td className="px-4 py-3">{formatMYR(p.price_myr)}</td>
                         <td className="px-4 py-3 text-slate-500">{p.low_stock_threshold}</td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 text-right">
                           <span
                             className={`px-2 py-0.5 rounded-full font-bold ${
                               isLow
@@ -202,30 +157,10 @@ export default function InventoryPage() {
                             {p.stock_qty}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            <input
-                              type="number"
-                              min="0"
-                              value={draftStock[p.id] ?? 0}
-                              onChange={(e) =>
-                                setDraftStock({ ...draftStock, [p.id]: e.target.value })
-                              }
-                              className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-200 text-center"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleSave(p.id)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold inline-flex items-center gap-1"
-                            >
-                              {savedId === p.id ? <Check className="w-3.5 h-3.5" /> : '保存'}
-                            </button>
-                          </div>
-                        </td>
                       </tr>
                       {isExpanded && (
                         <tr key={`${p.id}-variants`} className="bg-slate-50/70">
-                          <td colSpan={6} className="px-8 py-3">
+                          <td colSpan={5} className="px-8 py-3">
                             {pVariants.length === 0 ? (
                               <div className="text-[11px] text-slate-400">
                                 该商品未设置独立规格 SKU（使用上方主库存）。
@@ -235,47 +170,35 @@ export default function InventoryPage() {
                                 <div className="text-[11px] font-bold text-slate-600">
                                   规格 SKU 独立库存 ({pVariants.length})
                                 </div>
-                                {pVariants.map((v) => (
-                                  <div
-                                    key={v.id}
-                                    className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2"
-                                  >
-                                    <div>
-                                      <span className="font-semibold text-slate-900">
-                                        {v.option_name}: {v.option_value}
-                                      </span>
-                                      <span className="ml-2 text-slate-400">SKU: {v.sku || '-'}</span>
-                                      <span className="ml-2 text-brand-600 font-semibold">
-                                        {formatMYR(v.price_myr)}
-                                      </span>
-                                    </div>
-                                    <div className="inline-flex items-center gap-2">
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        value={variantDraft[v.id] ?? v.stock_qty}
-                                        onChange={(e) =>
-                                          setVariantDraft((prev) => ({
-                                            ...prev,
-                                            [v.id]: e.target.value,
-                                          }))
-                                        }
-                                        className="w-20 px-2 py-1 rounded-lg border border-slate-200 text-center"
-                                      />
-                                      <button
-                                        type="button"
-                                        onClick={() => handleSaveVariantStock(p.id, v.id)}
-                                        className="px-2.5 py-1 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold inline-flex items-center gap-1"
+                                {pVariants.map((v) => {
+                                  const isVariantLow =
+                                    Number(v.stock_qty) <= Number(p.low_stock_threshold ?? 10);
+                                  return (
+                                    <div
+                                      key={v.id}
+                                      className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2"
+                                    >
+                                      <div>
+                                        <span className="font-semibold text-slate-900">
+                                          {v.option_name}: {v.option_value}
+                                        </span>
+                                        <span className="ml-2 text-slate-400">SKU: {v.sku || '-'}</span>
+                                        <span className="ml-2 text-brand-600 font-semibold">
+                                          {formatMYR(v.price_myr)}
+                                        </span>
+                                      </div>
+                                      <span
+                                        className={`px-2.5 py-0.5 rounded-full font-bold ${
+                                          isVariantLow
+                                            ? 'bg-amber-50 text-amber-700'
+                                            : 'bg-emerald-50 text-emerald-700'
+                                        }`}
                                       >
-                                        {savedId === v.id ? (
-                                          <Check className="w-3.5 h-3.5" />
-                                        ) : (
-                                          '更新规格'
-                                        )}
-                                      </button>
+                                        库存：{v.stock_qty}
+                                      </span>
                                     </div>
-                                  </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             )}
                           </td>
