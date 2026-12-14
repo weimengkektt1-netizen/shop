@@ -67,16 +67,12 @@ export async function saveSourcingProduct(payload, imageUrls = [], variants = []
     const optionValue = variant.option_value?.trim() || '';
     const originalPrice = Number(variant.original_price_myr);
     const suggestedPrice = Number(variant.suggested_sale_price_myr);
-    const stockQty = Number(variant.stock_qty);
     if (!optionValue) throw new Error(`请填写第 ${index + 1} 个规格名称`);
     if (!Number.isFinite(originalPrice) || originalPrice <= 0) {
       throw new Error(`第 ${index + 1} 个规格的进货价必须大于 0`);
     }
     if (!Number.isFinite(suggestedPrice) || suggestedPrice < originalPrice) {
       throw new Error(`第 ${index + 1} 个规格的建议销售价不能低于进货价`);
-    }
-    if (!Number.isInteger(stockQty) || stockQty < 0) {
-      throw new Error(`第 ${index + 1} 个规格的库存必须是大于或等于 0 的整数`);
     }
     return {
       id: variant.id || null,
@@ -85,7 +81,7 @@ export async function saveSourcingProduct(payload, imageUrls = [], variants = []
       sku: variant.sku?.trim() || '',
       original_price_myr: originalPrice,
       suggested_sale_price_myr: suggestedPrice,
-      stock_qty: stockQty,
+      stock_qty: 0,
       image_url: variant.image_url?.trim() || '',
       sort_order: index + 1,
     };
@@ -104,7 +100,6 @@ export async function saveSourcingProduct(payload, imageUrls = [], variants = []
   const suggestedPrice = Math.min(
     ...cleanVariants.map((variant) => variant.suggested_sale_price_myr)
   );
-  const stockQty = cleanVariants.reduce((total, variant) => total + variant.stock_qty, 0);
 
   const record = {
     category_id: payload.category_id || null,
@@ -113,7 +108,7 @@ export async function saveSourcingProduct(payload, imageUrls = [], variants = []
     description: payload.description?.trim() || '',
     original_price_myr: originalPrice,
     suggested_sale_price_myr: suggestedPrice,
-    stock_qty: stockQty,
+    stock_qty: 0,
     low_stock_threshold: lowStockThreshold,
     weight_grams: weightGrams,
     video_url: payload.video_url?.trim() || '',
