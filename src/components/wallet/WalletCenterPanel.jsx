@@ -271,12 +271,13 @@ export default function WalletCenterPanel({
     return <div className="h-64 rounded-2xl bg-white border border-slate-200 animate-pulse" />;
   }
 
+  const hasEarningsWallet = mode === 'merchant' || mode === 'agent';
   const rechargeBalance = Number(wallet?.balance_myr || 0);
   const rechargeFrozen = Number(wallet?.frozen_myr || 0);
   const earningsBalance = Number(wallet?.earnings_balance_myr || 0);
   const earningsFrozen = Number(wallet?.earnings_frozen_myr || 0);
   const filteredTransactions =
-    txBucketFilter === 'all'
+    !hasEarningsWallet || txBucketFilter === 'all'
       ? transactions
       : transactions.filter((tx) => resolveWalletBucket(tx) === txBucketFilter);
 
@@ -314,12 +315,12 @@ export default function WalletCenterPanel({
           onClick={loadAll}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
         >
-          <RefreshCw className="w-3.5 h-3.5" /> 刷新双钱包余额
+          <RefreshCw className="w-3.5 h-3.5" /> {hasEarningsWallet ? '刷新双钱包余额' : '刷新钱包余额'}
         </button>
       </div>
 
-      {/* Dual Independent Wallets Banner */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Wallet Banner: Dual Independent Wallets for Merchant/Agent, Single Recharge Wallet for Buyer */}
+      <div className={`grid grid-cols-1 ${hasEarningsWallet ? 'lg:grid-cols-2' : ''} gap-4`}>
         {/* Wallet 1: Recharge / Sourcing Wallet (Non-withdrawable) */}
         <div className="bg-gradient-to-br from-brand-500 to-brand-600 text-white rounded-2xl p-5 shadow-card space-y-3">
           <div className="flex items-start justify-between gap-2">
@@ -330,7 +331,7 @@ export default function WalletCenterPanel({
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-bold shrink-0">
-              不可提现 · 仅限进货/消费
+              {hasEarningsWallet ? '不可提现 · 仅限进货/消费' : '不可提现 · 站内购物专用'}
             </span>
           </div>
           <div className="text-[11px] text-white/85 leading-relaxed">{rechargeSubtitle}</div>
@@ -340,47 +341,49 @@ export default function WalletCenterPanel({
               <div className="font-bold mt-0.5">{formatMYR(wallet?.total_recharged_myr)}</div>
             </div>
             <div>
-              <div className="text-white/70">累计进货/消费</div>
+              <div className="text-white/70">{hasEarningsWallet ? '累计进货/消费' : '累计购物消费'}</div>
               <div className="font-bold mt-0.5">{formatMYR(wallet?.total_spent_myr)}</div>
             </div>
             <div>
-              <div className="text-white/70">进货风控冻结</div>
+              <div className="text-white/70">{hasEarningsWallet ? '进货风控冻结' : '风控冻结金额'}</div>
               <div className="font-bold mt-0.5">{formatMYR(rechargeFrozen)}</div>
             </div>
           </div>
         </div>
 
-        {/* Wallet 2: Sales Earnings Wallet (Withdrawable, Independent) */}
-        <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-2xl p-5 shadow-card space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-xs text-white/85 font-semibold">{earningsTitle}</div>
-              <div className="text-3xl font-extrabold tracking-tight mt-1">
-                {formatMYR(earningsBalance)}
+        {/* Wallet 2: Sales Earnings Wallet (Withdrawable, Independent — Merchant & Agent Only) */}
+        {hasEarningsWallet && (
+          <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-2xl p-5 shadow-card space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-xs text-white/85 font-semibold">{earningsTitle}</div>
+                <div className="text-3xl font-extrabold tracking-tight mt-1">
+                  {formatMYR(earningsBalance)}
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-bold shrink-0">
+                独立核算 · 支持提现
+              </span>
+            </div>
+            <div className="text-[11px] text-white/85 leading-relaxed">{earningsSubtitle}</div>
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/20 text-[11px]">
+              <div>
+                <div className="text-white/70">提现审核冻结</div>
+                <div className="font-bold mt-0.5 flex items-center gap-1">
+                  <Lock className="w-3 h-3" /> {formatMYR(earningsFrozen)}
+                </div>
+              </div>
+              <div>
+                <div className="text-white/70">累计卖货/佣金收益</div>
+                <div className="font-bold mt-0.5">{formatMYR(wallet?.total_earnings_myr)}</div>
+              </div>
+              <div>
+                <div className="text-white/70">累计已提现</div>
+                <div className="font-bold mt-0.5">{formatMYR(wallet?.total_withdrawn_myr)}</div>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-bold shrink-0">
-              独立核算 · 支持提现
-            </span>
           </div>
-          <div className="text-[11px] text-white/85 leading-relaxed">{earningsSubtitle}</div>
-          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/20 text-[11px]">
-            <div>
-              <div className="text-white/70">提现审核冻结</div>
-              <div className="font-bold mt-0.5 flex items-center gap-1">
-                <Lock className="w-3 h-3" /> {formatMYR(earningsFrozen)}
-              </div>
-            </div>
-            <div>
-              <div className="text-white/70">累计卖货/佣金收益</div>
-              <div className="font-bold mt-0.5">{formatMYR(wallet?.total_earnings_myr)}</div>
-            </div>
-            <div>
-              <div className="text-white/70">累计已提现</div>
-              <div className="font-bold mt-0.5">{formatMYR(wallet?.total_withdrawn_myr)}</div>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
       {error && (
@@ -406,39 +409,48 @@ export default function WalletCenterPanel({
               setActionTab('topup');
             }}
             className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
-              actionTab === 'topup'
+              actionTab === 'topup' || !hasEarningsWallet
                 ? 'bg-brand-500 text-white'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            充值至「进货充值钱包」(不可提现)
+            {hasEarningsWallet ? '充值至「进货充值钱包」(不可提现)' : '在线充值至「商城充值消费钱包」'}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setError('');
-              setNotice('');
-              setActionTab('withdraw');
-            }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
-              actionTab === 'withdraw'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            从「卖货收益钱包」提现 (可提现 {formatMYR(earningsBalance)})
-          </button>
+          {hasEarningsWallet && (
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setNotice('');
+                setActionTab('withdraw');
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
+                actionTab === 'withdraw'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              从「卖货收益钱包」提现 (可提现 {formatMYR(earningsBalance)})
+            </button>
+          )}
         </div>
 
-        {actionTab === 'topup' ? (
+        {actionTab === 'topup' || !hasEarningsWallet ? (
           <form onSubmit={handleTopupSubmit} className="space-y-5 text-xs max-w-3xl">
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <span>
-                <strong>双钱包隔离说明：</strong>
-                本次充值审核通过后将存入<strong>「{rechargeTitle}」</strong>，仅用于在选品库买进商品或站内消费，
-                <strong>不可用于提现</strong>；您的卖货收益将独立计入「{earningsTitle}」。
-              </span>
+              {hasEarningsWallet ? (
+                <span>
+                  <strong>双钱包隔离说明：</strong>
+                  本次充值审核通过后将存入<strong>「{rechargeTitle}」</strong>，仅用于在选品库买进商品或站内消费，
+                  <strong>不可用于提现</strong>；您的卖货收益将独立计入「{earningsTitle}」。
+                </span>
+              ) : (
+                <span>
+                  <strong>钱包充值说明：</strong>
+                  本次充值审核通过后将存入<strong>「{rechargeTitle}」</strong>，可用于大马优品站内购物快捷结账（不可提现）。
+                </span>
+              )}
             </div>
             {/* 1. Preset & Custom Amount */}
             <div className="space-y-3">
@@ -879,48 +891,52 @@ export default function WalletCenterPanel({
           >
             <Clock className="w-3.5 h-3.5" /> 充值申请记录 ({topups.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setHistoryTab('withdrawals')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${
-              historyTab === 'withdrawals'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <ArrowUpCircle className="w-3.5 h-3.5" /> 提现申请记录 ({withdrawals.length})
-          </button>
+          {hasEarningsWallet && (
+            <button
+              type="button"
+              onClick={() => setHistoryTab('withdrawals')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${
+                historyTab === 'withdrawals'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <ArrowUpCircle className="w-3.5 h-3.5" /> 提现申请记录 ({withdrawals.length})
+            </button>
+          )}
         </div>
 
         <div className="overflow-x-auto text-xs">
           {historyTab === 'transactions' ? (
             <div>
-              <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-1.5">
-                {[
-                  { id: 'all', label: `全部流水 (${transactions.length})` },
-                  {
-                    id: 'recharge',
-                    label: `进货充值钱包 (${transactions.filter((t) => resolveWalletBucket(t) === 'recharge').length})`,
-                  },
-                  {
-                    id: 'earnings',
-                    label: `卖货收益钱包 (${transactions.filter((t) => resolveWalletBucket(t) === 'earnings').length})`,
-                  },
-                ].map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setTxBucketFilter(f.id)}
-                    className={`px-2.5 py-1 rounded-lg font-semibold transition ${
-                      txBucketFilter === f.id
-                        ? 'bg-brand-500 text-white'
-                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+              {hasEarningsWallet && (
+                <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-1.5">
+                  {[
+                    { id: 'all', label: `全部流水 (${transactions.length})` },
+                    {
+                      id: 'recharge',
+                      label: `进货充值钱包 (${transactions.filter((t) => resolveWalletBucket(t) === 'recharge').length})`,
+                    },
+                    {
+                      id: 'earnings',
+                      label: `卖货收益钱包 (${transactions.filter((t) => resolveWalletBucket(t) === 'earnings').length})`,
+                    },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setTxBucketFilter(f.id)}
+                      className={`px-2.5 py-1 rounded-lg font-semibold transition ${
+                        txBucketFilter === f.id
+                          ? 'bg-brand-500 text-white'
+                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {filteredTransactions.length === 0 ? (
                 <div className="p-8 text-center text-slate-500">暂无该钱包资金变动记录</div>
               ) : (
