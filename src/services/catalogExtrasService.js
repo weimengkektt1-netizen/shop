@@ -55,18 +55,21 @@ export async function saveProductVariantsMerchant(merchantId, productId, variant
   const keptIds = new Set(clean.filter((c) => c.id).map((c) => c.id));
   const removedIds = [...existingIds].filter((id) => !keptIds.has(id));
 
-  // Update existing variants in place so cart_items and order_items variant_id references remain intact
+  // Update existing variants in place without altering stock_qty (stock is managed by sourcing purchases & orders)
   for (const item of clean.filter((c) => c.id)) {
+    const { stock_qty: _ignoredStock, ...updatablePayload } = item.payload;
     const { error: updErr } = await client
       .from('product_variants')
-      .update(item.payload)
+      .update(updatablePayload)
       .eq('id', item.id)
       .eq('product_id', productId)
       .eq('merchant_id', merchantId);
     if (updErr) throw updErr;
   }
 
-  const newPayloads = clean.filter((c) => !c.id).map((c) => c.payload);
+  const newPayloads = clean
+    .filter((c) => !c.id)
+    .map((c) => ({ ...c.payload, stock_qty: 0 }));
   if (newPayloads.length > 0) {
     const { error: insErr } = await client.from('product_variants').insert(newPayloads);
     if (insErr) throw insErr;

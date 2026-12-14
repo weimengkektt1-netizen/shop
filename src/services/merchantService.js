@@ -111,7 +111,6 @@ export async function saveMerchantProduct(merchantId, productPayload, imageUrls 
         compare_at_price_myr: productPayload.compare_at_price_myr
           ? Number(productPayload.compare_at_price_myr)
           : null,
-        stock_qty: Number(productPayload.stock_qty || 0),
         low_stock_threshold: Number(productPayload.low_stock_threshold || 10),
         weight_grams: Number(productPayload.weight_grams || 500),
         video_url: productPayload.video_url?.trim() || '',
@@ -143,7 +142,6 @@ export async function saveMerchantProduct(merchantId, productPayload, imageUrls 
         compare_at_price_myr: productPayload.compare_at_price_myr
           ? Number(productPayload.compare_at_price_myr)
           : null,
-        stock_qty: Number(productPayload.stock_qty || 0),
         low_stock_threshold: Number(productPayload.low_stock_threshold || 10),
         weight_grams: Number(productPayload.weight_grams || 500),
         video_url: productPayload.video_url?.trim() || '',
