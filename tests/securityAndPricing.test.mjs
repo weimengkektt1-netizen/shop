@@ -863,3 +863,29 @@ test('MerchantOrdersPage is strictly read-only and migration 027 restricts order
   assert.match(m27Sql, /public\.get_my_role\(\) = 'super_admin'/i);
   assert.match(m27Sql, /create or replace function public\.merchant_batch_ship_orders/i);
 });
+
+test('Sourcing catalog supports unlimited stock without requiring stock entry or deducting catalog stock', () => {
+  const m28Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/028_sourcing_unlimited_stock.sql'),
+    'utf8'
+  );
+  assert.match(m28Sql, /create or replace function public\.save_sourcing_product_variants/i);
+  assert.match(m28Sql, /create or replace function public\.purchase_sourcing_products/i);
+  assert.equal(/v_source_variant\.stock_qty < v_quantity/i.test(m28Sql), false);
+  assert.equal(/update public\.sourcing_product_variants\s+set stock_qty = stock_qty -/i.test(m28Sql), false);
+  assert.match(m28Sql, /v_wallet\.balance_myr < v_total/i);
+
+  const catalogPage = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingCatalogPage.jsx'),
+    'utf8'
+  );
+  assert.equal(catalogPage.includes('该规格库存'), false);
+  assert.equal(catalogPage.includes('该规格暂无库存'), false);
+
+  const detailPage = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingProductDetailPage.jsx'),
+    'utf8'
+  );
+  assert.equal(detailPage.includes('该规格暂时缺货'), false);
+  assert.match(detailPage, /现货充足/);
+});
