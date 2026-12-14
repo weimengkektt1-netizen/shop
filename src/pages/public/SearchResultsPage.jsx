@@ -189,8 +189,9 @@ export default function SearchResultsPage() {
             className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white"
           >
             <option value="">{t('allRatings')}</option>
-            <option value="4">{t('rating4Up')}</option>
-            <option value="4.5">{t('rating45Up')}</option>
+            <option value="4.5">{t('rating45Plus')}</option>
+            <option value="4">{t('rating4Plus')}</option>
+            <option value="3">{t('rating3Plus')}</option>
           </select>
 
           <div className="flex items-center gap-1.5">

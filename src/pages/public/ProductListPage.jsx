@@ -202,7 +202,7 @@ export default function ProductListPage() {
                 <option value="">{t('allRatings')}</option>
                 <option value="4.5">{t('rating45Plus')}</option>
                 <option value="4">{t('rating4Plus')}</option>
-                <option value="3">3.0+</option>
+                <option value="3">{t('rating3Plus')}</option>
               </select>
             </div>
             {(selectedCategory || minPrice || maxPrice || minRating) && (
