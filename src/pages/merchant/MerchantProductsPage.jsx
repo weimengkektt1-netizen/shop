@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Plus,
   Edit3,
   Trash2,
   Package,
@@ -178,12 +177,6 @@ export default function MerchantProductsPage() {
               className="hidden"
             />
           </label>
-          <Link
-            to="/merchant/products/new"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition"
-          >
-            <Plus className="w-4 h-4" /> 添加新商品
-          </Link>
         </div>
       </div>
 
@@ -240,10 +233,10 @@ export default function MerchantProductsPage() {
       ) : filteredProducts.length === 0 ? (
         <EmptyState
           icon={Package}
-          title={products.length === 0 ? '店铺暂未发布商品' : '暂无符合筛选条件的商品'}
+          title={products.length === 0 ? '店铺暂未上架商品' : '暂无符合筛选条件的商品'}
           description={
             products.length === 0
-              ? '点击右上角按钮添加您的第一款严选商品。'
+              ? '请前往选品库采购上架商品。'
               : '请尝试更换搜索词或重置状态筛选。'
           }
         />

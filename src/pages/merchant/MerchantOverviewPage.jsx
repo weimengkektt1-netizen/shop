@@ -42,12 +42,6 @@ export default function MerchantOverviewPage() {
             店铺状态：<StatusBadge value={merchantInfo.status} type="account" /> · 仅展示本店数据
           </p>
         </div>
-        <Link
-          to="/merchant/products/new"
-          className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition"
-        >
-          + 发布新商品
-        </Link>
       </div>
 
       {error && (

@@ -58,6 +58,7 @@ export default function ProductFormPage() {
 
   useEffect(() => {
     if (!isEdit) {
+      setNotFound(true);
       setLoadingEdit(false);
       return;
     }
@@ -119,7 +120,7 @@ export default function ProductFormPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!merchantInfo?.id || notFound) return;
+    if (!isEdit || !form.id || !merchantInfo?.id || notFound) return;
     setSaving(true);
     try {
       const savedProd = await saveMerchantProduct(merchantInfo.id, form, imageUrls);
@@ -199,9 +200,7 @@ export default function ProductFormPage() {
         onSubmit={handleSubmit}
         className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-5 text-sm"
       >
-        <h2 className="text-lg font-bold text-slate-900">
-          {isEdit ? '编辑商品信息' : '发布新商品'}
-        </h2>
+        <h2 className="text-lg font-bold text-slate-900">编辑商品信息</h2>
 
         {error && (
           <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
@@ -580,7 +579,7 @@ export default function ProductFormPage() {
           disabled={saving}
           className="px-6 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold transition"
         >
-          {saving ? '保存中...' : isEdit ? '保存修改' : '发布商品'}
+          {saving ? '保存中...' : '保存修改'}
         </button>
       </form>
     </div>

@@ -150,7 +150,7 @@ export default function InventoryPage() {
         <EmptyState
           icon={Boxes}
           title="暂无匹配的库存商品"
-          description="请尝试清除筛选条件或先发布新商品。"
+          description="请尝试清除筛选条件或先从选品库采购商品。"
         />
       ) : (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-card">
