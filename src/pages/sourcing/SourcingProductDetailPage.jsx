@@ -84,7 +84,6 @@ export default function SourcingProductDetailPage() {
         const activeVariants = (item.sourcing_product_variants || []).filter((v) => v.is_active);
         const preferredVariant =
           activeVariants.find((v) => v.id === selectedVariantId) ||
-          activeVariants.find((v) => Number(v.stock_qty) > 0) ||
           activeVariants[0] ||
           null;
         setSelectedVariantId(preferredVariant?.id || '');
@@ -93,11 +92,7 @@ export default function SourcingProductDetailPage() {
         const defaultImg = preferredVariant?.image_url || sortedImages[0]?.image_url || '';
         setActiveImage(defaultImg);
         setShowVideo(false);
-        setQty((prev) => {
-          const maxStock = Number(preferredVariant?.stock_qty ?? item.stock_qty ?? 0);
-          if (maxStock <= 0) return 1;
-          return Math.min(Math.max(1, prev), maxStock);
-        });
+        setQty((prev) => Math.min(99999, Math.max(1, prev)));
 
         const others = (catalogList || []).filter((candidate) => candidate.id !== item.id);
         const sameCategory = others.filter(
@@ -168,8 +163,6 @@ export default function SourcingProductDetailPage() {
 
   const handleSelectVariant = (variant) => {
     setSelectedVariantId(variant.id);
-    const nextStock = Number(variant.stock_qty || 0);
-    setQty((prev) => (nextStock > 0 ? Math.min(Math.max(1, prev), nextStock) : 1));
     if (variant.image_url) {
       setShowVideo(false);
       setActiveImage(variant.image_url);
@@ -210,25 +203,20 @@ export default function SourcingProductDetailPage() {
   const margin = Math.max(0, suggestedPrice - originalPrice);
   const marginPercent =
     originalPrice > 0 ? Math.round((margin / originalPrice) * 100) : 0;
-  const effectiveStock = Number(selectedVariant?.stock_qty ?? product.stock_qty ?? 0);
-  const totalCatalogStock = activeVariants.reduce(
-    (sum, variant) => sum + Number(variant.stock_qty || 0),
-    0
-  );
-  const outOfStock = effectiveStock <= 0 || !selectedVariant;
+  const noVariant = !selectedVariant;
   const effectiveSku = selectedVariant?.sku || product.sku || '';
   const subtotal = originalPrice * qty;
   const rechargeBalance = Number(wallet?.balance_myr || 0);
   const insufficientBalance = isMerchant && subtotal > rechargeBalance;
 
   const handleAddToSourcingCart = () => {
-    if (!isMerchant || !user?.id || outOfStock || !selectedVariant) return;
+    if (!isMerchant || !user?.id || noVariant || !selectedVariant) return;
     setError('');
     setNotice('');
     const currentCart = readSourcingCart(user.id);
     const cartKey = getVariantCartKey(product.id, selectedVariant.id);
     const existingQty = Number(currentCart[cartKey] || 0);
-    const nextQty = Math.min(effectiveStock, existingQty + qty);
+    const nextQty = Math.min(99999, existingQty + qty);
     const nextCart = { ...currentCart, [cartKey]: nextQty };
     writeSourcingCart(user.id, nextCart);
     setCartCount(getSourcingCartCount(nextCart));
@@ -240,7 +228,7 @@ export default function SourcingProductDetailPage() {
   };
 
   const handleDirectPurchase = async () => {
-    if (!isMerchant || !user?.id || outOfStock || !selectedVariant) return;
+    if (!isMerchant || !user?.id || noVariant || !selectedVariant) return;
     if (rechargeBalance < subtotal) {
       setError(
         `进货充值钱包余额不足（当前 ${formatMYR(rechargeBalance)}，需付 ${formatMYR(subtotal)}），请先充值进货钱包。`
@@ -394,9 +382,9 @@ export default function SourcingProductDetailPage() {
                 {product.status === 'draft' ? '草稿（仅管理员可见）' : '已下架'}
               </span>
             )}
-            {outOfStock && (
+            {noVariant && (
               <span className="absolute bottom-3 left-3 rounded-full bg-slate-900/80 px-3 py-1 text-xs font-semibold text-white">
-                {selectedVariant ? '该规格暂时缺货' : '暂无可售规格'}
+                暂无可售规格
               </span>
             )}
           </div>
@@ -481,9 +469,8 @@ export default function SourcingProductDetailPage() {
                     <TrendingUp className="w-3.5 h-3.5" />
                     预计毛利 {formatMYR(margin)} ({marginPercent}%)
                   </span>
-                  <div className="text-xs text-slate-500">
-                    当前规格库存 <strong className="text-slate-900">{effectiveStock}</strong> 件 ·
-                    总供货库存 {totalCatalogStock} 件
+                  <div className="text-xs text-emerald-700 font-semibold">
+                    现货充足 · 不限采购数量
                   </div>
                 </div>
               </div>
@@ -498,7 +485,6 @@ export default function SourcingProductDetailPage() {
                 <div className="flex flex-wrap gap-2">
                   {activeVariants.map((variant) => {
                     const isSelected = selectedVariant?.id === variant.id;
-                    const varOos = Number(variant.stock_qty || 0) <= 0;
                     return (
                       <button
                         key={variant.id}
@@ -507,9 +493,7 @@ export default function SourcingProductDetailPage() {
                         className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold transition ${
                           isSelected
                             ? 'border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500/20'
-                            : varOos
-                              ? 'border-slate-200 bg-slate-100 text-slate-400 hover:border-slate-300'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
                         }`}
                       >
                         {variant.image_url && (
@@ -519,10 +503,9 @@ export default function SourcingProductDetailPage() {
                             className="w-5 h-5 rounded object-cover shrink-0"
                           />
                         )}
-                        <span className={varOos ? 'line-through' : ''}>
+                        <span>
                           {variant.option_value} · {formatMYR(variant.original_price_myr)}
                         </span>
-                        {varOos && <span className="text-[10px]">(缺货)</span>}
                       </button>
                     );
                   })}
@@ -564,7 +547,7 @@ export default function SourcingProductDetailPage() {
                     <div className="inline-flex items-center border border-slate-200 rounded-xl overflow-hidden bg-white">
                       <button
                         type="button"
-                        disabled={outOfStock || qty <= 1}
+                        disabled={noVariant || qty <= 1}
                         onClick={() => setQty((current) => Math.max(1, current - 1))}
                         className="p-2.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
                       >
@@ -573,22 +556,22 @@ export default function SourcingProductDetailPage() {
                       <input
                         type="number"
                         min="1"
-                        max={Math.max(1, effectiveStock)}
-                        disabled={outOfStock}
+                        max={99999}
+                        disabled={noVariant}
                         value={qty}
                         aria-label="采购数量"
                         onChange={(event) => {
                           const parsed = Number(event.target.value);
                           if (!Number.isFinite(parsed)) return;
-                          setQty(Math.min(Math.max(1, Math.floor(parsed)), Math.max(1, effectiveStock)));
+                          setQty(Math.min(Math.max(1, Math.floor(parsed)), 99999));
                         }}
-                        className="w-16 text-center text-sm font-semibold focus:outline-none"
+                        className="w-20 text-center text-sm font-semibold focus:outline-none"
                       />
                       <button
                         type="button"
-                        disabled={outOfStock || qty >= effectiveStock}
+                        disabled={noVariant || qty >= 99999}
                         onClick={() =>
-                          setQty((current) => Math.min(Math.max(1, effectiveStock), current + 1))
+                          setQty((current) => Math.min(99999, current + 1))
                         }
                         className="p-2.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
                       >
@@ -624,7 +607,7 @@ export default function SourcingProductDetailPage() {
                 <div className="flex flex-col sm:flex-row gap-3">
                   <button
                     type="button"
-                    disabled={outOfStock}
+                    disabled={noVariant}
                     onClick={handleAddToSourcingCart}
                     className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-brand-500 text-brand-600 hover:bg-brand-50 font-semibold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
                   >
@@ -640,13 +623,13 @@ export default function SourcingProductDetailPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={outOfStock || purchasing || insufficientBalance}
+                    disabled={noVariant || purchasing || insufficientBalance}
                     onClick={handleDirectPurchase}
                     className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Wallet className="w-4 h-4" />
-                    {outOfStock
-                      ? '该规格暂时缺货'
+                    {noVariant
+                      ? '暂无可售规格'
                       : purchasing
                         ? '进货钱包支付中...'
                         : insufficientBalance
@@ -722,7 +705,7 @@ export default function SourcingProductDetailPage() {
                           {variant.option_name}: {variant.option_value}
                         </div>
                         <div className="text-[11px] text-slate-400">
-                          SKU: {variant.sku || '-'} · 库存 {variant.stock_qty} 件
+                          SKU: {variant.sku || '-'} · <span className="text-emerald-700 font-medium">现货充足</span>
                         </div>
                       </div>
                     </div>
