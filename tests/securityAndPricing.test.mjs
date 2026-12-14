@@ -833,4 +833,14 @@ test('Integrated admin order review/status/payout and independent dual wallets (
   assert.match(adjustModal, /walletBucket/);
   assert.match(adjustModal, /进货充值钱包/);
   assert.match(adjustModal, /卖货收益钱包/);
+
+  const homePage = fs.readFileSync(path.join(ROOT, 'src/pages/public/HomePage.jsx'), 'utf8');
+  assert.match(homePage, /to=\{canAccessSourcing \? '\/sourcing' : '\/login'\}/);
+  assert.match(homePage, /商家供货中心 · 选品库/);
+
+  const dashLayout = fs.readFileSync(
+    path.join(ROOT, 'src/components/layout/DashboardLayout.jsx'),
+    'utf8'
+  );
+  assert.match(dashLayout, /to="\/sourcing"/);
 });

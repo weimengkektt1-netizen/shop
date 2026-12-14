@@ -5,7 +5,7 @@ import { loginWithEmail } from '../../services/authService.js';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
-import { ROLE_DASHBOARD_HOME } from '../../lib/constants.js';
+import { ROLE_DASHBOARD_HOME, ROLES } from '../../lib/constants.js';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
 const SAFE_RETURN_PREFIXES = [
@@ -18,6 +18,7 @@ const SAFE_RETURN_PREFIXES = [
   '/payment',
   '/notifications',
   '/search',
+  '/sourcing',
 ];
 
 export default function BuyerLoginPage() {
@@ -36,7 +37,9 @@ export default function BuyerLoginPage() {
     const requestedFrom = location.state?.from;
     const isSafeReturn =
       typeof requestedFrom === 'string' &&
-      SAFE_RETURN_PREFIXES.some((prefix) => requestedFrom.startsWith(prefix));
+      SAFE_RETURN_PREFIXES.some((prefix) => requestedFrom.startsWith(prefix)) &&
+      (!requestedFrom.startsWith('/sourcing') ||
+        [ROLES.SUPER_ADMIN, ROLES.AGENT_ADMIN, ROLES.MERCHANT].includes(role));
     const target = isSafeReturn ? requestedFrom : ROLE_DASHBOARD_HOME[role] || '/';
     navigate(target, { replace: true });
   }, [authLoading, isAuthenticated, role, location.state, navigate]);

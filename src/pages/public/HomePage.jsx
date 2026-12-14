@@ -16,6 +16,7 @@ import {
   Headphones,
   Flame,
   Star,
+  Package,
 } from 'lucide-react';
 import {
   fetchActiveCategories,
@@ -28,12 +29,18 @@ import { fetchActiveFlashSales } from '../../services/promotionLoyaltyService.js
 import { formatMYR } from '../../lib/formatters.js';
 import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
+import { useAuth } from '../../contexts/AuthContext.jsx';
+import { ROLES } from '../../lib/constants.js';
 import { openSupportChatWidget } from '../../components/support/SupportChatWidget.jsx';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
 export default function HomePage() {
   const { t, categoryName } = useLanguage();
+  const { isAuthenticated, role } = useAuth();
+  const canAccessSourcing =
+    isAuthenticated && [ROLES.SUPER_ADMIN, ROLES.AGENT_ADMIN, ROLES.MERCHANT].includes(role);
+  const showSourcingEntry = !isAuthenticated || canAccessSourcing;
   const HERO_SLIDES = [
     {
       id: 'slide-1',
@@ -199,6 +206,16 @@ export default function HomePage() {
                 >
                   {currentSlide.secondaryLabel}
                 </Link>
+                {showSourcingEntry && (
+                  <Link
+                    to={canAccessSourcing ? '/sourcing' : '/login'}
+                    state={canAccessSourcing ? undefined : { from: '/sourcing' }}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-sm font-semibold border border-brand-200 transition"
+                  >
+                    <Package className="w-4 h-4" />
+                    选品库
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -381,6 +398,39 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Merchant Sourcing Catalog Quick Entry */}
+      {showSourcingEntry && (
+        <section className="rounded-2xl border border-brand-200/80 bg-gradient-to-r from-brand-50 via-white to-amber-50/70 p-4 sm:p-5 shadow-card flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-brand-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <Package className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm sm:text-base font-extrabold text-slate-900">
+                  商家供货中心 · 选品库
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">
+                  进货自动上架店铺
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 mt-0.5">
+                卖家可使用「进货充值钱包」一键采买官方货源，商品与多规格库存自动同步上架至自己店铺销售
+              </p>
+            </div>
+          </div>
+          <Link
+            to={canAccessSourcing ? '/sourcing' : '/login'}
+            state={canAccessSourcing ? undefined : { from: '/sourcing' }}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-bold shadow-sm transition shrink-0"
+          >
+            <Package className="w-4 h-4" />
+            {canAccessSourcing ? '立即进入选品库' : '商家登录进入选品库'}
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </section>
+      )}
 
       {/* Clean White 4-Card Trust Bar */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">

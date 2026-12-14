@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Menu, X, LogOut, Store, ShoppingBag, Bell } from 'lucide-react';
+import { Menu, X, LogOut, Store, ShoppingBag, Bell, Package } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { ROLE_DASHBOARD_HOME, ROLE_LABELS } from '../../lib/constants.js';
+import { ROLE_DASHBOARD_HOME, ROLE_LABELS, ROLES } from '../../lib/constants.js';
 import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
 
 function DashboardSidebarContent({ title, navItems, onClose, onLogout }) {
@@ -89,6 +89,7 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
   };
 
   const notifPath = `${ROLE_DASHBOARD_HOME[role] || '/buyer'}/notifications`;
+  const canAccessSourcing = [ROLES.SUPER_ADMIN, ROLES.AGENT_ADMIN, ROLES.MERCHANT].includes(role);
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
@@ -148,6 +149,17 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
           </div>
 
           <div className="flex items-center gap-3">
+            {canAccessSourcing && (
+              <Link
+                to="/sourcing"
+                aria-label="选品库"
+                title="选品库"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-brand-100 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-100"
+              >
+                <Package className="h-4 w-4" />
+                <span>选品库</span>
+              </Link>
+            )}
             <Link
               to={notifPath}
               aria-label="消息通知"
