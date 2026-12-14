@@ -109,6 +109,7 @@ import AdminFinancePage from './pages/admin/AdminFinancePage.jsx';
 import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage.jsx';
 import AdminAfterSalesPage from './pages/admin/AdminAfterSalesPage.jsx';
 import SourcingCatalogPage from './pages/sourcing/SourcingCatalogPage.jsx';
+import SourcingProductDetailPage from './pages/sourcing/SourcingProductDetailPage.jsx';
 
 const BUYER_NAV = [
   { to: '/buyer', label: '我的资料', icon: User, end: true },
@@ -203,6 +204,16 @@ export default function App() {
                     allowedRoles={[ROLES.SUPER_ADMIN, ROLES.AGENT_ADMIN, ROLES.MERCHANT]}
                   >
                     <SourcingCatalogPage />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/sourcing/:id"
+                element={
+                  <RoleGuard
+                    allowedRoles={[ROLES.SUPER_ADMIN, ROLES.AGENT_ADMIN, ROLES.MERCHANT]}
+                  >
+                    <SourcingProductDetailPage />
                   </RoleGuard>
                 }
               />
