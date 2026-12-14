@@ -1,4 +1,6 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
+import { parseCsvLine } from '../lib/csvUtils.js';
+import { downloadCSVFile } from './csvProductService.js';
 
 export async function fetchSourcingProducts({ includeInactive = false } = {}) {
   const client = assertSupabaseConfigured();
@@ -188,4 +190,125 @@ export async function purchaseSourcingProducts(items, requestId) {
   });
   if (error) throw error;
   return data;
+}
+
+const SOURCING_CSV_HEADERS = [
+  'name',
+  'sku',
+  'category_name',
+  'variant_option_name',
+  'variant_option_value',
+  'variant_sku',
+  'original_price_myr',
+  'suggested_sale_price_myr',
+  'weight_grams',
+  'status',
+  'image_url',
+  'variant_image_url',
+  'description',
+];
+
+export function downloadSourcingImportTemplateCSV() {
+  const sampleRows = [
+    SOURCING_CSV_HEADERS.join(','),
+    '"示例：304不锈钢保温杯 500ml",SRC-CUP-01,家居生活,颜色,曜石黑,SRC-CUP-01-BLK,28.00,49.90,380,active,https://example.com/cup.jpg,https://example.com/cup-black.jpg,"食品级 304 不锈钢内胆，长效保温 12 小时"',
+    '"示例：304不锈钢保温杯 500ml",SRC-CUP-01,家居生活,颜色,奶油白,SRC-CUP-01-WHT,28.00,49.90,380,active,https://example.com/cup.jpg,https://example.com/cup-white.jpg,"食品级 304 不锈钢内胆，长效保温 12 小时"',
+  ];
+  downloadCSVFile('myyoupin-sourcing-import-template.csv', `\uFEFF${sampleRows.join('\r\n')}`);
+}
+
+export async function importSourcingProductsFromCSV(csvText, categories = []) {
+  const rawLines = String(csvText || '')
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (rawLines.length < 2) {
+    throw new Error('CSV 文件至少需要包含表头与 1 行商品数据');
+  }
+
+  const headers = parseCsvLine(rawLines[0]).map((h) => h.trim().toLowerCase());
+  const idx = (key) => headers.indexOf(key);
+  const nameIdx = idx('name');
+  const origIdx = idx('original_price_myr');
+  const suggIdx = idx('suggested_sale_price_myr');
+  if (nameIdx < 0 || origIdx < 0 || suggIdx < 0) {
+    throw new Error('CSV 必须包含 name、original_price_myr、suggested_sale_price_myr 列');
+  }
+
+  const catLookup = new Map();
+  (categories || []).forEach((c) => {
+    if (c.name) catLookup.set(c.name.trim().toLowerCase(), c.id);
+    if (c.slug) catLookup.set(c.slug.trim().toLowerCase(), c.id);
+  });
+
+  const grouped = new Map();
+  for (let i = 1; i < rawLines.length; i += 1) {
+    const cols = parseCsvLine(rawLines[i]);
+    const name = (cols[nameIdx] || '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const origPrice = Number(cols[origIdx]);
+    const suggPrice = Number(cols[suggIdx]);
+    if (!Number.isFinite(origPrice) || origPrice <= 0) {
+      throw new Error(`第 ${i + 1} 行「${name}」进货价无效`);
+    }
+    if (!Number.isFinite(suggPrice) || suggPrice < origPrice) {
+      throw new Error(`第 ${i + 1} 行「${name}」建议销售价不能低于进货价`);
+    }
+
+    const catRaw = (cols[idx('category_name')] || '').trim().toLowerCase();
+    const statusRaw = (cols[idx('status')] || 'active').trim().toLowerCase();
+    const status = ['active', 'draft', 'archived'].includes(statusRaw) ? statusRaw : 'active';
+    const weightVal = Number(cols[idx('weight_grams')]);
+    const weightGrams = Number.isFinite(weightVal) && weightVal >= 0 ? Math.floor(weightVal) : 500;
+    const imgUrl = (cols[idx('image_url')] || '').trim();
+    const varImgUrl = (cols[idx('variant_image_url')] || '').trim();
+
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        payload: {
+          name,
+          sku: (cols[idx('sku')] || '').trim() || null,
+          category_id: catLookup.get(catRaw) || null,
+          description: (cols[idx('description')] || '').trim(),
+          weight_grams: weightGrams,
+          low_stock_threshold: 10,
+          video_url: '',
+          specs_json: [],
+          status,
+        },
+        imageUrls: imgUrl ? [imgUrl] : [],
+        variants: [],
+      });
+    }
+
+    const entry = grouped.get(key);
+    if (imgUrl && !entry.imageUrls.includes(imgUrl)) {
+      entry.imageUrls.push(imgUrl);
+    }
+    entry.variants.push({
+      option_name: (cols[idx('variant_option_name')] || '').trim() || '规格',
+      option_value: (cols[idx('variant_option_value')] || '').trim() || '默认规格',
+      sku: (cols[idx('variant_sku')] || '').trim(),
+      original_price_myr: origPrice,
+      suggested_sale_price_myr: suggPrice,
+      image_url: varImgUrl,
+    });
+  }
+
+  if (grouped.size === 0) {
+    throw new Error('未在 CSV 中解析到有效的选品商品行');
+  }
+
+  let importedCount = 0;
+  let variantCount = 0;
+  for (const entry of grouped.values()) {
+    await saveSourcingProduct(entry.payload, entry.imageUrls, entry.variants);
+    importedCount += 1;
+    variantCount += entry.variants.length;
+  }
+
+  return { importedCount, variantCount };
 }
