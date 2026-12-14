@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Edit3, Eye, Layers, Package, Plus, Search, ShoppingCart, Upload, Wallet, X } from 'lucide-react';
+import { Edit3, Eye, FileSpreadsheet, Layers, Package, Plus, Search, ShoppingCart, Upload, Wallet, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { fetchActiveCategories } from '../../services/catalogService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
 import { uploadProductMediaFile } from '../../services/merchantService.js';
 import {
+  downloadSourcingImportTemplateCSV,
   fetchSourcingProducts,
+  importSourcingProductsFromCSV,
   purchaseSourcingProducts,
   saveSourcingProduct,
 } from '../../services/sourcingService.js';
@@ -75,6 +77,7 @@ export default function SourcingCatalogPage() {
   const [uploading, setUploading] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [purchasing, setPurchasing] = useState(false);
+  const [importingCsv, setImportingCsv] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
@@ -308,6 +311,27 @@ export default function SourcingCatalogPage() {
     }
   };
 
+  const handleImportSourcingCSV = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file || !isStaff) return;
+    setImportingCsv(true);
+    setError('');
+    setNotice('');
+    try {
+      const text = await file.text();
+      const res = await importSourcingProductsFromCSV(text, categories);
+      setNotice(
+        `CSV 批量导入成功：共导入 ${res.importedCount} 件选品商品（${res.variantCount} 个规格），默认无限供货。`
+      );
+      await load();
+    } catch (importErr) {
+      setError(importErr.message || '选品库 CSV 批量导入失败');
+    } finally {
+      setImportingCsv(false);
+      event.target.value = '';
+    }
+  };
+
   const handleSaveProduct = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -429,13 +453,33 @@ export default function SourcingCatalogPage() {
           </div>
         )}
         {isStaff && (
-          <button
-            type="button"
-            onClick={openNewProductForm}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-600"
-          >
-            <Plus className="w-4 h-4" /> 发布选品商品
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={downloadSourcingImportTemplateCSV}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <FileSpreadsheet className="w-4 h-4" /> 下载选品模板
+            </button>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              <Upload className="w-4 h-4" />
+              {importingCsv ? 'CSV 导入中...' : 'CSV 批量导入'}
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                disabled={importingCsv}
+                onChange={handleImportSourcingCSV}
+                className="hidden"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={openNewProductForm}
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-600"
+            >
+              <Plus className="w-4 h-4" /> 发布选品商品
+            </button>
+          </div>
         )}
       </div>
 
