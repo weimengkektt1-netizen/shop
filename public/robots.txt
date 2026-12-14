@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /agent
+Disallow: /merchant
+Disallow: /buyer
+Disallow: /sourcing
+Disallow: /cart
+Disallow: /checkout
+Disallow: /payment
+Disallow: /notifications
+Disallow: /reset-password
