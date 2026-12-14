@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import {
   User,
@@ -34,82 +35,96 @@ import StorefrontLayout from './components/layout/StorefrontLayout.jsx';
 import DashboardLayout from './components/layout/DashboardLayout.jsx';
 import RoleGuard from './components/guards/RoleGuard.jsx';
 import ErrorBoundary from './components/common/ErrorBoundary.jsx';
-
-// Public Pages
 import HomePage from './pages/public/HomePage.jsx';
-import ProductListPage from './pages/public/ProductListPage.jsx';
-import CategoriesPage from './pages/public/CategoriesPage.jsx';
-import ProductDetailPage from './pages/public/ProductDetailPage.jsx';
-import StoreDetailPage from './pages/public/StoreDetailPage.jsx';
-import SearchResultsPage from './pages/public/SearchResultsPage.jsx';
-import CartPage from './pages/public/CartPage.jsx';
-import CheckoutPage from './pages/public/CheckoutPage.jsx';
-import PaymentPage from './pages/public/PaymentPage.jsx';
-import NotificationsPage from './pages/shared/NotificationsPage.jsx';
-import NotificationCenterPanel from './components/notifications/NotificationCenterPanel.jsx';
 
-// Auth Pages
-import BuyerLoginPage from './pages/auth/BuyerLoginPage.jsx';
-import BuyerRegisterPage from './pages/auth/BuyerRegisterPage.jsx';
-import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx';
-import ResetPasswordPage from './pages/auth/ResetPasswordPage.jsx';
+// Lazy-loaded Public Pages
+const ProductListPage = lazy(() => import('./pages/public/ProductListPage.jsx'));
+const CategoriesPage = lazy(() => import('./pages/public/CategoriesPage.jsx'));
+const ProductDetailPage = lazy(() => import('./pages/public/ProductDetailPage.jsx'));
+const StoreDetailPage = lazy(() => import('./pages/public/StoreDetailPage.jsx'));
+const SearchResultsPage = lazy(() => import('./pages/public/SearchResultsPage.jsx'));
+const CartPage = lazy(() => import('./pages/public/CartPage.jsx'));
+const CheckoutPage = lazy(() => import('./pages/public/CheckoutPage.jsx'));
+const PaymentPage = lazy(() => import('./pages/public/PaymentPage.jsx'));
+const NotificationsPage = lazy(() => import('./pages/shared/NotificationsPage.jsx'));
+const NotificationCenterPanel = lazy(() =>
+  import('./components/notifications/NotificationCenterPanel.jsx')
+);
 
-// Buyer Dashboard
-import BuyerProfilePage from './pages/buyer/BuyerProfilePage.jsx';
-import BuyerAddressesPage from './pages/buyer/BuyerAddressesPage.jsx';
-import BuyerOrdersPage from './pages/buyer/BuyerOrdersPage.jsx';
-import BuyerOrderDetailPage from './pages/buyer/BuyerOrderDetailPage.jsx';
-import BuyerSupportPage from './pages/buyer/BuyerSupportPage.jsx';
-import BuyerWishlistPage from './pages/buyer/BuyerWishlistPage.jsx';
-import BuyerWalletPage from './pages/buyer/BuyerWalletPage.jsx';
-import BuyerAfterSalesPage from './pages/buyer/BuyerAfterSalesPage.jsx';
+// Lazy-loaded Auth Pages
+const BuyerLoginPage = lazy(() => import('./pages/auth/BuyerLoginPage.jsx'));
+const BuyerRegisterPage = lazy(() => import('./pages/auth/BuyerRegisterPage.jsx'));
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage.jsx'));
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage.jsx'));
 
-// Merchant Dashboard
-import MerchantOverviewPage from './pages/merchant/MerchantOverviewPage.jsx';
-import StoreProfilePage from './pages/merchant/StoreProfilePage.jsx';
-import MerchantProductsPage from './pages/merchant/MerchantProductsPage.jsx';
-import ProductFormPage from './pages/merchant/ProductFormPage.jsx';
-import InventoryPage from './pages/merchant/InventoryPage.jsx';
-import MerchantOrdersPage from './pages/merchant/MerchantOrdersPage.jsx';
-import MerchantAnalyticsPage from './pages/merchant/MerchantAnalyticsPage.jsx';
-import MerchantReviewsPage from './pages/merchant/MerchantReviewsPage.jsx';
-import MerchantWalletPage from './pages/merchant/MerchantWalletPage.jsx';
-import MerchantAfterSalesPage from './pages/merchant/MerchantAfterSalesPage.jsx';
-import MerchantSupportPage from './pages/merchant/MerchantSupportPage.jsx';
-import MerchantPromotionsPage from './pages/merchant/MerchantPromotionsPage.jsx';
+// Lazy-loaded Buyer Dashboard
+const BuyerProfilePage = lazy(() => import('./pages/buyer/BuyerProfilePage.jsx'));
+const BuyerAddressesPage = lazy(() => import('./pages/buyer/BuyerAddressesPage.jsx'));
+const BuyerOrdersPage = lazy(() => import('./pages/buyer/BuyerOrdersPage.jsx'));
+const BuyerOrderDetailPage = lazy(() => import('./pages/buyer/BuyerOrderDetailPage.jsx'));
+const BuyerSupportPage = lazy(() => import('./pages/buyer/BuyerSupportPage.jsx'));
+const BuyerWishlistPage = lazy(() => import('./pages/buyer/BuyerWishlistPage.jsx'));
+const BuyerWalletPage = lazy(() => import('./pages/buyer/BuyerWalletPage.jsx'));
+const BuyerAfterSalesPage = lazy(() => import('./pages/buyer/BuyerAfterSalesPage.jsx'));
 
-// Agent Admin Dashboard
-import AgentTeamOverviewPage from './pages/agent/AgentTeamOverviewPage.jsx';
-import AgentMerchantsPage from './pages/agent/AgentMerchantsPage.jsx';
-import CreateMerchantPage from './pages/agent/CreateMerchantPage.jsx';
-import AgentMerchantDetailPage from './pages/agent/AgentMerchantDetailPage.jsx';
-import AgentProductsPage from './pages/agent/AgentProductsPage.jsx';
-import AgentOrdersPage from './pages/agent/AgentOrdersPage.jsx';
-import AgentAnalyticsPage from './pages/agent/AgentAnalyticsPage.jsx';
-import AgentFinancePage from './pages/agent/AgentFinancePage.jsx';
-import AgentSupportPage from './pages/agent/AgentSupportPage.jsx';
-import AgentPromotionsPage from './pages/agent/AgentPromotionsPage.jsx';
-import AgentAfterSalesPage from './pages/agent/AgentAfterSalesPage.jsx';
+// Lazy-loaded Merchant Dashboard
+const MerchantOverviewPage = lazy(() => import('./pages/merchant/MerchantOverviewPage.jsx'));
+const StoreProfilePage = lazy(() => import('./pages/merchant/StoreProfilePage.jsx'));
+const MerchantProductsPage = lazy(() => import('./pages/merchant/MerchantProductsPage.jsx'));
+const ProductFormPage = lazy(() => import('./pages/merchant/ProductFormPage.jsx'));
+const InventoryPage = lazy(() => import('./pages/merchant/InventoryPage.jsx'));
+const MerchantOrdersPage = lazy(() => import('./pages/merchant/MerchantOrdersPage.jsx'));
+const MerchantAnalyticsPage = lazy(() => import('./pages/merchant/MerchantAnalyticsPage.jsx'));
+const MerchantReviewsPage = lazy(() => import('./pages/merchant/MerchantReviewsPage.jsx'));
+const MerchantWalletPage = lazy(() => import('./pages/merchant/MerchantWalletPage.jsx'));
+const MerchantAfterSalesPage = lazy(() => import('./pages/merchant/MerchantAfterSalesPage.jsx'));
+const MerchantSupportPage = lazy(() => import('./pages/merchant/MerchantSupportPage.jsx'));
+const MerchantPromotionsPage = lazy(() => import('./pages/merchant/MerchantPromotionsPage.jsx'));
 
-// Super Admin Dashboard
-import AdminOverviewPage from './pages/admin/AdminOverviewPage.jsx';
-import AgentAdminManagementPage from './pages/admin/AgentAdminManagementPage.jsx';
-import CreateAgentAdminPage from './pages/admin/CreateAgentAdminPage.jsx';
-import AdminMerchantsPage from './pages/admin/AdminMerchantsPage.jsx';
-import AdminCreateMerchantPage from './pages/admin/AdminCreateMerchantPage.jsx';
-import AdminBuyersPage from './pages/admin/AdminBuyersPage.jsx';
-import AdminProductsPage from './pages/admin/AdminProductsPage.jsx';
-import AdminCategoriesPage from './pages/admin/AdminCategoriesPage.jsx';
-import AdminOrdersPage from './pages/admin/AdminOrdersPage.jsx';
-import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage.jsx';
-import SystemSettingsPage from './pages/admin/SystemSettingsPage.jsx';
-import AdminSupportPage from './pages/admin/AdminSupportPage.jsx';
-import AdminVouchersPage from './pages/admin/AdminVouchersPage.jsx';
-import AdminFinancePage from './pages/admin/AdminFinancePage.jsx';
-import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage.jsx';
-import AdminAfterSalesPage from './pages/admin/AdminAfterSalesPage.jsx';
-import SourcingCatalogPage from './pages/sourcing/SourcingCatalogPage.jsx';
-import SourcingProductDetailPage from './pages/sourcing/SourcingProductDetailPage.jsx';
+// Lazy-loaded Agent Admin Dashboard
+const AgentTeamOverviewPage = lazy(() => import('./pages/agent/AgentTeamOverviewPage.jsx'));
+const AgentMerchantsPage = lazy(() => import('./pages/agent/AgentMerchantsPage.jsx'));
+const CreateMerchantPage = lazy(() => import('./pages/agent/CreateMerchantPage.jsx'));
+const AgentMerchantDetailPage = lazy(() => import('./pages/agent/AgentMerchantDetailPage.jsx'));
+const AgentProductsPage = lazy(() => import('./pages/agent/AgentProductsPage.jsx'));
+const AgentOrdersPage = lazy(() => import('./pages/agent/AgentOrdersPage.jsx'));
+const AgentAnalyticsPage = lazy(() => import('./pages/agent/AgentAnalyticsPage.jsx'));
+const AgentFinancePage = lazy(() => import('./pages/agent/AgentFinancePage.jsx'));
+const AgentSupportPage = lazy(() => import('./pages/agent/AgentSupportPage.jsx'));
+const AgentPromotionsPage = lazy(() => import('./pages/agent/AgentPromotionsPage.jsx'));
+const AgentAfterSalesPage = lazy(() => import('./pages/agent/AgentAfterSalesPage.jsx'));
+
+// Lazy-loaded Super Admin Dashboard
+const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage.jsx'));
+const AgentAdminManagementPage = lazy(() => import('./pages/admin/AgentAdminManagementPage.jsx'));
+const CreateAgentAdminPage = lazy(() => import('./pages/admin/CreateAgentAdminPage.jsx'));
+const AdminMerchantsPage = lazy(() => import('./pages/admin/AdminMerchantsPage.jsx'));
+const AdminCreateMerchantPage = lazy(() => import('./pages/admin/AdminCreateMerchantPage.jsx'));
+const AdminBuyersPage = lazy(() => import('./pages/admin/AdminBuyersPage.jsx'));
+const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage.jsx'));
+const AdminCategoriesPage = lazy(() => import('./pages/admin/AdminCategoriesPage.jsx'));
+const AdminOrdersPage = lazy(() => import('./pages/admin/AdminOrdersPage.jsx'));
+const AdminAnalyticsPage = lazy(() => import('./pages/admin/AdminAnalyticsPage.jsx'));
+const SystemSettingsPage = lazy(() => import('./pages/admin/SystemSettingsPage.jsx'));
+const AdminSupportPage = lazy(() => import('./pages/admin/AdminSupportPage.jsx'));
+const AdminVouchersPage = lazy(() => import('./pages/admin/AdminVouchersPage.jsx'));
+const AdminFinancePage = lazy(() => import('./pages/admin/AdminFinancePage.jsx'));
+const AdminAuditLogsPage = lazy(() => import('./pages/admin/AdminAuditLogsPage.jsx'));
+const AdminAfterSalesPage = lazy(() => import('./pages/admin/AdminAfterSalesPage.jsx'));
+
+// Lazy-loaded Sourcing Catalog
+const SourcingCatalogPage = lazy(() => import('./pages/sourcing/SourcingCatalogPage.jsx'));
+const SourcingProductDetailPage = lazy(() =>
+  import('./pages/sourcing/SourcingProductDetailPage.jsx')
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-12">
+      <div className="h-64 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+    </div>
+  );
+}
 
 const BUYER_NAV = [
   { to: '/buyer', label: '我的资料', icon: User, end: true },
@@ -180,6 +195,7 @@ export default function App() {
         <CartProvider>
           <WishlistProvider>
           <ErrorBoundary>
+          <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             {/* Public Storefront */}
             <Route element={<StorefrontLayout />}>
@@ -334,6 +350,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
           </ErrorBoundary>
           </WishlistProvider>
         </CartProvider>
