@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Check, CheckCheck, Megaphone, Send, RefreshCw, Trash2, Lock } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { ROLES } from '../../lib/constants.js';
+import { ORDER_STATUS_LABELS, ROLES } from '../../lib/constants.js';
 import { formatDateTimeMY } from '../../lib/formatters.js';
 import { supabase } from '../../lib/supabase.js';
 import {
@@ -13,6 +13,21 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from '../../services/notificationService.js';
+
+function formatNotificationBody(raw) {
+  if (!raw) return '';
+  let text = String(raw);
+  text = text.replace(
+    /(当前状态|订单状态|状态)(：|:)\s*(pending|paid|processing|shipped|delivered|refunded|cancelled)\b/gi,
+    (_, prefix, colon, code) =>
+      `${prefix}${colon}${ORDER_STATUS_LABELS[code.toLowerCase()] || code}`
+  );
+  text = text
+    .replace(/\s*[·,，|]?\s*运单号[：:]\s*(?=$|[。，,.·])/g, '')
+    .replace(/\s*[·,，|]?\s*物流[：:]\s*(?=$|[。，,.·])/g, '')
+    .trim();
+  return text;
+}
 
 export default function NotificationCenterPanel() {
   const { user, profile, isAuthenticated } = useAuth();
@@ -310,7 +325,7 @@ export default function NotificationCenterPanel() {
                     )}
                     <span className="text-sm font-bold text-slate-900">{n.title}</span>
                   </div>
-                  <p className="text-xs text-slate-600">{n.body}</p>
+                  <p className="text-xs text-slate-600">{formatNotificationBody(n.body)}</p>
                   <div className="text-[11px] text-slate-400">
                     {formatDateTimeMY(n.created_at)}
                   </div>
