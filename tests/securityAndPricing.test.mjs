@@ -240,11 +240,11 @@ test('Footer payment and logistics badges match supported Checkout and Merchant 
     assert.equal(checkoutMethodIds.has(id), true, `Payment badge ${id} must exist in PAYMENT_METHODS`);
   }
 
-  const merchantOrdersSrc = fs.readFileSync(
-    path.join(ROOT, 'src/pages/merchant/MerchantOrdersPage.jsx'),
+  const adminOrdersSrc = fs.readFileSync(
+    path.join(ROOT, 'src/pages/admin/AdminOrdersPage.jsx'),
     'utf8'
   );
-  assert.equal(merchantOrdersSrc.includes('MY_COURIERS'), true);
+  assert.equal(adminOrdersSrc.includes('MY_COURIERS'), true);
 
   for (const courier of [
     'SPX Express',
@@ -843,4 +843,23 @@ test('Integrated admin order review/status/payout and independent dual wallets (
     'utf8'
   );
   assert.match(dashLayout, /to="\/sourcing"/);
+});
+
+test('MerchantOrdersPage is strictly read-only and migration 027 restricts order updates to super_admin', () => {
+  const merchantOrdersSrc = fs.readFileSync(
+    path.join(ROOT, 'src/pages/merchant/MerchantOrdersPage.jsx'),
+    'utf8'
+  );
+  assert.equal(merchantOrdersSrc.includes('updateMerchantOrderStatus'), false);
+  assert.equal(merchantOrdersSrc.includes('batchShipMerchantOrdersViaRpc'), false);
+  assert.match(merchantOrdersSrc, /orderCategories/);
+
+  const m27Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/027_merchant_orders_readonly.sql'),
+    'utf8'
+  );
+  assert.match(m27Sql, /drop policy if exists "orders_merchant_or_super_admin_update"/i);
+  assert.match(m27Sql, /create policy "orders_super_admin_only_update"/i);
+  assert.match(m27Sql, /public\.get_my_role\(\) = 'super_admin'/i);
+  assert.match(m27Sql, /create or replace function public\.merchant_batch_ship_orders/i);
 });
