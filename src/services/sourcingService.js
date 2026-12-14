@@ -21,6 +21,30 @@ export async function fetchSourcingProducts({ includeInactive = false } = {}) {
   }));
 }
 
+export async function fetchSourcingProductById(productId, { includeInactive = false } = {}) {
+  if (!productId) return null;
+  const client = assertSupabaseConfigured();
+  let query = client
+    .from('sourcing_products')
+    .select(
+      '*, categories ( id, name ), sourcing_product_images ( id, image_url, alt_text, is_primary, sort_order ), sourcing_product_variants ( id, option_name, option_value, sku, original_price_myr, suggested_sale_price_myr, stock_qty, image_url, sort_order, is_active )'
+    )
+    .eq('id', productId);
+
+  if (!includeInactive) query = query.eq('status', 'active');
+
+  const { data, error } = await query.maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+
+  return {
+    ...data,
+    sourcing_product_variants: [...(data.sourcing_product_variants || [])].sort(
+      (a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99)
+    ),
+  };
+}
+
 export async function saveSourcingProduct(payload, imageUrls = [], variants = []) {
   const client = assertSupabaseConfigured();
   const cleanName = payload.name?.trim();
