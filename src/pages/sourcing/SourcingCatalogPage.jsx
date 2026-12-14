@@ -404,24 +404,27 @@ export default function SourcingCatalogPage() {
             MYYouPin 商家供货中心
           </div>
           <h1 className="mt-1 text-2xl font-extrabold text-slate-900">选品库</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            商家以平台钱包进货，购买成功后商品和库存会自动加入你的店铺。
+            <p className="mt-1 text-sm text-slate-500">
+            商家仅可使用「进货充值钱包」在选品库买进商品，购买成功后商品和库存会自动加入你的店铺（与可提现的卖货收益钱包独立计算）。
           </p>
         </div>
         {isMerchant && (
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
             <Wallet className="w-5 h-5 text-brand-600" />
             <div>
-              <div className="text-[11px] text-slate-500">平台钱包可用余额</div>
-              <div className="text-base font-bold text-slate-900">
+              <div className="text-[11px] text-slate-500">进货充值钱包（选品库专用 · 不可提现）</div>
+              <div className="text-base font-bold text-brand-600">
                 {formatMYR(wallet?.balance_myr || 0)}
+              </div>
+              <div className="text-[10px] text-emerald-700 font-medium">
+                可提现卖货收益：{formatMYR(wallet?.earnings_balance_myr || 0)}（独立核算）
               </div>
             </div>
             <Link
               to="/merchant/wallet"
               className="ml-1 rounded-lg bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100"
             >
-              去充值
+              去充值进货钱包
             </Link>
           </div>
         )}
@@ -438,7 +441,7 @@ export default function SourcingCatalogPage() {
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         <span className="font-bold">进货规则：</span>
-        进货只支持 MYYouPin 平台钱包余额，不支持银行卡、FPX 或货到付款。商品购买成功后会以建议销售价上架到你的店铺，可再到商品管理调整售价。
+        选品库进货仅限使用「进货充值钱包」余额（不可提现），不与「可提现卖货收益钱包」混用，也不支持银行卡、FPX 或货到付款。商品购买成功后会以建议销售价上架到你的店铺，可再到商品管理调整售价。
       </div>
 
       {error && (
@@ -942,7 +945,7 @@ export default function SourcingCatalogPage() {
               ))}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <span className="text-xs text-slate-500">
-                  钱包余额：{formatMYR(wallet?.balance_myr || 0)}
+                  进货充值钱包余额：{formatMYR(wallet?.balance_myr || 0)}（仅限选品库采购）
                 </span>
                 <button
                   type="button"
@@ -951,12 +954,12 @@ export default function SourcingCatalogPage() {
                   className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Wallet className="h-4 w-4" />
-                  {purchasing ? '钱包支付中...' : `确认用钱包进货 ${formatMYR(cartTotal)}`}
+                  {purchasing ? '进货钱包支付中...' : `用进货钱包采购 ${formatMYR(cartTotal)}`}
                 </button>
               </div>
               {Number(wallet?.balance_myr || 0) < cartTotal && (
                 <p className="text-right text-xs text-rose-600">
-                  钱包余额不足，请先充值后再购买。
+                  进货充值钱包余额不足，请先充值进货钱包后再购买（卖货收益钱包与进货钱包独立，不可混用）。
                 </p>
               )}
             </div>

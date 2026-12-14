@@ -790,18 +790,25 @@ test('System settings shipping carriers support full create, edit, toggle, and d
 });
 
 test('Integrated admin order review/status/payout and independent dual wallets (recharge vs earnings) are enforced', () => {
-  const m23Sql = fs.readFileSync(
-    path.join(ROOT, 'supabase/migrations/023_integrated_order_payout_and_dual_wallets.sql'),
+  const m26Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/026_integrated_order_payout_and_dual_wallets.sql'),
     'utf8'
   );
-  assert.match(m23Sql, /add column if not exists earnings_balance_myr/i);
-  assert.match(m23Sql, /add column if not exists earnings_frozen_myr/i);
-  assert.match(m23Sql, /add column if not exists total_earnings_myr/i);
-  assert.match(m23Sql, /add column if not exists wallet_bucket/i);
-  assert.match(m23Sql, /v_wallet\.earnings_balance_myr < v_amt/);
-  assert.match(m23Sql, /create or replace function public\.spend_sourcing_wallet/i);
-  assert.match(m23Sql, /p_action = 'complete_and_settle'/);
-  assert.match(m23Sql, /earnings_balance_myr = earnings_balance_myr \+ v_fin\.merchant_net_myr/);
+  assert.match(m26Sql, /add column if not exists earnings_balance_myr/i);
+  assert.match(m26Sql, /add column if not exists earnings_frozen_myr/i);
+  assert.match(m26Sql, /add column if not exists total_earnings_myr/i);
+  assert.match(m26Sql, /add column if not exists wallet_bucket/i);
+  assert.match(m26Sql, /v_wallet\.earnings_balance_myr < v_amt/);
+  assert.match(m26Sql, /create or replace function public\.spend_sourcing_wallet/i);
+  assert.match(m26Sql, /p_action = 'complete_and_settle'/);
+  assert.match(m26Sql, /earnings_balance_myr = earnings_balance_myr \+ v_fin\.merchant_net_myr/);
+
+  const sourcingPage = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingCatalogPage.jsx'),
+    'utf8'
+  );
+  assert.match(sourcingPage, /进货充值钱包/);
+  assert.match(sourcingPage, /earnings_balance_myr/);
 
   const adminOrders = fs.readFileSync(
     path.join(ROOT, 'src/pages/admin/AdminOrdersPage.jsx'),
