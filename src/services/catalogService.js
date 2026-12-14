@@ -5,6 +5,7 @@ import {
   PREVIEW_MERCHANTS,
   PREVIEW_PRODUCTS,
 } from '../data/previewCatalog.js';
+import { sortCategoriesHierarchically } from '../lib/categoryUtils.js';
 
 export function getPrimaryProductImage(product) {
   const images = product?.product_images || [];
@@ -42,7 +43,7 @@ export async function fetchActiveCategories() {
     .eq('is_active', true)
     .order('sort_order', { ascending: true });
   if (error) throw error;
-  return data || [];
+  return sortCategoriesHierarchically(data || []);
 }
 
 export async function fetchProducts({

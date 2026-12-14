@@ -14,6 +14,7 @@ import { MY_COURIERS, PAYMENT_METHODS } from '../src/lib/constants.js';
 import { getSalesDisplayInfo } from '../src/lib/salesCounter.js';
 import { validateMediaUpload } from '../src/lib/uploadValidation.js';
 import { exportMerchantProductsToCSV, parseCsvLine } from '../src/lib/csvUtils.js';
+import { getCategoryLabel, sortCategoriesHierarchically } from '../src/lib/categoryUtils.js';
 
 const ROOT = process.cwd();
 
@@ -38,6 +39,100 @@ test('Malaysia 5-digit postcode validation', () => {
   assert.equal(isValidMalaysiaPostcode('88000'), true);
   assert.equal(isValidMalaysiaPostcode('5045'), false);
   assert.equal(isValidMalaysiaPostcode('ABCDE'), false);
+});
+
+test('Category options stay grouped by parent and show the full category path', () => {
+  const categories = [
+    { id: 'child-b', parent_id: 'root-b', name: '子类 B', sort_order: 2 },
+    { id: 'root-a', parent_id: null, name: '主类 A', sort_order: 1 },
+    { id: 'root-b', parent_id: null, name: '主类 B', sort_order: 2 },
+    { id: 'child-a', parent_id: 'root-a', name: '子类 A', sort_order: 1 },
+  ];
+
+  assert.deepEqual(
+    sortCategoriesHierarchically(categories).map((category) => category.id),
+    ['root-a', 'child-a', 'root-b', 'child-b']
+  );
+  assert.equal(getCategoryLabel(categories[0], categories), '主类 B / 子类 B');
+});
+
+test('Category expansion migration adds detailed two-level taxonomy without overwriting existing slugs', () => {
+  const migration = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/025_expand_product_categories.sql'),
+    'utf8'
+  );
+  assert.match(migration, /mother-baby/);
+  assert.match(migration, /pets-food-treats/);
+  assert.match(migration, /electronics-phones-tablets/);
+  assert.match(migration, /where parent\.parent_id is null/i);
+  assert.match(migration, /on conflict \(slug\) do nothing/i);
+  assert.ok((migration.match(/\('[a-z0-9-]+', '[^']+', '[a-z0-9-]+', \d+\)/g) || []).length >= 60);
+});
+
+test('Sourcing catalog enforces staff publishing and atomic merchant wallet purchases', () => {
+  const migration = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/023_sourcing_catalog.sql'),
+    'utf8'
+  );
+  assert.match(migration, /alter table public\.sourcing_products enable row level security/i);
+  assert.match(migration, /get_my_role\(\) in \('super_admin', 'agent_admin'\)/i);
+  assert.match(migration, /get_my_role\(\) = 'merchant'\s+and status = 'active'/i);
+  assert.match(migration, /create or replace function public\.purchase_sourcing_products/i);
+  assert.match(migration, /v_role is distinct from 'merchant'/i);
+  assert.match(migration, /v_account_status is distinct from 'active'/i);
+  assert.match(migration, /from public\.wallets[\s\S]*?for update/i);
+  assert.match(migration, /balance_myr < v_total/i);
+  assert.match(migration, /insert into public\.wallet_transactions/i);
+  assert.match(migration, /set_config\('app\.allow_sourcing_purchase', 'true', true\)/i);
+  assert.match(migration, /expected_unit_price_myr/i);
+
+  const service = fs.readFileSync(path.join(ROOT, 'src/services/sourcingService.js'), 'utf8');
+  assert.match(service, /\.rpc\('purchase_sourcing_products'/);
+  assert.equal(/\.from\('wallets'\)\s*\.update/i.test(service), false);
+
+  const app = fs.readFileSync(path.join(ROOT, 'src/App.jsx'), 'utf8');
+  assert.match(app, /path="\/sourcing"/);
+  assert.match(app, /ROLES\.SUPER_ADMIN, ROLES\.AGENT_ADMIN, ROLES\.MERCHANT/);
+
+  const navbar = fs.readFileSync(
+    path.join(ROOT, 'src/components/layout/Navbar.jsx'),
+    'utf8'
+  );
+  assert.match(navbar, /canAccessSourcing/);
+  assert.match(navbar, /to="\/sourcing"/);
+});
+
+test('Sourcing variants keep per-option prices, images, stock, and store variant links', () => {
+  const migration = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/024_sourcing_product_variants.sql'),
+    'utf8'
+  );
+  assert.match(migration, /create table if not exists public\.sourcing_product_variants/i);
+  assert.match(migration, /suggested_sale_price_myr\s+numeric[\s\S]*check \(suggested_sale_price_myr >= original_price_myr\)/i);
+  assert.match(migration, /insert into public\.sourcing_product_variants[\s\S]*select[\s\S]*sp\.original_price_myr/i);
+  assert.match(migration, /create or replace function public\.save_sourcing_product_variants/i);
+  assert.match(migration, /v_role not in \('super_admin', 'agent_admin'\)/i);
+  assert.match(migration, /update public\.sourcing_products[\s\S]*set stock_qty = v_total_stock/i);
+  assert.match(migration, /add column if not exists sourcing_product_variant_id uuid/i);
+  assert.match(migration, /create or replace function public\.purchase_sourcing_products/i);
+  assert.match(migration, /expected_unit_price_myr/i);
+  assert.match(migration, /from public\.sourcing_product_variants[\s\S]*for update/i);
+  assert.match(migration, /insert into public\.product_variants[\s\S]*sourcing_product_variant_id/i);
+  assert.match(migration, /v_source_variant\.suggested_sale_price_myr/i);
+
+  const service = fs.readFileSync(path.join(ROOT, 'src/services/sourcingService.js'), 'utf8');
+  assert.match(service, /sourcing_product_variants/);
+  assert.match(service, /\.rpc\('save_sourcing_product_variants'/);
+  assert.match(service, /variant_id: item\.variant_id/);
+
+  const page = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingCatalogPage.jsx'),
+    'utf8'
+  );
+  assert.match(page, /每件进货价/);
+  assert.match(page, /每件建议销售价/);
+  assert.match(page, /上传规格图片/);
+  assert.match(page, /variant_id: variant\.id/);
 });
 
 test('Security check: frontend contains no service_role secret and public signup sends no role', () => {

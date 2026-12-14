@@ -30,6 +30,7 @@ import {
 } from '../../services/csvProductService.js';
 import { SALES_DISPLAY_MODES, getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { formatMYR } from '../../lib/formatters.js';
+import { getCategoryLabel } from '../../lib/categoryUtils.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import SalesCounterModal from '../../components/dashboard/SalesCounterModal.jsx';
@@ -206,7 +207,7 @@ export default function MerchantProductsPage() {
           <option value="all">全部分类</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}
+              {getCategoryLabel(c, categories)}
             </option>
           ))}
         </select>

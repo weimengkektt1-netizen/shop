@@ -7,6 +7,7 @@ import {
   searchMerchants,
 } from '../../services/catalogService.js';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
+import { getCategoryLabel } from '../../lib/categoryUtils.js';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 
@@ -166,7 +167,7 @@ export default function SearchResultsPage() {
             <option value="">{t('allCategories')}</option>
             {categories.map((c) => (
               <option key={c.id} value={c.slug}>
-                {categoryName(c)}
+                {getCategoryLabel(c, categories, categoryName)}
               </option>
             ))}
           </select>

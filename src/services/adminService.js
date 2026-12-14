@@ -1,4 +1,5 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
+import { sortCategoriesHierarchically } from '../lib/categoryUtils.js';
 import { invokeEdgeFunction } from './agentService.js';
 import { slugify } from '../lib/formatters.js';
 
@@ -553,7 +554,7 @@ export async function fetchAllCategoriesAdmin() {
     .select('*')
     .order('sort_order', { ascending: true });
   if (error) throw error;
-  return data || [];
+  return sortCategoriesHierarchically(data || []);
 }
 
 export async function saveCategoryAdmin(payload) {

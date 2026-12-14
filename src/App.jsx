@@ -108,6 +108,7 @@ import AdminVouchersPage from './pages/admin/AdminVouchersPage.jsx';
 import AdminFinancePage from './pages/admin/AdminFinancePage.jsx';
 import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage.jsx';
 import AdminAfterSalesPage from './pages/admin/AdminAfterSalesPage.jsx';
+import SourcingCatalogPage from './pages/sourcing/SourcingCatalogPage.jsx';
 
 const BUYER_NAV = [
   { to: '/buyer', label: '我的资料', icon: User, end: true },
@@ -196,6 +197,16 @@ export default function App() {
               <Route path="/register" element={<BuyerRegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route
+                path="/sourcing"
+                element={
+                  <RoleGuard
+                    allowedRoles={[ROLES.SUPER_ADMIN, ROLES.AGENT_ADMIN, ROLES.MERCHANT]}
+                  >
+                    <SourcingCatalogPage />
+                  </RoleGuard>
+                }
+              />
             </Route>
 
             {/* Buyer Dashboard */}
