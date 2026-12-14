@@ -20,6 +20,8 @@ import { formatMYR } from '../../lib/formatters.js';
 import { getCategoryLabel } from '../../lib/categoryUtils.js';
 import { ROLES } from '../../lib/constants.js';
 
+const SOURCING_PAGE_SIZE = 24;
+
 const EMPTY_FORM = {
   name: '',
   category_id: '',
@@ -67,6 +69,7 @@ export default function SourcingCatalogPage() {
   const [cartOwnerId, setCartOwnerId] = useState(user?.id || '');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -171,6 +174,17 @@ export default function SourcingCatalogPage() {
       );
     });
   }, [products, search, categoryFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / SOURCING_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedProducts = useMemo(() => {
+    const start = (currentPage - 1) * SOURCING_PAGE_SIZE;
+    return filteredProducts.slice(start, start + SOURCING_PAGE_SIZE);
+  }, [filteredProducts, currentPage]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, categoryFilter]);
 
   const cartRows = useMemo(
     () => Object.entries(cart).map(([cartKey, quantity]) => {
@@ -987,8 +1001,18 @@ export default function SourcingCatalogPage() {
           ))}
         </div>
       ) : filteredProducts.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {filteredProducts.map((product) => {
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span>
+              共 <strong>{filteredProducts.length}</strong> 件供货商品 · 第{' '}
+              <strong>{currentPage}</strong> / {totalPages} 页
+            </span>
+            {totalPages > 1 && (
+              <span>每页展示 {SOURCING_PAGE_SIZE} 件</span>
+            )}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {paginatedProducts.map((product) => {
             const productVariants = (product.sourcing_product_variants || []).filter(
               (variant) => variant.is_active
             );
@@ -1124,6 +1148,61 @@ export default function SourcingCatalogPage() {
               </article>
             );
           })}
+          </div>
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => {
+                  setPage((p) => Math.max(1, p - 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                上一页
+              </button>
+              {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+                .filter(
+                  (p) =>
+                    p === 1 ||
+                    p === totalPages ||
+                    Math.abs(p - currentPage) <= 2
+                )
+                .map((p, idx, arr) => (
+                  <span key={p} className="inline-flex items-center gap-2">
+                    {idx > 0 && p - arr[idx - 1] > 1 && (
+                      <span className="text-xs text-slate-400">...</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPage(p);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className={`min-w-[34px] rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                        p === currentPage
+                          ? 'bg-brand-500 text-white shadow-xs'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  </span>
+                ))}
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => {
+                  setPage((p) => Math.min(totalPages, p + 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                下一页
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center">
