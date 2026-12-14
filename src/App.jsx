@@ -126,7 +126,6 @@ const MERCHANT_NAV = [
   { to: '/merchant', label: '经营概览', icon: LayoutDashboard, end: true },
   { to: '/merchant/store', label: '店铺资料', icon: Store },
   { to: '/merchant/products', label: '商品管理', icon: Package, end: true },
-  { to: '/merchant/products/new', label: '发布新商品', icon: UserPlus },
   { to: '/merchant/inventory', label: '库存管理', icon: Boxes },
   { to: '/merchant/orders', label: '订单管理', icon: ClipboardList },
   { to: '/merchant/after-sales', label: '售后退款', icon: Gavel },
@@ -250,7 +249,7 @@ export default function App() {
               <Route index element={<MerchantOverviewPage />} />
               <Route path="store" element={<StoreProfilePage />} />
               <Route path="products" element={<MerchantProductsPage />} />
-              <Route path="products/new" element={<ProductFormPage />} />
+              <Route path="products/new" element={<Navigate to="/merchant/products" replace />} />
               <Route path="products/:id/edit" element={<ProductFormPage />} />
               <Route path="inventory" element={<InventoryPage />} />
               <Route path="orders" element={<MerchantOrdersPage />} />
