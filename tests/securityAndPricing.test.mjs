@@ -974,3 +974,31 @@ test('Merchant /merchant/products and /merchant/promotions pages are hidden from
   assert.match(appJsx, /<Route path="promotions" element=\{<Navigate to="\/merchant" replace \/>\} \/>/);
   assert.match(appJsx, /<Route path="promotions\/\*" element=\{<Navigate to="\/merchant" replace \/>\} \/>/);
 });
+
+test('Agent Admin can review team merchant topups and withdrawals with strict team isolation and anti-self-approval (migration 032)', () => {
+  const m32Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/032_agent_admin_topup_withdrawal_review.sql'),
+    'utf8'
+  );
+  assert.match(m32Sql, /create policy "wallet_topups_select_own_or_admin"/i);
+  assert.match(m32Sql, /create policy "wallet_withdrawals_select_own_or_admin"/i);
+  assert.match(m32Sql, /create or replace function public\.admin_review_wallet_topup/i);
+  assert.match(m32Sql, /create or replace function public\.admin_review_wallet_withdrawal/i);
+  assert.match(m32Sql, /代理管理员不可审核自己的充值申请/);
+  assert.match(m32Sql, /代理管理员不可审核自己的提现申请/);
+  assert.match(m32Sql, /代理管理员仅可审核本团队旗下商家的充值申请/);
+  assert.match(m32Sql, /代理管理员仅可审核本团队旗下商家的提现申请/);
+
+  const agentSvc = fs.readFileSync(path.join(ROOT, 'src/services/agentService.js'), 'utf8');
+  assert.match(agentSvc, /export async function fetchTeamMerchantTopups/);
+  assert.match(agentSvc, /export async function fetchTeamMerchantWithdrawals/);
+  assert.match(agentSvc, /export async function reviewTeamTopup/);
+  assert.match(agentSvc, /export async function reviewTeamWithdrawal/);
+
+  const agentFin = fs.readFileSync(path.join(ROOT, 'src/pages/agent/AgentFinancePage.jsx'), 'utf8');
+  assert.match(agentFin, /reviewTeamTopup/);
+  assert.match(agentFin, /reviewTeamWithdrawal/);
+  assert.match(agentFin, /团队充值审核/);
+  assert.match(agentFin, /团队提现审核/);
+  assert.match(agentFin, /查看转账截图/);
+});

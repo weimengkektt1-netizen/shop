@@ -195,3 +195,87 @@ export async function deleteTeamMerchant(merchantId) {
   if (error) throw error;
   return data;
 }
+
+export async function fetchTeamMerchantTopups(teamId) {
+  if (!teamId) return [];
+  const client = assertSupabaseConfigured();
+  const { data: merchants, error: mErr } = await client
+    .from('merchants')
+    .select('id, owner_id, store_name, profiles:owner_id ( id, full_name, email, phone, role )')
+    .eq('agent_team_id', teamId);
+  if (mErr) throw mErr;
+
+  const merchantList = merchants || [];
+  const ownerIds = [...new Set(merchantList.map((m) => m.owner_id).filter(Boolean))];
+  if (ownerIds.length === 0) return [];
+
+  const merchantByOwner = Object.fromEntries(merchantList.map((m) => [m.owner_id, m]));
+  const { data: rows, error } = await client
+    .from('wallet_topups')
+    .select('*')
+    .in('user_id', ownerIds)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+
+  return (rows || []).map((r) => {
+    const m = merchantByOwner[r.user_id] || null;
+    return {
+      ...r,
+      merchant: m ? { id: m.id, store_name: m.store_name } : null,
+      userProfile: m?.profiles || null,
+    };
+  });
+}
+
+export async function fetchTeamMerchantWithdrawals(teamId) {
+  if (!teamId) return [];
+  const client = assertSupabaseConfigured();
+  const { data: merchants, error: mErr } = await client
+    .from('merchants')
+    .select('id, owner_id, store_name, profiles:owner_id ( id, full_name, email, phone, role )')
+    .eq('agent_team_id', teamId);
+  if (mErr) throw mErr;
+
+  const merchantList = merchants || [];
+  const ownerIds = [...new Set(merchantList.map((m) => m.owner_id).filter(Boolean))];
+  if (ownerIds.length === 0) return [];
+
+  const merchantByOwner = Object.fromEntries(merchantList.map((m) => [m.owner_id, m]));
+  const { data: rows, error } = await client
+    .from('wallet_withdrawals')
+    .select('*')
+    .in('user_id', ownerIds)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+
+  return (rows || []).map((r) => {
+    const m = merchantByOwner[r.user_id] || null;
+    return {
+      ...r,
+      merchant: m ? { id: m.id, store_name: m.store_name } : null,
+      userProfile: m?.profiles || null,
+    };
+  });
+}
+
+export async function reviewTeamTopup(topupId, decision, adminNote = '') {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('admin_review_wallet_topup', {
+    p_topup_id: topupId,
+    p_decision: decision,
+    p_admin_note: adminNote,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function reviewTeamWithdrawal(withdrawalId, decision, adminNote = '') {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('admin_review_wallet_withdrawal', {
+    p_withdrawal_id: withdrawalId,
+    p_decision: decision,
+    p_admin_note: adminNote,
+  });
+  if (error) throw error;
+  return data;
+}

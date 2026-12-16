@@ -155,7 +155,7 @@ const AGENT_NAV = [
   { to: '/agent/products', label: '团队商品', icon: Package },
   { to: '/agent/orders', label: '团队订单', icon: ClipboardList },
   { to: '/agent/after-sales', label: '团队售后监控', icon: Gavel },
-  { to: '/agent/finance', label: '团队佣金钱包', icon: Wallet },
+  { to: '/agent/finance', label: '团队财务与审核', icon: Wallet },
   { to: '/agent/promotions', label: '团队促销发券', icon: Flame },
   { to: '/agent/analytics', label: '团队销售分析', icon: BarChart3 },
   { to: '/agent/notifications', label: '公告与通知', icon: Bell },
