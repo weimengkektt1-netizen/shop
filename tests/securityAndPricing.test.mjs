@@ -698,6 +698,7 @@ test('Order automation closed-loop, partial cart checkout, and trilingual (ZH/EN
   assert.match(langCtx, /beauty-cosmetics/);
   assert.match(langCtx, /menswear/);
   assert.match(langCtx, /womenswear/);
+  assert.match(langCtx, /smartwatches/);
 });
 
 test('Full-site audit regression: storage buckets, voucher preview, CSV enum, auth/cart/UI fixes, and migration 021 hardening', () => {

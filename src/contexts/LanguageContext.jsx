@@ -18,6 +18,7 @@ export const CATEGORY_TRANSLATIONS = {
   'auto-moto': { zh: '汽车摩托', en: 'Automotive & Motorcycle', ms: 'Automotif & Motosikal' },
   'office-stationery': { zh: '办公文具与书籍', en: 'Office, Stationery & Books', ms: 'Pejabat, Alat Tulis & Buku' },
   'toys-games': { zh: '玩具与游戏', en: 'Toys & Games', ms: 'Mainan & Permainan' },
+  smartwatches: { zh: '智能手表', en: 'Smartwatches', ms: 'Jam Tangan Pintar' },
 };
 
 export const ORDER_STATUS_I18N = {
