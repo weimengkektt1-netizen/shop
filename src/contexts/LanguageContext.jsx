@@ -1,24 +1,16 @@
 import { createContext, useContext, useState } from 'react';
 
 export const CATEGORY_TRANSLATIONS = {
-  'nanyang-food': { zh: '南洋美食与茶叶', en: 'Nanyang Food & Tea', ms: 'Makanan & Teh Nanyang' },
-  electronics: { zh: '数码与智能家电', en: 'Electronics & Appliances', ms: 'Elektronik & Perkakas' },
-  'beauty-care': { zh: '美妆护肤个护', en: 'Skincare & Personal Care', ms: 'Penjagaan Kulit & Diri' },
-  'home-living': { zh: '居家生活好物', en: 'Home & Living', ms: 'Kediaman & Gaya Hidup' },
-  fashion: { zh: '服饰箱包鞋履', en: 'Fashion, Bags & Shoes', ms: 'Fesyen, Beg & Kasut' },
-  wellness: { zh: '滋补养生保健', en: 'Health & Wellness', ms: 'Kesihatan & Suplemen' },
+  'nanyang-food': { zh: '美食饮品', en: 'Food & Drinks', ms: 'Makanan & Minuman' },
+  electronics: { zh: '数码家电', en: 'Electronics', ms: 'Elektronik' },
+  smartwatches: { zh: '智能手表', en: 'Smartwatches', ms: 'Jam Tangan Pintar' },
+  'gadget-acesories': { zh: '数码配件', en: 'Tech Accessories', ms: 'Aksesori Gajet' },
   kitchen: { zh: '厨房用品', en: 'Kitchen & Cookware', ms: 'Peralatan Dapur' },
-  'gadget-acesories': { zh: '配件', en: 'Tech Accessories', ms: 'Aksesori Gajet' },
-  'beauty-cosmetics': { zh: '美容化妆品', en: 'Beauty & Cosmetics', ms: 'Kosmetik & Kecantikan' },
+  'home-living': { zh: '居家生活', en: 'Home & Living', ms: 'Kediaman & Rumah' },
+  'beauty-cosmetics': { zh: '美妆护肤', en: 'Beauty & Skincare', ms: 'Kecantikan & Kulit' },
   menswear: { zh: '男装', en: "Men's Fashion", ms: 'Pakaian Lelaki' },
   womenswear: { zh: '女装', en: "Women's Fashion", ms: 'Pakaian Wanita' },
-  'mother-baby': { zh: '母婴与儿童', en: 'Mother & Baby', ms: 'Ibu & Bayi' },
-  'pet-supplies': { zh: '宠物用品', en: 'Pet Supplies', ms: 'Bekalan Haiwan Peliharaan' },
-  'sports-outdoors': { zh: '运动户外', en: 'Sports & Outdoors', ms: 'Sukan & Aktiviti Luar' },
-  'auto-moto': { zh: '汽车摩托', en: 'Automotive & Motorcycle', ms: 'Automotif & Motosikal' },
-  'office-stationery': { zh: '办公文具与书籍', en: 'Office, Stationery & Books', ms: 'Pejabat, Alat Tulis & Buku' },
-  'toys-games': { zh: '玩具与游戏', en: 'Toys & Games', ms: 'Mainan & Permainan' },
-  smartwatches: { zh: '智能手表', en: 'Smartwatches', ms: 'Jam Tangan Pintar' },
+  fashion: { zh: '箱包鞋饰', en: 'Bags, Shoes & More', ms: 'Beg, Kasut & Fesyen' },
 };
 
 export const ORDER_STATUS_I18N = {

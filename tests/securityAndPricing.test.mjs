@@ -1052,3 +1052,27 @@ test('Sourcing catalog supports price, margin, SKU, newest, and seeded random so
   assert.match(catalogPage, /handleRandomShuffle/);
   assert.match(catalogPage, /随机换一批/);
 });
+
+test('Migration 033 simplifies categories into 10 clean flat top-level categories without losing products', () => {
+  const m33Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/033_simplify_product_categories.sql'),
+    'utf8'
+  );
+  for (const slug of [
+    'nanyang-food',
+    'electronics',
+    'smartwatches',
+    'gadget-acesories',
+    'kitchen',
+    'home-living',
+    'beauty-cosmetics',
+    'menswear',
+    'womenswear',
+    'fashion',
+  ]) {
+    assert.ok(m33Sql.includes(`'${slug}'`), `033 migration missing ${slug}`);
+  }
+  assert.match(m33Sql, /update public\.products p/i);
+  assert.match(m33Sql, /update public\.sourcing_products sp/i);
+  assert.match(m33Sql, /delete from public\.categories/i);
+});
