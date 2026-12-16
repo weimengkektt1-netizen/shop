@@ -23,6 +23,12 @@ import { formatMYR } from '../../lib/formatters.js';
 import { getCategoryLabel } from '../../lib/categoryUtils.js';
 import { ROLES } from '../../lib/constants.js';
 import { SOURCING_SORT_OPTIONS, sortSourcingProducts } from '../../lib/sourcingSort.js';
+import {
+  buildVariantSku,
+  getNextAutoVariantSku,
+  removeVariantWithSkuSync,
+  syncVariantSkusOnBaseChange,
+} from '../../lib/sourcingSku.js';
 
 const SOURCING_PAGE_SIZE = 24;
 
@@ -41,11 +47,11 @@ const EMPTY_FORM = {
   status: 'active',
 };
 
-function createEmptyVariant() {
+function createEmptyVariant(sku = '') {
   return {
     option_name: '规格',
     option_value: '',
-    sku: '',
+    sku,
     original_price_myr: '',
     suggested_sale_price_myr: '',
     image_url: '',
@@ -588,7 +594,15 @@ export default function SourcingCatalogPage() {
               <span className="mb-1 block text-xs font-semibold text-slate-700">商品编码 (SKU)</span>
               <input
                 value={form.sku || ''}
-                onChange={(event) => setForm({ ...form, sku: event.target.value })}
+                onChange={(event) => {
+                  const prevBaseSku = form.sku || '';
+                  const nextBaseSku = event.target.value;
+                  setForm({ ...form, sku: nextBaseSku });
+                  setVariants((current) =>
+                    syncVariantSkusOnBaseChange(current, prevBaseSku, nextBaseSku)
+                  );
+                }}
+                placeholder="例如：Office-0015（下方规格自动生成 A、B、C...）"
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
               />
             </label>
@@ -735,7 +749,12 @@ export default function SourcingCatalogPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setVariants((current) => [...current, createEmptyVariant()])}
+                onClick={() =>
+                  setVariants((current) => [
+                    ...current,
+                    createEmptyVariant(getNextAutoVariantSku(form.sku, current)),
+                  ])
+                }
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <Plus className="h-3.5 w-3.5" /> 添加规格
@@ -752,7 +771,7 @@ export default function SourcingCatalogPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      setVariants((current) => current.filter((_, variantIndex) => variantIndex !== index))
+                      setVariants((current) => removeVariantWithSkuSync(current, index, form.sku))
                     }
                     disabled={variants.length <= 1}
                     className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
@@ -793,7 +812,7 @@ export default function SourcingCatalogPage() {
                     />
                   </label>
                   <label>
-                    <span className="mb-1 block text-[11px] font-semibold text-slate-600">规格 SKU（选填）</span>
+                    <span className="mb-1 block text-[11px] font-semibold text-slate-600">规格 SKU（自动生成，可改）</span>
                     <input
                       value={variant.sku || ''}
                       onChange={(event) =>
@@ -801,7 +820,8 @@ export default function SourcingCatalogPage() {
                           itemIndex === index ? { ...item, sku: event.target.value } : item
                         ))
                       }
-                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                      placeholder={buildVariantSku(form.sku, index) || '例如：Office-0015A'}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-mono"
                     />
                   </label>
                   <label>

@@ -16,6 +16,12 @@ import { validateMediaUpload } from '../src/lib/uploadValidation.js';
 import { exportMerchantProductsToCSV, parseCsvLine } from '../src/lib/csvUtils.js';
 import { getCategoryLabel, sortCategoriesHierarchically } from '../src/lib/categoryUtils.js';
 import { sortSourcingProducts } from '../src/lib/sourcingSort.js';
+import {
+  buildVariantSku,
+  getNextAutoVariantSku,
+  removeVariantWithSkuSync,
+  syncVariantSkusOnBaseChange,
+} from '../src/lib/sourcingSku.js';
 
 const ROOT = process.cwd();
 
@@ -1118,4 +1124,41 @@ test('Migration 034 keeps exact 9 curated categories and adds safe delete_sourci
   );
   assert.match(detailPage, /deleteSourcingProduct/);
   assert.match(detailPage, /删除此选品/);
+});
+
+test('Sourcing variant SKU auto-generates Office-0015A, Office-0015B, ... from base SKU', () => {
+  assert.equal(buildVariantSku('Office-0015', 0), 'Office-0015A');
+  assert.equal(buildVariantSku('Office-0015', 1), 'Office-0015B');
+  assert.equal(buildVariantSku('Office-0015', 25), 'Office-0015Z');
+  assert.equal(buildVariantSku('Office-0015', 26), 'Office-0015AA');
+
+  // Typing base SKU populates blank/auto variant SKUs while preserving custom SKUs
+  const synced = syncVariantSkusOnBaseChange(
+    [{ sku: '' }, { sku: 'CUSTOM-99' }],
+    '',
+    'Office-0015'
+  );
+  assert.deepEqual(synced.map((v) => v.sku), ['Office-0015A', 'CUSTOM-99']);
+
+  // Editing base SKU updates previously auto-generated variant SKUs
+  const updated = syncVariantSkusOnBaseChange(
+    [{ sku: 'Office-0015A' }, { sku: 'Office-0015B' }, { sku: 'CUSTOM-99' }],
+    'Office-0015',
+    'Office-0016'
+  );
+  assert.deepEqual(updated.map((v) => v.sku), ['Office-0016A', 'Office-0016B', 'CUSTOM-99']);
+
+  // Adding a new variant assigns next letter
+  assert.equal(
+    getNextAutoVariantSku('Office-0015', [{ sku: 'Office-0015A' }, { sku: 'Office-0015B' }]),
+    'Office-0015C'
+  );
+
+  // Removing a middle variant cleanly re-sequences remaining auto-generated SKUs
+  const afterRemove = removeVariantWithSkuSync(
+    [{ sku: 'Office-0015A' }, { sku: 'Office-0015B' }, { sku: 'Office-0015C' }],
+    1,
+    'Office-0015'
+  );
+  assert.deepEqual(afterRemove.map((v) => v.sku), ['Office-0015A', 'Office-0015B']);
 });
