@@ -914,3 +914,33 @@ test('Migration 029 enforces DB-level merchant product insert/stock protection, 
   assert.match(sourcingSvc, /downloadSourcingImportTemplateCSV/);
   assert.match(sourcingSvc, /importSourcingProductsFromCSV/);
 });
+
+test('Agent Admin can manage team merchant orders with strict team isolation (migration 030 + AgentOrdersPage)', () => {
+  const m30Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/030_agent_admin_order_management.sql'),
+    'utf8'
+  );
+  assert.match(m30Sql, /v_role not in \('super_admin', 'agent_admin'\)/);
+  assert.match(m30Sql, /v_order\.agent_team_id is distinct from v_my_team_id/);
+  assert.match(m30Sql, /create or replace function public\.admin_process_order/i);
+  assert.match(m30Sql, /create or replace function public\.settle_order_financials/i);
+  assert.match(m30Sql, /create or replace function public\.admin_verify_payment_transaction/i);
+  assert.match(m30Sql, /o\.agent_team_id = public\.get_my_agent_team_id\(\)/);
+  assert.match(m30Sql, /该合并收款单包含其他团队商家订单/);
+
+  const agentOrders = fs.readFileSync(
+    path.join(ROOT, 'src/pages/agent/AgentOrdersPage.jsx'),
+    'utf8'
+  );
+  assert.match(agentOrders, /processOrderAdmin/);
+  assert.match(agentOrders, /completeAndSettleOrderAdmin/);
+  assert.match(agentOrders, /verifyPaymentTransactionAdmin/);
+  assert.match(agentOrders, /审核完成订单并下发款项给卖家/);
+  assert.match(agentOrders, /审核通过并保存状态\/物流/);
+
+  const finPanel = fs.readFileSync(
+    path.join(ROOT, 'src/components/finance/OrderFinancialsPanel.jsx'),
+    'utf8'
+  );
+  assert.match(finPanel, /role === 'super_admin' \|\| role === 'agent_admin'/);
+});

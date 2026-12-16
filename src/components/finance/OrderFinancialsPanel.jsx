@@ -245,13 +245,15 @@ export default function OrderFinancialsPanel({
                   <th className="px-4 py-3 text-right">代理佣金</th>
                   <th className="px-4 py-3 text-right">商家净得</th>
                   <th className="px-4 py-3">结算状态</th>
-                  {role === 'super_admin' && <th className="px-4 py-3 text-right">操作</th>}
+                  {(role === 'super_admin' || role === 'agent_admin') && (
+                    <th className="px-4 py-3 text-right">操作</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((r) => {
                   const canSettle =
-                    role === 'super_admin' &&
+                    (role === 'super_admin' || role === 'agent_admin') &&
                     r.settlement_status === 'pending_settlement' &&
                     r.orders?.order_status === 'delivered' &&
                     r.orders?.payment_status === 'paid';
@@ -299,7 +301,7 @@ export default function OrderFinancialsPanel({
                           {SETTLEMENT_STATUS_LABELS[r.settlement_status] || r.settlement_status}
                         </span>
                       </td>
-                      {role === 'super_admin' && (
+                      {(role === 'super_admin' || role === 'agent_admin') && (
                         <td className="px-4 py-3 text-right">
                           {canSettle ? (
                             <button

@@ -128,19 +128,39 @@ export async function fetchTeamProducts(teamId) {
 
 export async function fetchTeamOrders(teamId) {
   const client = assertSupabaseConfigured();
-  const { data, error } = await client
-    .from('orders')
-    .select(
-      `
+  const [{ data, error }, { data: financials }] = await Promise.all([
+    client
+      .from('orders')
+      .select(
+        `
       *,
       merchants ( id, store_name, slug ),
-      order_items ( id, product_name_snapshot, variant_label, quantity, line_total_myr )
+      order_items ( id, product_id, product_name_snapshot, variant_label, unit_price_myr, quantity, line_total_myr )
     `
-    )
-    .eq('agent_team_id', teamId)
-    .order('created_at', { ascending: false });
+      )
+      .eq('agent_team_id', teamId)
+      .order('created_at', { ascending: false }),
+    client.from('order_financials').select('*').eq('agent_team_id', teamId),
+  ]);
   if (error) throw error;
-  return data || [];
+
+  const orders = data || [];
+  const finMap = Object.fromEntries((financials || []).map((f) => [f.order_id, f]));
+  const buyerIds = [...new Set(orders.map((o) => o.buyer_id).filter(Boolean))];
+  let buyerMap = {};
+  if (buyerIds.length > 0) {
+    const { data: buyers } = await client
+      .from('profiles')
+      .select('id, full_name, email, phone')
+      .in('id', buyerIds);
+    buyerMap = Object.fromEntries((buyers || []).map((b) => [b.id, b]));
+  }
+
+  return orders.map((o) => ({
+    ...o,
+    buyerProfile: buyerMap[o.buyer_id] || null,
+    financial: finMap[o.id] || null,
+  }));
 }
 
 export async function createMerchantAccount(payload) {
