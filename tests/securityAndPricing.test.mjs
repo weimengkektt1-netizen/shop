@@ -962,4 +962,12 @@ test('Sourcing catalog cards, variant selector, cart rows, and detail page displ
   );
   assert.match(detailPage, /SKU: \{effectiveSku \|\| '未设置'\}/);
   assert.match(detailPage, /SKU: \{itemSku \|\| '未设置'\}/);
+  assert.equal(detailPage.includes('/merchant/products'), false);
+});
+
+test('Merchant /merchant/products page is hidden from sidebar navigation and redirects to /merchant', () => {
+  const appJsx = fs.readFileSync(path.join(ROOT, 'src/App.jsx'), 'utf8');
+  assert.equal(appJsx.includes("to: '/merchant/products'"), false);
+  assert.match(appJsx, /<Route path="products" element=\{<Navigate to="\/merchant" replace \/>\} \/>/);
+  assert.match(appJsx, /<Route path="products\/\*" element=\{<Navigate to="\/merchant" replace \/>\} \/>/);
 });

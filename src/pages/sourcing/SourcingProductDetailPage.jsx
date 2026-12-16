@@ -343,8 +343,8 @@ export default function SourcingProductDetailPage() {
               <Link to="/sourcing" className="underline hover:text-emerald-900">
                 去进货车结算
               </Link>
-              <Link to="/merchant/products" className="underline hover:text-emerald-900">
-                查看我的店铺商品
+              <Link to="/merchant/inventory" className="underline hover:text-emerald-900">
+                查看我的店铺库存
               </Link>
             </div>
           )}

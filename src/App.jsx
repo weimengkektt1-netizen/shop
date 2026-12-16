@@ -70,8 +70,6 @@ const BuyerAfterSalesPage = lazy(() => import('./pages/buyer/BuyerAfterSalesPage
 // Lazy-loaded Merchant Dashboard
 const MerchantOverviewPage = lazy(() => import('./pages/merchant/MerchantOverviewPage.jsx'));
 const StoreProfilePage = lazy(() => import('./pages/merchant/StoreProfilePage.jsx'));
-const MerchantProductsPage = lazy(() => import('./pages/merchant/MerchantProductsPage.jsx'));
-const ProductFormPage = lazy(() => import('./pages/merchant/ProductFormPage.jsx'));
 const InventoryPage = lazy(() => import('./pages/merchant/InventoryPage.jsx'));
 const MerchantOrdersPage = lazy(() => import('./pages/merchant/MerchantOrdersPage.jsx'));
 const MerchantAnalyticsPage = lazy(() => import('./pages/merchant/MerchantAnalyticsPage.jsx'));
@@ -141,7 +139,6 @@ const BUYER_NAV = [
 const MERCHANT_NAV = [
   { to: '/merchant', label: '经营概览', icon: LayoutDashboard, end: true },
   { to: '/merchant/store', label: '店铺资料', icon: Store },
-  { to: '/merchant/products', label: '商品管理', icon: Package, end: true },
   { to: '/merchant/inventory', label: '库存管理', icon: Boxes },
   { to: '/merchant/orders', label: '订单管理', icon: ClipboardList },
   { to: '/merchant/after-sales', label: '售后退款', icon: Gavel },
@@ -275,9 +272,8 @@ export default function App() {
             >
               <Route index element={<MerchantOverviewPage />} />
               <Route path="store" element={<StoreProfilePage />} />
-              <Route path="products" element={<MerchantProductsPage />} />
-              <Route path="products/new" element={<Navigate to="/merchant/products" replace />} />
-              <Route path="products/:id/edit" element={<ProductFormPage />} />
+              <Route path="products" element={<Navigate to="/merchant" replace />} />
+              <Route path="products/*" element={<Navigate to="/merchant" replace />} />
               <Route path="inventory" element={<InventoryPage />} />
               <Route path="orders" element={<MerchantOrdersPage />} />
               <Route path="reviews" element={<MerchantReviewsPage />} />

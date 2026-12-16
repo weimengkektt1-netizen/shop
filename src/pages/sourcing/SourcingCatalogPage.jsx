@@ -485,7 +485,7 @@ export default function SourcingCatalogPage() {
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         <span className="font-bold">进货规则：</span>
-        选品库进货仅限使用「进货充值钱包」余额（不可提现），不与「可提现卖货收益钱包」混用，也不支持银行卡、FPX 或货到付款。商品购买成功后会以建议销售价上架到你的店铺，可再到商品管理调整售价。
+        选品库进货仅限使用「进货充值钱包」余额（不可提现），不与「可提现卖货收益钱包」混用，也不支持银行卡、FPX 或货到付款。商品购买成功后会以建议销售价自动上架到你的店铺。
       </div>
 
       {error && (
