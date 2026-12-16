@@ -17,6 +17,7 @@ import {
   Flame,
   Star,
   Package,
+  User,
 } from 'lucide-react';
 import {
   fetchActiveCategories,
@@ -398,6 +399,75 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Dedicated Buyer & Seller Login Portals (visible before sign-in) */}
+      {!isAuthenticated && (
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50/90 via-white to-teal-50/60 p-4 sm:p-5 shadow-card flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                <User className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm sm:text-base font-extrabold text-slate-900">
+                    {t('buyerLogin')}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
+                    买家专属通道
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  登录查看购物车、领券下单、钱包支付、追踪物流与售后服务
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                to="/login?portal=buyer"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition"
+              >
+                {t('buyerLogin')}
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/register"
+                className="inline-flex items-center px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-white hover:bg-emerald-50 text-emerald-700 text-xs sm:text-sm font-semibold transition"
+              >
+                免费注册
+              </Link>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-brand-200/80 bg-gradient-to-r from-brand-50/90 via-white to-amber-50/70 p-4 sm:p-5 shadow-card flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-2xl bg-brand-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                <Store className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm sm:text-base font-extrabold text-slate-900">
+                    {t('sellerLogin')}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">
+                    商家 / 代理工作台
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  进入商家工作台与选品库进货自动上架，管理库存、订单与双钱包收益
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/login?portal=merchant"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-bold shadow-sm transition shrink-0"
+            >
+              {t('sellerLogin')}
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* Merchant Sourcing Catalog Quick Entry */}
       {showSourcingEntry && (

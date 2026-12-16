@@ -1002,3 +1002,23 @@ test('Agent Admin can review team merchant topups and withdrawals with strict te
   assert.match(agentFin, /团队提现审核/);
   assert.match(agentFin, /查看转账截图/);
 });
+
+test('Homepage, Navbar, and Login page provide independent Buyer Login and Seller Login options', () => {
+  const navbar = fs.readFileSync(path.join(ROOT, 'src/components/layout/Navbar.jsx'), 'utf8');
+  assert.match(navbar, /to="\/login\?portal=buyer"/);
+  assert.match(navbar, /to="\/login\?portal=merchant"/);
+  assert.match(navbar, /t\('buyerLogin'\)/);
+  assert.match(navbar, /t\('sellerLogin'\)/);
+
+  const homePage = fs.readFileSync(path.join(ROOT, 'src/pages/public/HomePage.jsx'), 'utf8');
+  assert.match(homePage, /to="\/login\?portal=buyer"/);
+  assert.match(homePage, /to="\/login\?portal=merchant"/);
+  assert.match(homePage, /买家专属通道/);
+  assert.match(homePage, /商家 \/ 代理工作台/);
+
+  const loginPage = fs.readFileSync(path.join(ROOT, 'src/pages/auth/BuyerLoginPage.jsx'), 'utf8');
+  assert.match(loginPage, /handleSwitchPortal\('buyer'\)/);
+  assert.match(loginPage, /handleSwitchPortal\('merchant'\)/);
+  assert.match(loginPage, /卖家 \/ 商家工作台登录/);
+  assert.match(loginPage, /买家账号登录/);
+});

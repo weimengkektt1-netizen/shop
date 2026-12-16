@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Lock, Mail, ArrowRight } from 'lucide-react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Lock, Mail, ArrowRight, User, Store } from 'lucide-react';
 import { loginWithEmail } from '../../services/authService.js';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -22,14 +22,41 @@ const SAFE_RETURN_PREFIXES = [
 ];
 
 export default function BuyerLoginPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const portalParam = searchParams.get('portal');
+  const location = useLocation();
+  const initialPortal =
+    portalParam === 'merchant' ||
+    portalParam === 'seller' ||
+    (typeof location.state?.from === 'string' && location.state.from.startsWith('/sourcing'))
+      ? 'merchant'
+      : 'buyer';
+
+  const [portal, setPortalState] = useState(initialPortal);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
-  const location = useLocation();
   const { isAuthenticated, role, loading: authLoading, authError } = useAuth();
   const { t } = useLanguage();
+
+  useEffect(() => {
+    const nextPortal = searchParams.get('portal');
+    if (nextPortal === 'merchant' || nextPortal === 'seller') {
+      setPortalState('merchant');
+    } else if (nextPortal === 'buyer') {
+      setPortalState('buyer');
+    }
+  }, [searchParams]);
+
+  const handleSwitchPortal = (nextPortal) => {
+    setPortalState(nextPortal);
+    const next = new URLSearchParams(searchParams);
+    next.set('portal', nextPortal);
+    setSearchParams(next, { replace: true });
+    setError('');
+  };
 
   // 等 AuthContext 完成 profile 与角色水合后再安全跳转，避免 RoleGuard 竞态踢回 /login
   useEffect(() => {
@@ -75,15 +102,49 @@ export default function BuyerLoginPage() {
     }
   };
 
+  const isMerchantPortal = portal === 'merchant';
+
   return (
     <div className="max-w-md mx-auto px-4 py-12 space-y-5">
       <SupabaseNoticeBanner compact />
 
       <div className="bg-white border border-slate-200 rounded-3xl p-7 shadow-card space-y-6">
+        {/* Independent Buyer / Seller Portal Tabs */}
+        <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-100">
+          <button
+            type="button"
+            onClick={() => handleSwitchPortal('buyer')}
+            className={`inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+              !isMerchantPortal
+                ? 'bg-white text-emerald-700 shadow-sm border border-emerald-100'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <User className="w-4 h-4" />
+            <span>{t('buyerLogin')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchPortal('merchant')}
+            className={`inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+              isMerchantPortal
+                ? 'bg-white text-brand-600 shadow-sm border border-brand-100'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Store className="w-4 h-4" />
+            <span>{t('sellerLogin')}</span>
+          </button>
+        </div>
+
         <div className="text-center space-y-1.5">
-          <h1 className="text-2xl font-bold text-slate-900">{t('loginTitle')}</h1>
+          <h1 className="text-2xl font-bold text-slate-900">
+            {isMerchantPortal ? '卖家 / 商家工作台登录' : '买家账号登录'}
+          </h1>
           <p className="text-xs text-slate-500">
-            支持买家、商家、代理管理员及超级管理员账号安全登录
+            {isMerchantPortal
+              ? '适用于入驻商家、代理管理员及平台管理员登录工作台与选品库'
+              : '登录大马优品买家中心，畅享购物、领券、钱包支付与订单追踪'}
           </p>
         </div>
 
@@ -96,7 +157,7 @@ export default function BuyerLoginPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              电子邮箱
+              {isMerchantPortal ? '商家 / 管理员邮箱' : '买家电子邮箱'}
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -137,18 +198,32 @@ export default function BuyerLoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition disabled:opacity-50"
+            className={`w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl text-white text-sm font-semibold shadow-sm transition disabled:opacity-50 ${
+              isMerchantPortal
+                ? 'bg-brand-500 hover:bg-brand-600'
+                : 'bg-emerald-600 hover:bg-emerald-700'
+            }`}
           >
-            {loading ? '正在验证身份...' : '立即登录'}
+            {loading
+              ? '正在验证身份...'
+              : isMerchantPortal
+                ? '卖家登录工作台'
+                : '买家立即登录'}
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
 
         <div className="pt-4 border-t border-slate-200 text-center text-xs text-slate-500">
-          还没有买家账号？{' '}
-          <Link to="/register" className="text-brand-600 font-semibold hover:underline">
-            免费注册买家账号
-          </Link>
+          {isMerchantPortal ? (
+            <span>商家与代理账号由平台或所属代理管理员开通，如需入驻请联系在线客服。</span>
+          ) : (
+            <>
+              还没有买家账号？{' '}
+              <Link to="/register" className="text-emerald-600 font-semibold hover:underline">
+                免费注册买家账号
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </div>

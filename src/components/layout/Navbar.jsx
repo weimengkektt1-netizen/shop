@@ -13,6 +13,7 @@ import {
   Headphones,
   Bell,
   Package,
+  Store,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
@@ -393,14 +394,22 @@ export default function Navbar() {
           ) : (
             <div className="hidden sm:flex items-center gap-2">
               <Link
-                to="/login"
-                className="px-3.5 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100 transition"
+                to="/login?portal=buyer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition"
               >
-                {t('login')}
+                <User className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{t('buyerLogin')}</span>
+              </Link>
+              <Link
+                to="/login?portal=merchant"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-brand-200 bg-brand-50 text-xs sm:text-sm font-semibold text-brand-700 hover:bg-brand-100 transition"
+              >
+                <Store className="w-3.5 h-3.5 text-brand-600" />
+                <span>{t('sellerLogin')}</span>
               </Link>
               <Link
                 to="/register"
-                className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-brand-500 hover:bg-brand-600 shadow-sm transition"
+                className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-brand-500 hover:bg-brand-600 shadow-sm transition"
               >
                 {t('register')}
               </Link>
@@ -499,20 +508,31 @@ export default function Navbar() {
               </button>
             </>
           ) : (
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <Link
-                to="/login"
-                onClick={() => setMobileMenuOpen(false)}
-                className="text-center py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700"
-              >
-                登录
-              </Link>
+            <div className="space-y-2 pt-1">
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  to="/login?portal=buyer"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700"
+                >
+                  <User className="w-4 h-4 text-emerald-600" />
+                  <span>{t('buyerLogin')}</span>
+                </Link>
+                <Link
+                  to="/login?portal=merchant"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-brand-200 bg-brand-50 text-sm font-semibold text-brand-700"
+                >
+                  <Store className="w-4 h-4 text-brand-600" />
+                  <span>{t('sellerLogin')}</span>
+                </Link>
+              </div>
               <Link
                 to="/register"
                 onClick={() => setMobileMenuOpen(false)}
-                className="text-center py-2.5 rounded-xl bg-brand-500 text-white text-sm font-semibold"
+                className="block text-center py-2.5 rounded-xl bg-brand-500 text-white text-sm font-semibold"
               >
-                买家注册
+                免费注册买家账号
               </Link>
             </div>
           )}
