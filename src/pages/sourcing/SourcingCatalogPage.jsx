@@ -915,7 +915,9 @@ export default function SourcingCatalogPage() {
           </div>
           {cartRows.length > 0 ? (
             <div className="mt-4 space-y-2">
-              {cartRows.map(({ product, variant, cartKey, quantity }) => (
+              {cartRows.map(({ product, variant, cartKey, quantity }) => {
+                const itemSku = variant?.sku?.trim() || product?.sku?.trim() || '';
+                return (
                 <div key={cartKey} className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3">
                   {variant?.image_url && (
                     <img
@@ -937,10 +939,17 @@ export default function SourcingCatalogPage() {
                         商品已下架或不存在
                       </div>
                     )}
-                    <div className="mt-0.5 text-xs text-slate-500">
-                      {variant
-                        ? `${variant.option_name}: ${variant.option_value} · ${formatMYR(variant.original_price_myr)} / 件`
-                        : '规格已下架或不存在，请移除此商品后再结账'}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <span>
+                        {variant
+                          ? `${variant.option_name}: ${variant.option_value} · ${formatMYR(variant.original_price_myr)} / 件`
+                          : '规格已下架或不存在，请移除此商品后再结账'}
+                      </span>
+                      {itemSku && (
+                        <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                          SKU: {itemSku}
+                        </span>
+                      )}
                     </div>
                   </div>
                   {product && variant ? (
@@ -978,7 +987,8 @@ export default function SourcingCatalogPage() {
                     </button>
                   )}
                 </div>
-              ))}
+                );
+              })}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <span className="text-xs text-slate-500">
                   进货充值钱包余额：{formatMYR(wallet?.balance_myr || 0)}（仅限选品库采购）
@@ -1073,6 +1083,7 @@ export default function SourcingCatalogPage() {
             );
             const noVariant = !selectedVariant;
             const margin = suggestedPrice - originalPrice;
+            const displaySku = selectedVariant?.sku?.trim() || product.sku?.trim() || '';
             return (
               <article key={product.id} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-brand-300 hover:shadow-md transition">
                 <div className="relative aspect-square bg-slate-100 overflow-hidden">
@@ -1119,7 +1130,17 @@ export default function SourcingCatalogPage() {
                 </div>
                 <div className="flex flex-1 flex-col gap-3 p-4">
                   <div className="min-w-0">
-                    <div className="text-[11px] font-medium text-slate-400">{product.categories?.name || '未分类'}</div>
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-[11px] font-medium text-slate-400">
+                        {product.categories?.name || '未分类'}
+                      </span>
+                      <span
+                        className="max-w-full truncate rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600"
+                        title={displaySku ? `SKU: ${displaySku}` : 'SKU: 未设置'}
+                      >
+                        SKU: {displaySku || '未设置'}
+                      </span>
+                    </div>
                     <Link
                       to={`/sourcing/${product.id}`}
                       className="mt-1 block line-clamp-2 min-h-10 text-sm font-bold text-slate-900 hover:text-brand-600 transition"
@@ -1145,7 +1166,8 @@ export default function SourcingCatalogPage() {
                       >
                         {productVariants.map((variant) => (
                           <option key={variant.id} value={variant.id}>
-                            {variant.option_name}: {variant.option_value} · 进货 {formatMYR(variant.original_price_myr)} · 建议 {formatMYR(variant.suggested_sale_price_myr)}
+                            {variant.option_name}: {variant.option_value}
+                            {variant.sku?.trim() ? ` [${variant.sku.trim()}]` : ''} · 进货 {formatMYR(variant.original_price_myr)} · 建议 {formatMYR(variant.suggested_sale_price_myr)}
                           </option>
                         ))}
                       </select>

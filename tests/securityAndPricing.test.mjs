@@ -944,3 +944,21 @@ test('Agent Admin can manage team merchant orders with strict team isolation (mi
   );
   assert.match(finPanel, /role === 'super_admin' \|\| role === 'agent_admin'/);
 });
+
+test('Sourcing catalog cards, variant selector, cart rows, and detail page display product/variant SKU', () => {
+  const catalogPage = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingCatalogPage.jsx'),
+    'utf8'
+  );
+  assert.match(catalogPage, /const displaySku = selectedVariant\?\.sku\?\.trim\(\) \|\| product\.sku\?\.trim\(\) \|\| ''/);
+  assert.match(catalogPage, /SKU: \{displaySku \|\| '未设置'\}/);
+  assert.match(catalogPage, /const itemSku = variant\?\.sku\?\.trim\(\) \|\| product\?\.sku\?\.trim\(\) \|\| ''/);
+  assert.match(catalogPage, /SKU: \{itemSku\}/);
+
+  const detailPage = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingProductDetailPage.jsx'),
+    'utf8'
+  );
+  assert.match(detailPage, /SKU: \{effectiveSku \|\| '未设置'\}/);
+  assert.match(detailPage, /SKU: \{itemSku \|\| '未设置'\}/);
+});

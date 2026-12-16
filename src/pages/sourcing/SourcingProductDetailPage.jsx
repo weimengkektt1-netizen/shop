@@ -437,9 +437,9 @@ export default function SourcingProductDetailPage() {
                   {product.categories.name}
                 </span>
               )}
-              {effectiveSku && (
-                <span className="text-xs text-slate-400 font-mono">SKU: {effectiveSku}</span>
-              )}
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-mono font-semibold">
+                SKU: {effectiveSku || '未设置'}
+              </span>
               {Number(product.weight_grams || 0) > 0 && (
                 <span className="text-xs text-slate-400">重量: {product.weight_grams}g</span>
               )}
@@ -705,7 +705,10 @@ export default function SourcingProductDetailPage() {
                           {variant.option_name}: {variant.option_value}
                         </div>
                         <div className="text-[11px] text-slate-400">
-                          SKU: {variant.sku || '-'} · <span className="text-emerald-700 font-medium">现货充足</span>
+                          <span className="font-mono text-slate-500">
+                            SKU: {variant.sku?.trim() || product.sku?.trim() || '未设置'}
+                          </span>{' '}
+                          · <span className="text-emerald-700 font-medium">现货充足</span>
                         </div>
                       </div>
                     </div>
@@ -737,6 +740,10 @@ export default function SourcingProductDetailPage() {
               const cover = getCardCoverImage(item);
               const itemOrig = Number(item.original_price_myr || 0);
               const itemSugg = Number(item.suggested_sale_price_myr || 0);
+              const itemSku =
+                item.sourcing_product_variants?.find((v) => v.is_active && v.sku?.trim())?.sku?.trim() ||
+                item.sku?.trim() ||
+                '';
               return (
                 <Link
                   key={item.id}
@@ -758,8 +765,13 @@ export default function SourcingProductDetailPage() {
                     )}
                   </div>
                   <div className="p-3.5 space-y-1.5 flex-1 flex flex-col">
-                    <div className="text-[11px] text-slate-400">
-                      {item.categories?.name || '未分类'}
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-[11px] text-slate-400">
+                        {item.categories?.name || '未分类'}
+                      </span>
+                      <span className="max-w-full truncate rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+                        SKU: {itemSku || '未设置'}
+                      </span>
                     </div>
                     <div className="text-sm font-bold text-slate-900 line-clamp-2 group-hover:text-brand-600 transition">
                       {item.name}
