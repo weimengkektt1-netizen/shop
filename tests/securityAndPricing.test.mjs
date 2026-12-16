@@ -1161,4 +1161,12 @@ test('Sourcing variant SKU auto-generates Office-0015A, Office-0015B, ... from b
     'Office-0015'
   );
   assert.deepEqual(afterRemove.map((v) => v.sku), ['Office-0015A', 'Office-0015B']);
+
+  const catalogPage = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingCatalogPage.jsx'),
+    'utf8'
+  );
+  assert.match(catalogPage, /copyFirstVariantPricesTo/);
+  assert.match(catalogPage, /同规格 #1 价格/);
+  assert.match(catalogPage, /全部套用规格 #1 价格/);
 });
