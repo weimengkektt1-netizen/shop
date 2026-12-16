@@ -965,9 +965,12 @@ test('Sourcing catalog cards, variant selector, cart rows, and detail page displ
   assert.equal(detailPage.includes('/merchant/products'), false);
 });
 
-test('Merchant /merchant/products page is hidden from sidebar navigation and redirects to /merchant', () => {
+test('Merchant /merchant/products and /merchant/promotions pages are hidden from sidebar navigation and redirect to /merchant', () => {
   const appJsx = fs.readFileSync(path.join(ROOT, 'src/App.jsx'), 'utf8');
   assert.equal(appJsx.includes("to: '/merchant/products'"), false);
+  assert.equal(appJsx.includes("to: '/merchant/promotions'"), false);
   assert.match(appJsx, /<Route path="products" element=\{<Navigate to="\/merchant" replace \/>\} \/>/);
   assert.match(appJsx, /<Route path="products\/\*" element=\{<Navigate to="\/merchant" replace \/>\} \/>/);
+  assert.match(appJsx, /<Route path="promotions" element=\{<Navigate to="\/merchant" replace \/>\} \/>/);
+  assert.match(appJsx, /<Route path="promotions\/\*" element=\{<Navigate to="\/merchant" replace \/>\} \/>/);
 });

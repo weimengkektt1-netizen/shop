@@ -77,7 +77,6 @@ const MerchantReviewsPage = lazy(() => import('./pages/merchant/MerchantReviewsP
 const MerchantWalletPage = lazy(() => import('./pages/merchant/MerchantWalletPage.jsx'));
 const MerchantAfterSalesPage = lazy(() => import('./pages/merchant/MerchantAfterSalesPage.jsx'));
 const MerchantSupportPage = lazy(() => import('./pages/merchant/MerchantSupportPage.jsx'));
-const MerchantPromotionsPage = lazy(() => import('./pages/merchant/MerchantPromotionsPage.jsx'));
 
 // Lazy-loaded Agent Admin Dashboard
 const AgentTeamOverviewPage = lazy(() => import('./pages/agent/AgentTeamOverviewPage.jsx'));
@@ -143,7 +142,6 @@ const MERCHANT_NAV = [
   { to: '/merchant/orders', label: '订单管理', icon: ClipboardList },
   { to: '/merchant/after-sales', label: '售后退款', icon: Gavel },
   { to: '/merchant/reviews', label: '评价回复', icon: MessageSquare },
-  { to: '/merchant/promotions', label: '促销与优惠券', icon: Flame },
   { to: '/merchant/wallet', label: '资金钱包', icon: Wallet },
   { to: '/merchant/analytics', label: '销售分析', icon: BarChart3 },
   { to: '/merchant/notifications', label: '消息通知', icon: Bell },
@@ -277,7 +275,8 @@ export default function App() {
               <Route path="inventory" element={<InventoryPage />} />
               <Route path="orders" element={<MerchantOrdersPage />} />
               <Route path="reviews" element={<MerchantReviewsPage />} />
-              <Route path="promotions" element={<MerchantPromotionsPage />} />
+              <Route path="promotions" element={<Navigate to="/merchant" replace />} />
+              <Route path="promotions/*" element={<Navigate to="/merchant" replace />} />
               <Route path="wallet" element={<MerchantWalletPage />} />
               <Route path="after-sales" element={<MerchantAfterSalesPage />} />
               <Route path="notifications" element={<NotificationCenterPanel />} />
