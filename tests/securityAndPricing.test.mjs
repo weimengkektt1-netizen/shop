@@ -15,6 +15,7 @@ import { getSalesDisplayInfo } from '../src/lib/salesCounter.js';
 import { validateMediaUpload } from '../src/lib/uploadValidation.js';
 import { exportMerchantProductsToCSV, parseCsvLine } from '../src/lib/csvUtils.js';
 import { getCategoryLabel, sortCategoriesHierarchically } from '../src/lib/categoryUtils.js';
+import { sortSourcingProducts } from '../src/lib/sourcingSort.js';
 
 const ROOT = process.cwd();
 
@@ -1021,4 +1022,33 @@ test('Homepage, Navbar, and Login page provide independent Buyer Login and Selle
   assert.match(loginPage, /handleSwitchPortal\('merchant'\)/);
   assert.match(loginPage, /卖家 \/ 商家工作台登录/);
   assert.match(loginPage, /买家账号登录/);
+});
+
+test('Sourcing catalog supports price, margin, SKU, newest, and seeded random sorting', () => {
+  const sample = [
+    { id: 'p1', sku: 'SP-0010', original_price_myr: 50, suggested_sale_price_myr: 90, created_at: '2026-01-01T00:00:00Z' },
+    { id: 'p2', sku: 'SP-0002', original_price_myr: 15, suggested_sale_price_myr: 80, created_at: '2026-01-03T00:00:00Z' },
+    { id: 'p3', sku: 'SP-0001', original_price_myr: 30, suggested_sale_price_myr: 45, created_at: '2026-01-02T00:00:00Z' },
+  ];
+
+  assert.deepEqual(sortSourcingProducts(sample, 'price_asc').map((p) => p.id), ['p2', 'p3', 'p1']);
+  assert.deepEqual(sortSourcingProducts(sample, 'price_desc').map((p) => p.id), ['p1', 'p3', 'p2']);
+  assert.deepEqual(sortSourcingProducts(sample, 'suggested_asc').map((p) => p.id), ['p3', 'p2', 'p1']);
+  assert.deepEqual(sortSourcingProducts(sample, 'suggested_desc').map((p) => p.id), ['p1', 'p2', 'p3']);
+  assert.deepEqual(sortSourcingProducts(sample, 'margin_desc').map((p) => p.id), ['p2', 'p1', 'p3']);
+  assert.deepEqual(sortSourcingProducts(sample, 'sku_asc').map((p) => p.id), ['p3', 'p2', 'p1']);
+  assert.deepEqual(sortSourcingProducts(sample, 'newest').map((p) => p.id), ['p2', 'p3', 'p1']);
+
+  const randA = sortSourcingProducts(sample, 'random', 42).map((p) => p.id);
+  const randASame = sortSourcingProducts(sample, 'random', 42).map((p) => p.id);
+  assert.deepEqual(randA, randASame);
+  assert.equal(randA.length, 3);
+
+  const catalogPage = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingCatalogPage.jsx'),
+    'utf8'
+  );
+  assert.match(catalogPage, /SOURCING_SORT_OPTIONS/);
+  assert.match(catalogPage, /handleRandomShuffle/);
+  assert.match(catalogPage, /随机换一批/);
 });

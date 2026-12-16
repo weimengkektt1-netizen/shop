@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Edit3, Eye, FileSpreadsheet, Layers, Package, Plus, Search, ShoppingCart, Upload, Wallet, X } from 'lucide-react';
+import { ArrowUpDown, Edit3, Eye, FileSpreadsheet, Layers, Package, Plus, Search, ShoppingCart, Shuffle, Upload, Wallet, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { fetchActiveCategories } from '../../services/catalogService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
@@ -21,6 +21,7 @@ import {
 import { formatMYR } from '../../lib/formatters.js';
 import { getCategoryLabel } from '../../lib/categoryUtils.js';
 import { ROLES } from '../../lib/constants.js';
+import { SOURCING_SORT_OPTIONS, sortSourcingProducts } from '../../lib/sourcingSort.js';
 
 const SOURCING_PAGE_SIZE = 24;
 
@@ -71,6 +72,8 @@ export default function SourcingCatalogPage() {
   const [cartOwnerId, setCartOwnerId] = useState(user?.id || '');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
+  const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Date.now() % 1000000) || 1);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -164,7 +167,7 @@ export default function SourcingCatalogPage() {
 
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return products.filter((product) => {
+    const matched = products.filter((product) => {
       if (categoryFilter !== 'all' && product.category_id !== categoryFilter) return false;
       if (!query) return true;
       return (
@@ -176,7 +179,8 @@ export default function SourcingCatalogPage() {
         (product.categories?.name || '').toLowerCase().includes(query)
       );
     });
-  }, [products, search, categoryFilter]);
+    return sortSourcingProducts(matched, sortBy, shuffleSeed);
+  }, [products, search, categoryFilter, sortBy, shuffleSeed]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / SOURCING_PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -187,7 +191,19 @@ export default function SourcingCatalogPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, categoryFilter]);
+  }, [search, categoryFilter, sortBy, shuffleSeed]);
+
+  const handleSortChange = (nextSort) => {
+    setSortBy(nextSort);
+    if (nextSort === 'random') {
+      setShuffleSeed((prev) => prev + 1);
+    }
+  };
+
+  const handleRandomShuffle = () => {
+    setSortBy('random');
+    setShuffleSeed((prev) => prev + 1);
+  };
 
   const cartRows = useMemo(
     () => Object.entries(cart).map(([cartKey, quantity]) => {
@@ -1039,6 +1055,33 @@ export default function SourcingCatalogPage() {
             </option>
           ))}
         </select>
+        <div className="relative inline-flex items-center">
+          <ArrowUpDown className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+          <select
+            aria-label="选品排序方式"
+            value={sortBy}
+            onChange={(event) => handleSortChange(event.target.value)}
+            className="rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm font-medium text-slate-700"
+          >
+            {SOURCING_SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={handleRandomShuffle}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition ${
+            sortBy === 'random'
+              ? 'border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100'
+              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Shuffle className="h-4 w-4" />
+          随机换一批
+        </button>
         <button
           type="button"
           onClick={load}
