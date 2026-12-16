@@ -20,7 +20,7 @@ import {
   writeSourcingCart,
 } from '../../lib/sourcingCart.js';
 import { formatMYR } from '../../lib/formatters.js';
-import { getCategoryLabel } from '../../lib/categoryUtils.js';
+import { getCategoryLabel, getDescendantCategoryIds } from '../../lib/categoryUtils.js';
 import { ROLES } from '../../lib/constants.js';
 import { SOURCING_SORT_OPTIONS, sortSourcingProducts } from '../../lib/sourcingSort.js';
 import {
@@ -175,8 +175,10 @@ export default function SourcingCatalogPage() {
 
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
+    const allowedCategoryIds =
+      categoryFilter !== 'all' ? getDescendantCategoryIds(categoryFilter, categories) : null;
     const matched = products.filter((product) => {
-      if (categoryFilter !== 'all' && product.category_id !== categoryFilter) return false;
+      if (allowedCategoryIds && !allowedCategoryIds.has(product.category_id)) return false;
       if (!query) return true;
       return (
         product.name.toLowerCase().includes(query) ||
@@ -188,7 +190,7 @@ export default function SourcingCatalogPage() {
       );
     });
     return sortSourcingProducts(matched, sortBy, shuffleSeed);
-  }, [products, search, categoryFilter, sortBy, shuffleSeed]);
+  }, [products, categories, search, categoryFilter, sortBy, shuffleSeed]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / SOURCING_PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);

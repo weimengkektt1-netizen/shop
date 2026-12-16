@@ -10,6 +10,12 @@ export const CATEGORY_TRANSLATIONS = {
   'sports-equipment': { zh: '运动器材', en: 'Sports Equipment', ms: 'Peralatan Sukan' },
   'office-supplies': { zh: '办公用品', en: 'Office Supplies', ms: 'Bekalan Pejabat' },
   'home-living': { zh: '生活用品', en: 'Daily Essentials', ms: 'Barangan Harian' },
+  'home-mattress-sofa': { zh: '床垫与沙发', en: 'Mattresses & Sofas', ms: 'Tilam & Sofa' },
+  'home-bedding-pillows': { zh: '床品枕被与蚊帐', en: 'Bedding, Pillows & Nets', ms: 'Cadar, Bantal & Kelambu' },
+  'home-carpets-rugs': { zh: '地毯与坐垫', en: 'Carpets, Rugs & Cushions', ms: 'Permaidani & Kusyen' },
+  'home-kitchenware': { zh: '厨房与餐具', en: 'Kitchen & Tableware', ms: 'Dapur & Peralatan Makan' },
+  'home-gadgets-appliances': { zh: '数码与小家电', en: 'Gadgets & Small Appliances', ms: 'Gajet & Peralatan Elektrik' },
+  'home-daily-care': { zh: '日用清洁与百货', en: 'Cleaning & Daily Sundries', ms: 'Pembersihan & Barangan Harian' },
 };
 
 export const ORDER_STATUS_I18N = {

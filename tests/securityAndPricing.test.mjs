@@ -14,7 +14,11 @@ import { MY_COURIERS, PAYMENT_METHODS } from '../src/lib/constants.js';
 import { getSalesDisplayInfo } from '../src/lib/salesCounter.js';
 import { validateMediaUpload } from '../src/lib/uploadValidation.js';
 import { exportMerchantProductsToCSV, parseCsvLine } from '../src/lib/csvUtils.js';
-import { getCategoryLabel, sortCategoriesHierarchically } from '../src/lib/categoryUtils.js';
+import {
+  getCategoryLabel,
+  getDescendantCategoryIds,
+  sortCategoriesHierarchically,
+} from '../src/lib/categoryUtils.js';
 import { sortSourcingProducts } from '../src/lib/sourcingSort.js';
 import {
   buildVariantSku,
@@ -1169,4 +1173,46 @@ test('Sourcing variant SKU auto-generates Office-0015A, Office-0015B, ... from b
   assert.match(catalogPage, /copyFirstVariantPricesTo/);
   assert.match(catalogPage, /同规格 #1 价格/);
   assert.match(catalogPage, /全部套用规格 #1 价格/);
+});
+
+test('Migration 035: home-living subdivided into 6 level-2 subcategories and parent filter includes descendants', () => {
+  const m35Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/035_subdivide_home_living_categories.sql'),
+    'utf8'
+  );
+  for (const slug of [
+    'home-mattress-sofa',
+    'home-bedding-pillows',
+    'home-carpets-rugs',
+    'home-kitchenware',
+    'home-gadgets-appliances',
+    'home-daily-care',
+  ]) {
+    assert.ok(m35Sql.includes(`'${slug}'`), `035 migration missing ${slug}`);
+  }
+
+  const langSrc = fs.readFileSync(path.join(ROOT, 'src/contexts/LanguageContext.jsx'), 'utf8');
+  for (const slug of [
+    'home-mattress-sofa',
+    'home-bedding-pillows',
+    'home-carpets-rugs',
+    'home-kitchenware',
+    'home-gadgets-appliances',
+    'home-daily-care',
+  ]) {
+    assert.ok(langSrc.includes(`'${slug}'`), `LanguageContext missing translation for ${slug}`);
+  }
+
+  const sampleCats = [
+    { id: 'home', parent_id: null, name: '生活用品', sort_order: 9 },
+    { id: 'home-k', parent_id: 'home', name: '厨房与餐具', sort_order: 4 },
+    { id: 'home-g', parent_id: 'home', name: '数码与小家电', sort_order: 5 },
+    { id: 'men', parent_id: null, name: '男装', sort_order: 4 },
+  ];
+  const homeSet = getDescendantCategoryIds('home', sampleCats);
+  assert.equal(homeSet.has('home'), true);
+  assert.equal(homeSet.has('home-k'), true);
+  assert.equal(homeSet.has('home-g'), true);
+  assert.equal(homeSet.has('men'), false);
+  assert.equal(getCategoryLabel(sampleCats[1], sampleCats), '生活用品 / 厨房与餐具');
 });

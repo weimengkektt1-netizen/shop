@@ -31,7 +31,7 @@ import {
 } from '../../services/adminService.js';
 import { SALES_DISPLAY_MODES, getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
-import { getCategoryLabel } from '../../lib/categoryUtils.js';
+import { getCategoryLabel, getDescendantCategoryIds } from '../../lib/categoryUtils.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import SalesCounterModal from '../../components/dashboard/SalesCounterModal.jsx';
 
@@ -101,9 +101,11 @@ export default function AdminProductsPage() {
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const allowedCategoryIds =
+      categoryFilter !== 'all' ? getDescendantCategoryIds(categoryFilter, categories) : null;
     return products.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
-      if (categoryFilter !== 'all' && (p.category_id || '') !== categoryFilter) return false;
+      if (allowedCategoryIds && !allowedCategoryIds.has(p.category_id || '')) return false;
       if (lowStockOnly && Number(p.stock_qty) > Number(p.low_stock_threshold ?? 10)) {
         return false;
       }
@@ -114,7 +116,7 @@ export default function AdminProductsPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [products, statusFilter, categoryFilter, lowStockOnly, search]);
+  }, [products, categories, statusFilter, categoryFilter, lowStockOnly, search]);
 
   const filteredReviews = useMemo(() => {
     const q = search.trim().toLowerCase();

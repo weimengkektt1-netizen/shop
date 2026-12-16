@@ -51,3 +51,19 @@ export function getCategoryLabel(category, categories = [], getName = (item) => 
 
   return names.join(' / ');
 }
+
+export function getDescendantCategoryIds(categoryId, categories = []) {
+  if (!categoryId || categoryId === 'all') return new Set();
+  const ids = new Set([categoryId]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    categories.forEach((category) => {
+      if (category?.id && category.parent_id && ids.has(category.parent_id) && !ids.has(category.id)) {
+        ids.add(category.id);
+        expanded = true;
+      }
+    });
+  }
+  return ids;
+}

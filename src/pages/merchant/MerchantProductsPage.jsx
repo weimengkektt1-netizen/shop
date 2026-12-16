@@ -25,7 +25,7 @@ import {
 } from '../../services/csvProductService.js';
 import { SALES_DISPLAY_MODES, getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { formatMYR } from '../../lib/formatters.js';
-import { getCategoryLabel } from '../../lib/categoryUtils.js';
+import { getCategoryLabel, getDescendantCategoryIds } from '../../lib/categoryUtils.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import SalesCounterModal from '../../components/dashboard/SalesCounterModal.jsx';
@@ -73,16 +73,18 @@ export default function MerchantProductsPage() {
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const allowedCategoryIds =
+      catFilter !== 'all' ? getDescendantCategoryIds(catFilter, categories) : null;
     return products.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
-      if (catFilter !== 'all' && p.category_id !== catFilter) return false;
+      if (allowedCategoryIds && !allowedCategoryIds.has(p.category_id)) return false;
       if (!q) return true;
       return (
         (p.name || '').toLowerCase().includes(q) ||
         (p.sku || '').toLowerCase().includes(q)
       );
     });
-  }, [products, search, statusFilter, catFilter]);
+  }, [products, categories, search, statusFilter, catFilter]);
 
   const handleExportCSV = () => {
     const csv = exportMerchantProductsToCSV(filteredProducts);
