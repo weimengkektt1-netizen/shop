@@ -79,7 +79,7 @@ export default function SourcingCatalogPage() {
   const [cartOwnerId, setCartOwnerId] = useState(user?.id || '');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [sortBy, setSortBy] = useState('newest');
+  const [sortBy, setSortBy] = useState('random');
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Date.now() % 1000000) || 1);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);

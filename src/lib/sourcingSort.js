@@ -1,12 +1,7 @@
 export const SOURCING_SORT_OPTIONS = [
-  { value: 'newest', label: '最新上架（默认）' },
-  { value: 'price_asc', label: '进货价：从低到高' },
-  { value: 'price_desc', label: '进货价：从高到低' },
-  { value: 'suggested_asc', label: '建议售价：从低到高' },
-  { value: 'suggested_desc', label: '建议售价：从高到低' },
-  { value: 'margin_desc', label: '预计毛利：从高到低' },
-  { value: 'random', label: '随机排序' },
-  { value: 'sku_asc', label: 'SKU 编码：由小到大' },
+  { value: 'random', label: '随机排序（默认）' },
+  { value: 'price_asc', label: '价格：从低到高' },
+  { value: 'price_desc', label: '价格：从高到低' },
 ];
 
 export function getSourcingSortMetrics(product) {
@@ -34,7 +29,7 @@ function seededRandom(seed) {
   };
 }
 
-export function sortSourcingProducts(products, sortBy = 'newest', shuffleSeed = 1) {
+export function sortSourcingProducts(products, sortBy = 'random', shuffleSeed = 1) {
   const list = [...(products || [])];
   if (list.length <= 1) return list;
 
