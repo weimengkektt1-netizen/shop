@@ -699,7 +699,10 @@ test('Order automation closed-loop, partial cart checkout, and trilingual (ZH/EN
   assert.match(langCtx, /beauty-cosmetics/);
   assert.match(langCtx, /menswear/);
   assert.match(langCtx, /womenswear/);
-  assert.match(langCtx, /smartwatches/);
+  assert.match(langCtx, /kids-clothing/);
+  assert.match(langCtx, /baby-products/);
+  assert.match(langCtx, /sports-equipment/);
+  assert.match(langCtx, /office-supplies/);
 });
 
 test('Full-site audit regression: storage buckets, voucher preview, CSV enum, auth/cart/UI fixes, and migration 021 hardening', () => {
@@ -1075,4 +1078,44 @@ test('Migration 033 simplifies categories into 10 clean flat top-level categorie
   assert.match(m33Sql, /update public\.products p/i);
   assert.match(m33Sql, /update public\.sourcing_products sp/i);
   assert.match(m33Sql, /delete from public\.categories/i);
+});
+
+test('Migration 034 keeps exact 9 curated categories and adds safe delete_sourcing_product RPC + UI', () => {
+  const m34Sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/034_curated_nine_categories_and_sourcing_delete.sql'),
+    'utf8'
+  );
+  for (const slug of [
+    'beauty-cosmetics',
+    'nanyang-food',
+    'womenswear',
+    'menswear',
+    'kids-clothing',
+    'baby-products',
+    'sports-equipment',
+    'office-supplies',
+    'home-living',
+  ]) {
+    assert.ok(m34Sql.includes(`'${slug}'`), `034 migration missing ${slug}`);
+  }
+  assert.match(m34Sql, /create or replace function public\.delete_sourcing_product/i);
+  assert.match(m34Sql, /set_config\('app\.allow_sourcing_purchase', 'true', true\)/i);
+  assert.match(m34Sql, /v_role not in \('super_admin', 'agent_admin'\)/i);
+
+  const sourcingSvc = fs.readFileSync(path.join(ROOT, 'src/services/sourcingService.js'), 'utf8');
+  assert.match(sourcingSvc, /export async function deleteSourcingProduct/);
+
+  const catalogPage = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingCatalogPage.jsx'),
+    'utf8'
+  );
+  assert.match(catalogPage, /handleDeleteProduct/);
+  assert.match(catalogPage, /deleteSourcingProduct/);
+
+  const detailPage = fs.readFileSync(
+    path.join(ROOT, 'src/pages/sourcing/SourcingProductDetailPage.jsx'),
+    'utf8'
+  );
+  assert.match(detailPage, /deleteSourcingProduct/);
+  assert.match(detailPage, /删除此选品/);
 });

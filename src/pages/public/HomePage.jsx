@@ -79,7 +79,7 @@ export default function HomePage() {
       title: t('heroTitle3'),
       subtitle: t('heroSub3'),
       ctaLabel: t('heroCta3'),
-      ctaTo: '/products?category=electronics',
+      ctaTo: '/products?category=home-living',
       secondaryLabel: t('heroSecondary3'),
       secondaryTo: '/products?sort=popular',
       bgClass: 'bg-gradient-to-br from-[#F0F9FF] via-white to-[#E0F2FE] border-sky-200/80',

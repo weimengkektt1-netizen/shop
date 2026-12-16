@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
@@ -10,12 +10,14 @@ import {
   Plus,
   ShieldCheck,
   ShoppingCart,
+  Trash2,
   TrendingUp,
   Video,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
+  deleteSourcingProduct,
   fetchSourcingProductById,
   fetchSourcingProducts,
   purchaseSourcingProducts,
@@ -48,6 +50,7 @@ function getCardCoverImage(product) {
 
 export default function SourcingProductDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user, role } = useAuth();
   const isStaff = role === ROLES.SUPER_ADMIN || role === ROLES.AGENT_ADMIN;
   const isMerchant = role === ROLES.MERCHANT;
@@ -62,6 +65,7 @@ export default function SourcingProductDetailPage() {
   const [cartCount, setCartCount] = useState(() => getSourcingCartCount(readSourcingCart(user?.id)));
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -320,12 +324,40 @@ export default function SourcingProductDetailPage() {
             </Link>
           )}
           {isStaff && (
-            <Link
-              to={`/sourcing?edit=${encodeURIComponent(product.id)}`}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-            >
-              <Edit3 className="w-3.5 h-3.5" /> 编辑此选品商品
-            </Link>
+            <>
+              <Link
+                to={`/sourcing?edit=${encodeURIComponent(product.id)}`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+              >
+                <Edit3 className="w-3.5 h-3.5" /> 编辑此选品商品
+              </Link>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={async () => {
+                  if (
+                    !window.confirm(
+                      `确定要从选品库删除「${product.name}」吗？\n删除后将从选品库永久移除，不会影响商家此前已采购上架的店铺商品与历史进货记录。`
+                    )
+                  ) {
+                    return;
+                  }
+                  setDeleting(true);
+                  setError('');
+                  try {
+                    await deleteSourcingProduct(product.id);
+                    navigate('/sourcing', { replace: true });
+                  } catch (delError) {
+                    setError(delError.message || '删除选品商品失败，请稍后重试');
+                    setDeleting(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {deleting ? '删除中...' : '删除此选品'}
+              </button>
+            </>
           )}
         </div>
       </div>

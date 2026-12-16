@@ -172,6 +172,17 @@ export async function saveSourcingProduct(payload, imageUrls = [], variants = []
   return savedProduct;
 }
 
+export async function deleteSourcingProduct(productId) {
+  const client = assertSupabaseConfigured();
+  if (!productId) throw new Error('选品商品编号不能为空');
+
+  const { data, error } = await client.rpc('delete_sourcing_product', {
+    p_product_id: productId,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function purchaseSourcingProducts(items, requestId) {
   const client = assertSupabaseConfigured();
   if (!Array.isArray(items) || items.length === 0) {
@@ -211,8 +222,8 @@ const SOURCING_CSV_HEADERS = [
 export function downloadSourcingImportTemplateCSV() {
   const sampleRows = [
     SOURCING_CSV_HEADERS.join(','),
-    '"示例：304不锈钢保温杯 500ml",SRC-CUP-01,家居生活,颜色,曜石黑,SRC-CUP-01-BLK,28.00,49.90,380,active,https://example.com/cup.jpg,https://example.com/cup-black.jpg,"食品级 304 不锈钢内胆，长效保温 12 小时"',
-    '"示例：304不锈钢保温杯 500ml",SRC-CUP-01,家居生活,颜色,奶油白,SRC-CUP-01-WHT,28.00,49.90,380,active,https://example.com/cup.jpg,https://example.com/cup-white.jpg,"食品级 304 不锈钢内胆，长效保温 12 小时"',
+    '"示例：304不锈钢保温杯 500ml",SRC-CUP-01,生活用品,颜色,曜石黑,SRC-CUP-01-BLK,28.00,49.90,380,active,https://example.com/cup.jpg,https://example.com/cup-black.jpg,"食品级 304 不锈钢内胆，长效保温 12 小时"',
+    '"示例：304不锈钢保温杯 500ml",SRC-CUP-01,生活用品,颜色,奶油白,SRC-CUP-01-WHT,28.00,49.90,380,active,https://example.com/cup.jpg,https://example.com/cup-white.jpg,"食品级 304 不锈钢内胆，长效保温 12 小时"',
   ];
   downloadCSVFile('myyoupin-sourcing-import-template.csv', `\uFEFF${sampleRows.join('\r\n')}`);
 }

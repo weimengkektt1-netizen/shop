@@ -1,16 +1,15 @@
 import { createContext, useContext, useState } from 'react';
 
 export const CATEGORY_TRANSLATIONS = {
+  'beauty-cosmetics': { zh: '美妆品', en: 'Beauty & Cosmetics', ms: 'Kosmetik & Kecantikan' },
   'nanyang-food': { zh: '美食饮品', en: 'Food & Drinks', ms: 'Makanan & Minuman' },
-  electronics: { zh: '数码家电', en: 'Electronics', ms: 'Elektronik' },
-  smartwatches: { zh: '智能手表', en: 'Smartwatches', ms: 'Jam Tangan Pintar' },
-  'gadget-acesories': { zh: '数码配件', en: 'Tech Accessories', ms: 'Aksesori Gajet' },
-  kitchen: { zh: '厨房用品', en: 'Kitchen & Cookware', ms: 'Peralatan Dapur' },
-  'home-living': { zh: '居家生活', en: 'Home & Living', ms: 'Kediaman & Rumah' },
-  'beauty-cosmetics': { zh: '美妆护肤', en: 'Beauty & Skincare', ms: 'Kecantikan & Kulit' },
-  menswear: { zh: '男装', en: "Men's Fashion", ms: 'Pakaian Lelaki' },
   womenswear: { zh: '女装', en: "Women's Fashion", ms: 'Pakaian Wanita' },
-  fashion: { zh: '箱包鞋饰', en: 'Bags, Shoes & More', ms: 'Beg, Kasut & Fesyen' },
+  menswear: { zh: '男装', en: "Men's Fashion", ms: 'Pakaian Lelaki' },
+  'kids-clothing': { zh: '幼儿服饰', en: "Kids' Clothing", ms: 'Pakaian Kanak-Kanak' },
+  'baby-products': { zh: '婴儿用品', en: 'Baby Products', ms: 'Barangan Bayi' },
+  'sports-equipment': { zh: '运动器材', en: 'Sports Equipment', ms: 'Peralatan Sukan' },
+  'office-supplies': { zh: '办公用品', en: 'Office Supplies', ms: 'Bekalan Pejabat' },
+  'home-living': { zh: '生活用品', en: 'Daily Essentials', ms: 'Barangan Harian' },
 };
 
 export const ORDER_STATUS_I18N = {
