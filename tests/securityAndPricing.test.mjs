@@ -1062,7 +1062,7 @@ test('Sourcing catalog supports price, margin, SKU, newest, and seeded random so
     'utf8'
   );
   assert.match(catalogPage, /SOURCING_SORT_OPTIONS/);
-  assert.match(catalogPage, /useState\('random'\)/);
+  assert.match(catalogPage, /useState\('price_asc'\)/);
   assert.match(catalogPage, /handleRandomShuffle/);
   assert.match(catalogPage, /随机换一批/);
 });
