@@ -1,19 +1,19 @@
 export const DEFAULT_BUYER_PASSWORD = 'Aa112233';
 
 export const CHINESE_SURNAMES = [
-  '陈', '林', '黄', '李', '张', '王', '刘', '吴', '郑', '蔡',
-  '杨', '许', '谢', '郭', '洪', '曾', '邱', '廖', '周', '徐',
-  '朱', '马', '胡', '高', '梁', '叶', '潘', '苏', '卢', '杜',
-  '钟', '何', '罗', '谭', '赖', '方', '姚', '沈', '吕', '邓',
+  'Tan', 'Lim', 'Wong', 'Lee', 'Chong', 'Ng', 'Ong', 'Chan', 'Teh', 'Chua',
+  'Liew', 'Goh', 'Yap', 'Low', 'Cheah', 'Ho', 'Koh', 'Teo', 'Lau', 'Chin',
+  'Sim', 'Foo', 'Yeo', 'Pang', 'Khor', 'Soon', 'Lai', 'Chia', 'Soh', 'Loh',
+  'Phua', 'Koo', 'Tey', 'Gan', 'Heng', 'Ooi', 'Beh', 'Ang', 'Saw', 'Chew',
 ];
 
 export const CHINESE_GIVEN_NAMES = [
-  '伟杰', '佳慧', '俊宇', '佩珊', '志豪', '美玲', '家骏', '欣怡', '宇轩', '紫晴',
-  '建华', '淑芬', '明哲', '诗涵', '子豪', '雅婷', '冠宇', '心怡', '启铭', '婉婷',
-  '永康', '慧敏', '家辉', '思敏', '文杰', '芷若', '嘉豪', '依琳', '振华', '雪儿',
-  '伟强', '丽萍', '俊杰', '嘉欣', '天赐', '晓晴', '志远', '韵诗', '国强', '秀英',
-  '奕辰', '语嫣', '泽宇', '梦琪', '凯文', '静怡', '浩然', '安琪', '俊熙', '乐瑶',
-  '建国', '宝仪', '子轩', '颖欣', '家乐', '咏仪', '瑞祥', '诗琪', '宇航', '佩琪',
+  'Wei Jie', 'Jia Hui', 'Jun Yu', 'Pei Shan', 'Zhi Hao', 'Mei Ling', 'Jia Jun', 'Xin Yi', 'Yu Xuan', 'Zi Qing',
+  'Jian Hua', 'Shu Fen', 'Ming Zhe', 'Shi Han', 'Zi Hao', 'Ya Ting', 'Guan Yu', 'Xin Ru', 'Qi Ming', 'Wan Ting',
+  'Yong Kang', 'Hui Min', 'Kah Fai', 'Si Min', 'Wen Jie', 'Zhi Rou', 'Jia Hao', 'Yi Ling', 'Zhen Hua', 'Xue Er',
+  'Wei Qiang', 'Li Ping', 'Jun Jie', 'Jia Xin', 'Tian Ci', 'Xiao Qing', 'Zhi Yuan', 'Yun Shi', 'Kok Seng', 'Siew Ying',
+  'Yi Chen', 'Yu Yan', 'Ze Yu', 'Meng Qi', 'Kai Wen', 'Jing Yi', 'Hao Ran', 'An Qi', 'Jun Xi', 'Le Yao',
+  'Kah Mun', 'Siew Ling', 'Wei Liang', 'Pui Yee', 'Chun Kit', 'Wai Mun', 'Kok Wai', 'Yee Ling', 'Boon Keat', 'Pei Wen',
 ];
 
 const MY_MOBILE_PREFIXES = ['011', '012', '013', '014', '016', '017', '018', '019'];
@@ -23,7 +23,7 @@ export function generateChineseName(usedNames = new Set(), rng = Math.random) {
   for (let i = 0; i < maxAttempts; i += 1) {
     const surname = CHINESE_SURNAMES[Math.floor(rng() * CHINESE_SURNAMES.length)];
     const given = CHINESE_GIVEN_NAMES[Math.floor(rng() * CHINESE_GIVEN_NAMES.length)];
-    const candidate = `${surname}${given}`;
+    const candidate = `${surname} ${given}`;
     if (!usedNames.has(candidate)) {
       usedNames.add(candidate);
       return candidate;
@@ -31,7 +31,7 @@ export function generateChineseName(usedNames = new Set(), rng = Math.random) {
   }
   const surname = CHINESE_SURNAMES[Math.floor(rng() * CHINESE_SURNAMES.length)];
   const given = CHINESE_GIVEN_NAMES[Math.floor(rng() * CHINESE_GIVEN_NAMES.length)];
-  const fallback = `${surname}${given}${Math.floor(10 + rng() * 90)}`;
+  const fallback = `${surname} ${given} ${Math.floor(10 + rng() * 90)}`;
   usedNames.add(fallback);
   return fallback;
 }

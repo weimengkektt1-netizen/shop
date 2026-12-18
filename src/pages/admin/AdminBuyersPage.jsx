@@ -915,7 +915,7 @@ export default function AdminBuyersPage() {
               <div>
                 <h3 className="text-base font-bold text-slate-900">创建 / 批量生成买家账号</h3>
                 <p className="text-slate-500">
-                  自动生成华人姓名与大马手机号，默认登录密码统一为{' '}
+                  自动生成英文华人姓名与大马手机号，默认登录密码统一为{' '}
                   <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-brand-600 font-bold">
                     {DEFAULT_BUYER_PASSWORD}
                   </code>
@@ -1066,7 +1066,7 @@ export default function AdminBuyersPage() {
                                   next[idx] = { ...next[idx], full_name: e.target.value };
                                   setBatchPreview(next);
                                 }}
-                                className="w-24 px-2 py-1 rounded-lg border border-slate-200"
+                                className="w-32 px-2 py-1 rounded-lg border border-slate-200"
                               />
                             </td>
                             <td className="px-3 py-1.5">
@@ -1120,7 +1120,7 @@ export default function AdminBuyersPage() {
                       required
                       value={singleForm.full_name}
                       onChange={(e) => setSingleForm({ ...singleForm, full_name: e.target.value })}
-                      placeholder="例如：陈伟杰"
+                      placeholder="例如：Tan Wei Jie"
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                     />
                   </div>
