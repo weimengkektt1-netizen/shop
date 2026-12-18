@@ -79,11 +79,18 @@ export async function fetchBuyerAfterSales(buyerId) {
   return data || [];
 }
 
+const MERCHANT_AFTER_SALES_SELECT = `
+  *,
+  orders ( id, order_number, total_myr, order_status, payment_status, created_at ),
+  merchants ( id, store_name, slug ),
+  profiles:buyer_id ( id, full_name )
+`;
+
 export async function fetchMerchantAfterSales(merchantId) {
   const client = assertSupabaseConfigured();
   const { data, error } = await client
     .from('after_sales_requests')
-    .select(AFTER_SALES_SELECT)
+    .select(MERCHANT_AFTER_SALES_SELECT)
     .eq('merchant_id', merchantId)
     .order('created_at', { ascending: false });
   if (error) throw error;

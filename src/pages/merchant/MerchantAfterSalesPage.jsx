@@ -112,7 +112,7 @@ export default function MerchantAfterSalesPage() {
                       {r.rma_number} · 订单 {r.orders?.order_number || '-'}
                     </div>
                     <div className="text-slate-500 mt-0.5">
-                      买家：{r.profiles?.full_name || r.profiles?.email} · {formatDateTimeMY(r.created_at)}
+                      买家：{r.profiles?.full_name || '买家'} · {formatDateTimeMY(r.created_at)}
                     </div>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">

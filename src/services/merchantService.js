@@ -203,6 +203,17 @@ export async function updateMerchantProductStock(merchantId, productId, stockQty
   if (error) throw error;
 }
 
+export function sanitizeMerchantOrderShipping(order) {
+  if (!order) return order;
+  const recipientName = String(order.shipping_snapshot?.recipient_name || '').trim();
+  return {
+    ...order,
+    shipping_snapshot: {
+      recipient_name: recipientName,
+    },
+  };
+}
+
 export async function fetchMerchantOrders(merchantId) {
   const client = assertSupabaseConfigured();
   const { data, error } = await client
@@ -216,7 +227,7 @@ export async function fetchMerchantOrders(merchantId) {
     .eq('merchant_id', merchantId)
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return data || [];
+  return (data || []).map(sanitizeMerchantOrderShipping);
 }
 
 export async function toggleMerchantProductStatus(merchantId, productId, nextStatus) {

@@ -81,7 +81,6 @@ export default function MerchantOrdersPage() {
     return (
       o.order_number?.toLowerCase().includes(q) ||
       o.shipping_snapshot?.recipient_name?.toLowerCase().includes(q) ||
-      o.shipping_snapshot?.phone?.toLowerCase().includes(q) ||
       o.tracking_number?.toLowerCase().includes(q)
     );
   });
@@ -94,9 +93,7 @@ export default function MerchantOrdersPage() {
       '订单状态',
       '支付状态',
       '商品明细',
-      '收件人',
-      '联系电话',
-      '收货地址',
+      '买家姓名',
       '物流公司',
       '运单号',
       '订单总额(RM)',
@@ -116,8 +113,6 @@ export default function MerchantOrdersPage() {
         PAYMENT_STATUS_LABELS[o.payment_status] || o.payment_status,
         itemsSummary,
         s.recipient_name || '',
-        s.phone || '',
-        `${s.address_line_1 || ''} ${s.address_line_2 || ''}, ${s.postcode || ''} ${s.city || ''}, ${s.state || ''}`.trim(),
         o.courier_name || '',
         o.tracking_number || '',
         Number(o.total_myr || 0).toFixed(2),
@@ -148,7 +143,7 @@ export default function MerchantOrdersPage() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="搜索订单号/收件人/电话/运单..."
+              placeholder="搜索订单号/买家姓名/运单..."
               className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs"
             />
           </div>
@@ -167,7 +162,7 @@ export default function MerchantOrdersPage() {
       <div className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
         <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
         <span>
-          当前页面为只读模式：商家仅可查看订单与物流详情，如需修改订单状态或更新物流单号，请由网站管理员在后台统一处理。
+          当前页面为只读模式：商家仅可查看订单、买家姓名与物流进度，买家联系方式与收货地址已受平台隐私保护；订单状态与物流单号由平台管理员统一处理。
         </span>
       </div>
 
@@ -248,8 +243,7 @@ export default function MerchantOrdersPage() {
                       </span>
                     </div>
                     <div className="text-xs text-slate-500 mt-0.5">
-                      {formatDateTimeMY(order.created_at)} · 收件人：{ship.recipient_name}{' '}
-                      {ship.phone ? `(${ship.phone})` : ''} · {ship.state}
+                      {formatDateTimeMY(order.created_at)} · 买家姓名：{ship.recipient_name || '买家'}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -319,10 +313,8 @@ export default function MerchantOrdersPage() {
                 )}
 
                 <div className="pt-2 border-t border-slate-100 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
-                  <span>
-                    地址：{ship.address_line_1}
-                    {ship.address_line_2 ? `, ${ship.address_line_2}` : ''}, {ship.postcode}{' '}
-                    {ship.city}, {ship.state}
+                  <span className="text-slate-400">
+                    买家联系方式与收货地址已受平台隐私保护（仅平台管理员可见）
                   </span>
                   <span className="font-bold text-brand-600 text-sm">
                     总额：{formatMYR(order.total_myr)}
@@ -369,16 +361,10 @@ export default function MerchantOrdersPage() {
 
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-0.5">
                 <div className="font-bold text-slate-900">
-                  收件人：{slipOrder.shipping_snapshot?.recipient_name} ·{' '}
-                  {slipOrder.shipping_snapshot?.phone}
+                  买家姓名：{slipOrder.shipping_snapshot?.recipient_name || '买家'}
                 </div>
-                <div className="text-slate-600">
-                  {slipOrder.shipping_snapshot?.address_line_1}
-                  {slipOrder.shipping_snapshot?.address_line_2
-                    ? `, ${slipOrder.shipping_snapshot.address_line_2}`
-                    : ''}
-                  , {slipOrder.shipping_snapshot?.postcode} {slipOrder.shipping_snapshot?.city},{' '}
-                  {slipOrder.shipping_snapshot?.state}, Malaysia
+                <div className="text-slate-500">
+                  为保护买家隐私，买家联系方式与详细收货地址仅由平台管理员可见。
                 </div>
               </div>
 
