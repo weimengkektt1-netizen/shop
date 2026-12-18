@@ -1,4 +1,4 @@
-import { assertSupabaseConfigured } from '../lib/supabase.js';
+import { assertSupabaseConfigured, createEphemeralAuthClient } from '../lib/supabase.js';
 import { sortCategoriesHierarchically } from '../lib/categoryUtils.js';
 import { invokeEdgeFunction } from './agentService.js';
 import { slugify } from '../lib/formatters.js';
@@ -993,5 +993,74 @@ export async function runOrderAutomationAdmin(unpaidHours = 24, autoConfirmDays 
 }
 
 export async function createBuyersAdmin(buyers) {
-  return invokeEdgeFunction('create-buyers', { buyers });
+  try {
+    return await invokeEdgeFunction('create-buyers', { buyers });
+  } catch (err) {
+    const msg = String(err?.message || '');
+    const edgeUnavailable =
+      /Failed to send a request to the Edge Function|FunctionsFetchError|404|NOT_FOUND/i.test(msg);
+    if (!edgeUnavailable) throw err;
+
+    // Fallback when create-buyers Edge Function is not yet deployed:
+    // use an isolated non-persisted Supabase Auth client so the admin session stays intact.
+    const tempClient = createEphemeralAuthClient();
+    const list = Array.isArray(buyers) ? buyers : [buyers];
+    const created = [];
+    const failed = [];
+
+    for (const item of list) {
+      const email = String(item?.email || '').trim().toLowerCase();
+      const password = String(item?.password || 'Aa112233') || 'Aa112233';
+      const fullName = String(item?.full_name || '').trim();
+      const phone = String(item?.phone || '').trim();
+
+      if (!email || !fullName || password.length < 8) {
+        failed.push({
+          email: email || '(空邮箱)',
+          full_name: fullName || '(空姓名)',
+          error: '邮箱、姓名不能为空，且密码至少 8 位',
+        });
+        continue;
+      }
+
+      const { data, error } = await tempClient.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName,
+            phone,
+          },
+        },
+      });
+
+      if (error || !data?.user) {
+        failed.push({
+          email,
+          full_name: fullName,
+          error: error?.message || '创建买家账号失败',
+        });
+        continue;
+      }
+
+      created.push({
+        id: data.user.id,
+        email,
+        full_name: fullName,
+        phone,
+        password,
+      });
+    }
+
+    if (created.length === 0 && failed.length > 0) {
+      throw new Error(failed[0].error);
+    }
+
+    return {
+      success: true,
+      fallback: true,
+      created,
+      failed,
+    };
+  }
 }

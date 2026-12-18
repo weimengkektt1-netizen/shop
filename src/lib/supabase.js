@@ -31,3 +31,15 @@ export function assertSupabaseConfigured() {
   }
   return supabase;
 }
+
+export function createEphemeralAuthClient() {
+  assertSupabaseConfigured();
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: 'myyoupin-ephemeral-signup',
+    },
+  });
+}
