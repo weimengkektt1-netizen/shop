@@ -208,7 +208,7 @@ export default function SystemSettingsPage() {
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
             <p className="text-[11px] text-slate-500 mt-1">
-              商家/买家在钱包充值页点击「立即联系在线客服充值」按钮后将自动跳转到此网址；留空则默认打开站内在线客服窗口。
+              填写 WhatsApp 链接（如 https://wa.me/601111111111）时，点击按钮会自动带入「你好我需要充值 RM 金额」；也可自定义链接中的 {'{amount}'} 占位符。留空则打开站内在线客服。
             </p>
           </div>
           <div className="sm:col-span-2">

@@ -32,6 +32,7 @@ import {
   submitWithdrawalRequest,
 } from '../../services/walletService.js';
 import {
+  buildTopupSupportRedirectUrl,
   fetchPaymentGatewayConfigs,
   uploadPaymentAssetFile,
 } from '../../services/financeService.js';
@@ -201,7 +202,7 @@ export default function WalletCenterPanel({
 
   const selectedGateway = selectedTopupOption?.gateway || null;
   const rawTopupSupportUrl = String(gatewayMap[CUSTOMER_SERVICE_TOPUP_OPTION.id]?.instructions || '').trim();
-  const topupSupportUrl = /^https?:\/\//i.test(rawTopupSupportUrl) ? rawTopupSupportUrl : '';
+  const topupSupportUrl = buildTopupSupportRedirectUrl(rawTopupSupportUrl, topupForm.amount_myr);
 
   const getGatewayLabel = (code) => {
     if (code === CUSTOMER_SERVICE_TOPUP_OPTION.id) return CUSTOMER_SERVICE_TOPUP_OPTION.label;

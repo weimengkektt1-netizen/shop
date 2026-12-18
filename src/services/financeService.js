@@ -56,6 +56,37 @@ export async function updatePaymentGatewayConfigAdmin(code, patch, adminId) {
 
 export const CUSTOMER_SERVICE_TOPUP_CODE = 'customer_service';
 
+export function buildTopupSupportRedirectUrl(rawUrl, amountMyr) {
+  const cleanUrl = String(rawUrl || '').trim();
+  if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return '';
+
+  const num = Number(amountMyr);
+  const amountText =
+    Number.isFinite(num) && num > 0
+      ? Number.isInteger(num)
+        ? String(num)
+        : num.toFixed(2)
+      : '';
+
+  if (/\{amount\}|%7Bamount%7D/i.test(cleanUrl)) {
+    return cleanUrl.replace(/\{amount\}|%7Bamount%7D/gi, encodeURIComponent(amountText));
+  }
+
+  try {
+    const parsed = new URL(cleanUrl);
+    const host = parsed.hostname.toLowerCase();
+    const isWhatsApp = host === 'wa.me' || host.endsWith('whatsapp.com');
+    if (isWhatsApp && !parsed.searchParams.has('text')) {
+      const msg = amountText ? `你好我需要充值 RM ${amountText}` : '你好我需要充值';
+      parsed.searchParams.set('text', msg);
+      return parsed.toString();
+    }
+    return parsed.toString();
+  } catch {
+    return cleanUrl;
+  }
+}
+
 export async function fetchTopupSupportUrl() {
   if (!isSupabaseConfigured || !supabase) return '';
   const { data, error } = await supabase
