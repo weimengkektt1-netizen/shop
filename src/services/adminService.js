@@ -991,3 +991,7 @@ export async function runOrderAutomationAdmin(unpaidHours = 24, autoConfirmDays 
   if (error) throw error;
   return data;
 }
+
+export async function createBuyersAdmin(buyers) {
+  return invokeEdgeFunction('create-buyers', { buyers });
+}

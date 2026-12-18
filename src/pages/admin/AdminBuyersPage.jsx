@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Edit3, MapPin, Plus, Search, ShieldCheck, Trash2, Wallet, X } from 'lucide-react';
+import { ClipboardList, Copy, Edit3, MapPin, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserPlus, Users, Wallet, X } from 'lucide-react';
 import {
+  createBuyersAdmin,
   deleteBuyerAddressAdmin,
   fetchAllBuyers,
   fetchBuyerAddressesAdmin,
@@ -11,6 +12,12 @@ import {
   updateProfileBasicAdmin,
 } from '../../services/adminService.js';
 import { toggleScopedAccountStatus } from '../../services/agentService.js';
+import {
+  DEFAULT_BUYER_PASSWORD,
+  buildBatchBuyerAccounts,
+  generateChineseName,
+  generateMalaysianPhone,
+} from '../../lib/chineseNames.js';
 import { MALAYSIA_STATES } from '../../lib/constants.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
@@ -59,6 +66,26 @@ export default function AdminBuyersPage() {
   const [saving, setSaving] = useState(false);
 
   const [walletTarget, setWalletTarget] = useState(null);
+
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createMode, setCreateMode] = useState('batch');
+  const [batchCount, setBatchCount] = useState(10);
+  const [batchPrefix, setBatchPrefix] = useState('buyer');
+  const [batchDomain, setBatchDomain] = useState('myyoupin-buyer.com');
+  const [batchPassword, setBatchPassword] = useState(DEFAULT_BUYER_PASSWORD);
+  const [batchPreview, setBatchPreview] = useState(() =>
+    buildBatchBuyerAccounts({ count: 10, password: DEFAULT_BUYER_PASSWORD })
+  );
+  const [singleForm, setSingleForm] = useState(() => ({
+    full_name: generateChineseName(),
+    email: '',
+    phone: generateMalaysianPhone(),
+    password: DEFAULT_BUYER_PASSWORD,
+  }));
+  const [creatingBuyers, setCreatingBuyers] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [createResult, setCreateResult] = useState(null);
+  const [copiedAccounts, setCopiedAccounts] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -209,13 +236,123 @@ export default function AdminBuyersPage() {
     }
   };
 
+  const openCreateModal = (mode = 'batch') => {
+    setCreateMode(mode);
+    setCreateError('');
+    setCreateResult(null);
+    setCopiedAccounts(false);
+    setBatchPreview(
+      buildBatchBuyerAccounts({
+        count: batchCount,
+        emailPrefix: batchPrefix,
+        emailDomain: batchDomain,
+        password: batchPassword || DEFAULT_BUYER_PASSWORD,
+      })
+    );
+    setSingleForm({
+      full_name: generateChineseName(),
+      email: '',
+      phone: generateMalaysianPhone(),
+      password: DEFAULT_BUYER_PASSWORD,
+    });
+    setCreateModalOpen(true);
+  };
+
+  const regenerateBatchPreview = (nextCount = batchCount, nextPrefix = batchPrefix, nextDomain = batchDomain, nextPassword = batchPassword) => {
+    setBatchPreview(
+      buildBatchBuyerAccounts({
+        count: nextCount,
+        emailPrefix: nextPrefix,
+        emailDomain: nextDomain,
+        password: nextPassword || DEFAULT_BUYER_PASSWORD,
+      })
+    );
+  };
+
+  const handleCreateBuyers = async (e) => {
+    e.preventDefault();
+    setCreateError('');
+    setCreateResult(null);
+    setCopiedAccounts(false);
+
+    const payload =
+      createMode === 'batch'
+        ? batchPreview
+        : [
+            {
+              full_name: singleForm.full_name.trim(),
+              email: singleForm.email.trim().toLowerCase(),
+              phone: singleForm.phone.trim(),
+              password: singleForm.password || DEFAULT_BUYER_PASSWORD,
+            },
+          ];
+
+    if (payload.length === 0) {
+      setCreateError('请先生成或填写至少 1 个买家账号。');
+      return;
+    }
+    if (payload.some((b) => !b.full_name || !b.email || (b.password || '').length < 8)) {
+      setCreateError('每个买家都必须填写华人姓名、有效邮箱和至少 8 位密码。');
+      return;
+    }
+
+    setCreatingBuyers(true);
+    try {
+      const res = await createBuyersAdmin(payload);
+      setCreateResult(res);
+      const createdCount = res?.created?.length || 0;
+      if (createdCount > 0) {
+        setNotice(`已成功创建 ${createdCount} 个买家账号（默认密码 ${payload[0].password}）。`);
+        await load();
+      }
+    } catch (err) {
+      setCreateError(err.message || '创建买家账号失败');
+    } finally {
+      setCreatingBuyers(false);
+    }
+  };
+
+  const handleCopyCreatedAccounts = async () => {
+    if (!createResult?.created?.length) return;
+    const text = createResult.created
+      .map((c) => `${c.full_name}\t${c.email}\t${c.phone || '-'}\t${c.password}`)
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedAccounts(true);
+      setTimeout(() => setCopiedAccounts(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-bold text-slate-900">全平台买家管理</h2>
-        <p className="text-xs text-slate-500">
-          全面管理买家资料（姓名、电话、状态）、直接为买家钱包充值或扣款、查看收货地址与消费订单明细
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">全平台买家管理</h2>
+          <p className="text-xs text-slate-500">
+            全面管理买家资料（姓名、电话、状态）、创建/批量生成华人买家账号、直接为买家钱包充值或扣款
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openCreateModal('single')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition"
+          >
+            <UserPlus className="w-4 h-4" />
+            创建单个买家
+          </button>
+          <button
+            type="button"
+            onClick={() => openCreateModal('batch')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm transition"
+          >
+            <Users className="w-4 h-4" />
+            批量生成买家账号
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -769,6 +906,310 @@ export default function AdminBuyersPage() {
             await load();
           }}
         />
+      )}
+
+      {createModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-slate-200 max-w-3xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto text-xs">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">创建 / 批量生成买家账号</h3>
+                <p className="text-slate-500">
+                  自动生成华人姓名与大马手机号，默认登录密码统一为{' '}
+                  <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-brand-600 font-bold">
+                    {DEFAULT_BUYER_PASSWORD}
+                  </code>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateMode('batch');
+                  setCreateError('');
+                }}
+                className={`px-3.5 py-2 rounded-xl font-semibold border transition ${
+                  createMode === 'batch'
+                    ? 'bg-brand-50 border-brand-300 text-brand-700'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                批量生成买家（华人名）
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateMode('single');
+                  setCreateError('');
+                }}
+                className={`px-3.5 py-2 rounded-xl font-semibold border transition ${
+                  createMode === 'single'
+                    ? 'bg-brand-50 border-brand-300 text-brand-700'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                创建单个买家
+              </button>
+            </div>
+
+            {createError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                {createError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateBuyers} className="space-y-4">
+              {createMode === 'batch' ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">生成数量（1~50）</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={batchCount}
+                        onChange={(e) => {
+                          const v = Math.min(50, Math.max(1, Number(e.target.value) || 1));
+                          setBatchCount(v);
+                          regenerateBatchPreview(v, batchPrefix, batchDomain, batchPassword);
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">邮箱前缀</label>
+                      <input
+                        type="text"
+                        value={batchPrefix}
+                        onChange={(e) => {
+                          setBatchPrefix(e.target.value);
+                          regenerateBatchPreview(batchCount, e.target.value, batchDomain, batchPassword);
+                        }}
+                        placeholder="buyer"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">邮箱域名</label>
+                      <input
+                        type="text"
+                        value={batchDomain}
+                        onChange={(e) => {
+                          setBatchDomain(e.target.value);
+                          regenerateBatchPreview(batchCount, batchPrefix, e.target.value, batchPassword);
+                        }}
+                        placeholder="myyoupin-buyer.com"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">默认密码</label>
+                      <input
+                        type="text"
+                        required
+                        minLength={8}
+                        value={batchPassword}
+                        onChange={(e) => {
+                          setBatchPassword(e.target.value);
+                          regenerateBatchPreview(batchCount, batchPrefix, batchDomain, e.target.value);
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-700">
+                      待创建预览列表（共 {batchPreview.length} 位华人买家，可直接微调）
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => regenerateBatchPreview()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      重新生成华人名单
+                    </button>
+                  </div>
+
+                  <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-64 overflow-y-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead className="bg-slate-50 text-slate-500 sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2 font-semibold">#</th>
+                          <th className="px-3 py-2 font-semibold">华人姓名</th>
+                          <th className="px-3 py-2 font-semibold">登录邮箱</th>
+                          <th className="px-3 py-2 font-semibold">手机号码</th>
+                          <th className="px-3 py-2 font-semibold">默认密码</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {batchPreview.map((row, idx) => (
+                          <tr key={row.email + idx} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-1.5 text-slate-400">{idx + 1}</td>
+                            <td className="px-3 py-1.5">
+                              <input
+                                type="text"
+                                value={row.full_name}
+                                onChange={(e) => {
+                                  const next = [...batchPreview];
+                                  next[idx] = { ...next[idx], full_name: e.target.value };
+                                  setBatchPreview(next);
+                                }}
+                                className="w-24 px-2 py-1 rounded-lg border border-slate-200"
+                              />
+                            </td>
+                            <td className="px-3 py-1.5">
+                              <input
+                                type="email"
+                                value={row.email}
+                                onChange={(e) => {
+                                  const next = [...batchPreview];
+                                  next[idx] = { ...next[idx], email: e.target.value };
+                                  setBatchPreview(next);
+                                }}
+                                className="w-full min-w-[200px] px-2 py-1 rounded-lg border border-slate-200 font-mono"
+                              />
+                            </td>
+                            <td className="px-3 py-1.5">
+                              <input
+                                type="text"
+                                value={row.phone}
+                                onChange={(e) => {
+                                  const next = [...batchPreview];
+                                  next[idx] = { ...next[idx], phone: e.target.value };
+                                  setBatchPreview(next);
+                                }}
+                                className="w-28 px-2 py-1 rounded-lg border border-slate-200 font-mono"
+                              />
+                            </td>
+                            <td className="px-3 py-1.5 font-mono text-slate-600">{row.password}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="font-semibold text-slate-700">华人姓名</label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSingleForm((prev) => ({ ...prev, full_name: generateChineseName() }))
+                        }
+                        className="text-[11px] text-brand-600 hover:underline font-semibold"
+                      >
+                        随机生成华人名
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={singleForm.full_name}
+                      onChange={(e) => setSingleForm({ ...singleForm, full_name: e.target.value })}
+                      placeholder="例如：陈伟杰"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">登录邮箱</label>
+                    <input
+                      type="email"
+                      required
+                      value={singleForm.email}
+                      onChange={(e) => setSingleForm({ ...singleForm, email: e.target.value })}
+                      placeholder="buyer@example.com"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">手机号码</label>
+                    <input
+                      type="text"
+                      value={singleForm.phone}
+                      onChange={(e) => setSingleForm({ ...singleForm, phone: e.target.value })}
+                      placeholder="012-3456789"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">默认密码（至少8位）</label>
+                    <input
+                      type="text"
+                      required
+                      minLength={8}
+                      value={singleForm.password}
+                      onChange={(e) => setSingleForm({ ...singleForm, password: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {createResult?.created?.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-emerald-800">
+                      成功创建 {createResult.created.length} 个买家账号
+                      {createResult.failed?.length
+                        ? `（${createResult.failed.length} 个失败）`
+                        : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyCreatedAccounts}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-700 font-semibold hover:bg-emerald-100"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      {copiedAccounts ? '已复制账号密码' : '复制全部账号密码'}
+                    </button>
+                  </div>
+                  <div className="max-h-36 overflow-y-auto bg-white rounded-xl border border-emerald-200 p-2 font-mono text-[11px] text-slate-700 space-y-0.5">
+                    {createResult.created.map((acc) => (
+                      <div key={acc.id}>
+                        {acc.full_name} | {acc.email} | {acc.phone || '-'} | 密码: {acc.password}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setCreateModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold"
+                >
+                  关闭
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingBuyers}
+                  className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
+                >
+                  {creatingBuyers
+                    ? '创建中...'
+                    : createMode === 'batch'
+                      ? `确认批量创建 (${batchPreview.length} 个)`
+                      : '确认创建买家'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
