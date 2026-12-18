@@ -193,6 +193,70 @@ export async function deleteMerchantProduct(merchantId, productId) {
   if (error) throw error;
 }
 
+export async function updateMerchantProductPrice(merchantId, productId, priceMyr) {
+  const client = assertSupabaseConfigured();
+  const parsed = Math.round(Number(priceMyr) * 100) / 100;
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error('请输入大于 0 的有效售价');
+  }
+  const { data, error } = await client
+    .from('products')
+    .update({ price_myr: parsed })
+    .eq('id', productId)
+    .eq('merchant_id', merchantId)
+    .select('id, price_myr')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateMerchantVariantPrice(merchantId, productId, variantId, priceMyr) {
+  const client = assertSupabaseConfigured();
+  const parsed = Math.round(Number(priceMyr) * 100) / 100;
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error('请输入大于 0 的有效规格售价');
+  }
+
+  // Verify ownership of parent product before updating variant price
+  const { data: prod, error: prodErr } = await client
+    .from('products')
+    .select('id')
+    .eq('id', productId)
+    .eq('merchant_id', merchantId)
+    .maybeSingle();
+  if (prodErr) throw prodErr;
+  if (!prod) throw new Error('无权修改该商品规格售价');
+
+  const { data: updatedVariant, error } = await client
+    .from('product_variants')
+    .update({ price_myr: parsed })
+    .eq('id', variantId)
+    .eq('product_id', productId)
+    .select('id, price_myr')
+    .single();
+  if (error) throw error;
+
+  // Keep parent product's base display price in sync with lowest active variant price
+  const { data: allVars } = await client
+    .from('product_variants')
+    .select('price_myr, is_active')
+    .eq('product_id', productId);
+  const activePrices = (allVars || [])
+    .filter((v) => v.is_active !== false && Number(v.price_myr) > 0)
+    .map((v) => Number(v.price_myr));
+  let syncedBasePrice = parsed;
+  if (activePrices.length > 0) {
+    syncedBasePrice = Math.min(...activePrices);
+    await client
+      .from('products')
+      .update({ price_myr: syncedBasePrice })
+      .eq('id', productId)
+      .eq('merchant_id', merchantId);
+  }
+
+  return { variant: updatedVariant, productPriceMyr: syncedBasePrice };
+}
+
 export async function updateMerchantProductStock(merchantId, productId, stockQty) {
   const client = assertSupabaseConfigured();
   const { error } = await client
