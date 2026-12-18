@@ -27,7 +27,8 @@ import {
 } from '../../services/catalogService.js';
 import { fetchActiveVouchers } from '../../services/voucherService.js';
 import { fetchActiveFlashSales } from '../../services/promotionLoyaltyService.js';
-import { formatMYR } from '../../lib/formatters.js';
+import { formatMYR, calcDiscountPercent } from '../../lib/formatters.js';
+import { HERO_SLIDE_THEMES, pickRandomHeroProducts } from '../../lib/heroSlides.js';
 import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -91,6 +92,7 @@ export default function HomePage() {
   ];
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [heroProducts, setHeroProducts] = useState([]);
   const [recentViewed] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('myyoupin_recent_viewed_v1') || '[]').slice(0, 4);
@@ -113,14 +115,16 @@ export default function HomePage() {
       try {
         const [cats, prods, merch, vList, fList] = await Promise.all([
           fetchActiveCategories(),
-          fetchProducts({ sort: 'popular', limit: 8 }),
+          fetchProducts({ sort: 'popular', limit: 36 }),
           fetchFeaturedMerchants(4),
           fetchActiveVouchers().catch(() => []),
           fetchActiveFlashSales().catch(() => []),
         ]);
         if (!active) return;
         setCategories(cats);
-        setProducts(prods);
+        setProducts(prods.slice(0, 8));
+        setHeroProducts(pickRandomHeroProducts(prods, 3));
+        setSlideIdx(0);
         setMerchants(merch);
         setVouchers(vList);
         setFlashSales(fList);
@@ -134,12 +138,51 @@ export default function HomePage() {
     };
   }, []);
 
+  const heroSlides =
+    heroProducts.length > 0
+      ? heroProducts.map((product, idx) => {
+          const theme = HERO_SLIDE_THEMES[idx % HERO_SLIDE_THEMES.length];
+          const merchant = product.merchants || product.merchant;
+          const category = product.categories || product.category;
+          const productUrl = `/products/${product.slug || product.id}`;
+          const discount = calcDiscountPercent(product.price_myr, product.compare_at_price_myr);
+
+          return {
+            id: `hero-product-${product.id}`,
+            badge: category
+              ? categoryName(category)
+              : merchant?.store_name || t('featuredProducts'),
+            title: product.name,
+            subtitle:
+              product.description ||
+              (merchant?.store_name ? `${merchant.store_name} · 正品保障直发` : t('heroSub1')),
+            priceMyr: product.price_myr,
+            compareAtMyr: product.compare_at_price_myr,
+            discount,
+            ctaLabel: '立即选购',
+            ctaTo: productUrl,
+            secondaryLabel: t('allProducts'),
+            secondaryTo: '/products',
+            bgClass: theme.bgClass,
+            badgeClass: theme.badgeClass,
+            image: getPrimaryProductImage(product),
+            imageCaption: `${formatMYR(product.price_myr)}${
+              merchant?.store_name ? ` · ${merchant.store_name}` : ''
+            }`,
+            imageTo: productUrl,
+          };
+        })
+      : HERO_SLIDES;
+
+  const slideCount = heroSlides.length;
+
   useEffect(() => {
+    if (slideCount <= 1) return undefined;
     const timer = setInterval(() => {
-      setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+      setSlideIdx((prev) => (prev + 1) % slideCount);
     }, 6000);
     return () => clearInterval(timer);
-  }, []);
+  }, [slideCount]);
 
   const handleSortSwitch = async (nextSort) => {
     setActiveSort(nextSort);
@@ -162,7 +205,7 @@ export default function HomePage() {
     }
   };
 
-  const currentSlide = HERO_SLIDES[slideIdx];
+  const currentSlide = heroSlides[slideIdx % slideCount] || heroSlides[0];
   const spotlightProduct = products[0] || null;
   const featuredVoucher = vouchers[0] || null;
 
@@ -185,11 +228,29 @@ export default function HomePage() {
                 {currentSlide.badge}
               </span>
 
-              <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold tracking-tight text-slate-900 leading-tight">
+              <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold tracking-tight text-slate-900 leading-tight line-clamp-2">
                 {currentSlide.title}
               </h1>
 
-              <p className="text-sm text-slate-600 leading-relaxed">
+              {currentSlide.priceMyr != null && (
+                <div className="flex flex-wrap items-baseline gap-2.5">
+                  <span className="text-2xl sm:text-3xl font-extrabold text-brand-600">
+                    {formatMYR(currentSlide.priceMyr)}
+                  </span>
+                  {currentSlide.compareAtMyr > currentSlide.priceMyr && (
+                    <span className="text-sm text-slate-400 line-through">
+                      {formatMYR(currentSlide.compareAtMyr)}
+                    </span>
+                  )}
+                  {currentSlide.discount > 0 && (
+                    <span className="px-2 py-0.5 rounded-lg bg-brand-500 text-white text-xs font-bold">
+                      -{currentSlide.discount}%
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <p className="text-sm text-slate-600 leading-relaxed line-clamp-2">
                 {currentSlide.subtitle}
               </p>
 
@@ -221,30 +282,53 @@ export default function HomePage() {
             </div>
 
             <div className="md:col-span-5 p-5 sm:p-6 flex flex-col items-center justify-center">
-              <div className="relative w-full aspect-[4/3] md:aspect-square max-w-[290px] rounded-2xl overflow-hidden shadow-md border-4 border-white bg-white">
-                <img
-                  src={currentSlide.image}
-                  alt={currentSlide.title}
-                  className="w-full h-full object-cover transition-transform duration-700 hover:scale-105"
-                />
-                <div className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-white/90 backdrop-blur text-[11px] font-semibold text-slate-800 shadow-sm text-center">
-                  {currentSlide.imageCaption}
+              {currentSlide.imageTo ? (
+                <Link
+                  to={currentSlide.imageTo}
+                  className="relative w-full aspect-[4/3] md:aspect-square max-w-[290px] rounded-2xl overflow-hidden shadow-md border-4 border-white bg-white block group"
+                >
+                  <img
+                    src={currentSlide.image}
+                    alt={currentSlide.title}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src =
+                        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80';
+                    }}
+                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-white/90 backdrop-blur text-[11px] font-semibold text-slate-800 shadow-sm text-center truncate">
+                    {currentSlide.imageCaption}
+                  </div>
+                </Link>
+              ) : (
+                <div className="relative w-full aspect-[4/3] md:aspect-square max-w-[290px] rounded-2xl overflow-hidden shadow-md border-4 border-white bg-white">
+                  <img
+                    src={currentSlide.image}
+                    alt={currentSlide.title}
+                    className="w-full h-full object-cover transition-transform duration-700 hover:scale-105"
+                  />
+                  <div className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-white/90 backdrop-blur text-[11px] font-semibold text-slate-800 shadow-sm text-center">
+                    {currentSlide.imageCaption}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
 
           {/* Slide Controls */}
           <div className="px-6 pb-4 flex items-center justify-between">
             <div className="flex items-center gap-1.5">
-              {HERO_SLIDES.map((s, idx) => (
+              {heroSlides.map((s, idx) => (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => setSlideIdx(idx)}
                   aria-label={`切换到第 ${idx + 1} 张轮播`}
                   className={`h-2 rounded-full transition-all ${
-                    idx === slideIdx ? 'w-6 bg-brand-500' : 'w-2 bg-slate-300 hover:bg-slate-400'
+                    idx === slideIdx % slideCount
+                      ? 'w-6 bg-brand-500'
+                      : 'w-2 bg-slate-300 hover:bg-slate-400'
                   }`}
                 />
               ))}
@@ -252,9 +336,7 @@ export default function HomePage() {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() =>
-                  setSlideIdx((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
-                }
+                onClick={() => setSlideIdx((prev) => (prev - 1 + slideCount) % slideCount)}
                 aria-label="上一张"
                 className="p-1.5 rounded-lg bg-white/80 hover:bg-white border border-slate-200 text-slate-600 transition"
               >
@@ -262,7 +344,7 @@ export default function HomePage() {
               </button>
               <button
                 type="button"
-                onClick={() => setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length)}
+                onClick={() => setSlideIdx((prev) => (prev + 1) % slideCount)}
                 aria-label="下一张"
                 className="p-1.5 rounded-lg bg-white/80 hover:bg-white border border-slate-200 text-slate-600 transition"
               >
