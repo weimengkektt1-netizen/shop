@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Headphones,
   History,
   Lock,
   RefreshCw,
@@ -39,6 +40,15 @@ import {
   BadgeTile,
   PAYMENT_BADGE_MAP,
 } from '../layout/PaymentLogisticsBadges.jsx';
+import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
+
+const CUSTOMER_SERVICE_TOPUP_OPTION = {
+  id: 'customer_service',
+  label: '联系客服充值',
+  tag: '客服协助',
+  isCustomerService: true,
+  gateway: null,
+};
 
 const PRESET_AMOUNTS = [50, 100, 200, 500, 1000];
 const EXCLUDED_TOPUP_CODES = new Set(['wallet', 'cod']);
@@ -167,7 +177,7 @@ export default function WalletCenterPanel({
         gateway: g,
       }));
 
-    return [...builtIns, ...customs];
+    return [...builtIns, ...customs, CUSTOMER_SERVICE_TOPUP_OPTION];
   }, [gateways, gatewayMap]);
 
   useEffect(() => {
@@ -187,6 +197,7 @@ export default function WalletCenterPanel({
   const selectedGateway = selectedTopupOption?.gateway || null;
 
   const getGatewayLabel = (code) => {
+    if (code === CUSTOMER_SERVICE_TOPUP_OPTION.id) return CUSTOMER_SERVICE_TOPUP_OPTION.label;
     const g = gatewayMap[code];
     if (g?.display_name) return g.display_name;
     const pm = PAYMENT_METHODS.find((m) => m.id === code);
@@ -529,6 +540,10 @@ export default function WalletCenterPanel({
                           />
                           {badge ? (
                             <BadgeTile badge={badge} size="sm" />
+                          ) : pm.isCustomerService ? (
+                            <span className="w-8 h-6 rounded bg-brand-50 border border-brand-200 text-brand-600 flex items-center justify-center shrink-0">
+                              <Headphones className="w-3.5 h-3.5" />
+                            </span>
                           ) : (
                             <span className="w-8 h-6 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
                               <Building2 className="w-3.5 h-3.5" />
@@ -538,10 +553,16 @@ export default function WalletCenterPanel({
                             <div className="text-xs font-medium text-slate-800 truncate">
                               {pm.label}
                             </div>
-                            {pm.gateway?.account_holder && (
+                            {pm.isCustomerService ? (
                               <div className="text-[11px] text-slate-500 truncate">
-                                收款人：{pm.gateway.account_holder}
+                                在线客服协助快速充值入账
                               </div>
+                            ) : (
+                              pm.gateway?.account_holder && (
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  收款人：{pm.gateway.account_holder}
+                                </div>
+                              )
                             )}
                           </div>
                         </div>
@@ -556,6 +577,34 @@ export default function WalletCenterPanel({
                 </div>
               )}
             </div>
+
+            {/* Customer Service Top-up Guidance Card */}
+            {selectedTopupOption?.isCustomerService && (
+              <div className="p-5 rounded-2xl border-2 border-brand-200 bg-brand-50/50 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <Headphones className="w-4 h-4 text-brand-600" />
+                    <span>联系在线客服充值</span>
+                  </div>
+                  <span className="text-[11px] font-semibold text-brand-700">
+                    意向充值 {formatMYR(topupForm.amount_myr || 0)}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  点击下方按钮打开在线客服窗口，将您的充值金额与登录邮箱告知客服，客服将为您提供最新专属收款渠道并协助快速审核入账。完成转账后，您也可以在下方上传凭证并提交充值申请留档。
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openSupportChatWidget()}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm transition"
+                  >
+                    <Headphones className="w-4 h-4" />
+                    立即联系在线客服充值
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Selected Gateway Bank Details & QR Code Card (Identical to PaymentPage) */}
             {selectedGateway &&
