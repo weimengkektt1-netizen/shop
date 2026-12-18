@@ -17,6 +17,7 @@ export const CATEGORY_TRANSLATIONS = {
   'home-gadgets-appliances': { zh: '数码与小家电', en: 'Gadgets & Small Appliances', ms: 'Gajet & Peralatan Elektrik' },
   'home-daily-care': { zh: '日用清洁与百货', en: 'Cleaning & Daily Sundries', ms: 'Pembersihan & Barangan Harian' },
   'health-supplements': { zh: '养生与保健品', en: 'Health & Supplements', ms: 'Kesihatan & Suplemen' },
+  'computer-accessories': { zh: '电脑配件', en: 'Computer Accessories', ms: 'Aksesori Komputer' },
 };
 
 export const ORDER_STATUS_I18N = {
