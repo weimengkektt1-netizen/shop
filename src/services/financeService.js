@@ -54,6 +54,47 @@ export async function updatePaymentGatewayConfigAdmin(code, patch, adminId) {
   return data;
 }
 
+export const CUSTOMER_SERVICE_TOPUP_CODE = 'customer_service';
+
+export async function fetchTopupSupportUrl() {
+  if (!isSupabaseConfigured || !supabase) return '';
+  const { data, error } = await supabase
+    .from('payment_gateway_configs')
+    .select('instructions')
+    .eq('code', CUSTOMER_SERVICE_TOPUP_CODE)
+    .maybeSingle();
+  if (error || !data) return '';
+  return String(data.instructions || '').trim();
+}
+
+export async function saveTopupSupportUrlAdmin(url, adminId) {
+  const client = assertSupabaseConfigured();
+  const cleanUrl = String(url || '').trim();
+  if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
+    throw new Error('客服充值跳转网址必须以 http:// 或 https:// 开头');
+  }
+  const { data, error } = await client
+    .from('payment_gateway_configs')
+    .upsert(
+      {
+        code: CUSTOMER_SERVICE_TOPUP_CODE,
+        display_name: '联系客服充值',
+        category: 'manual_bank',
+        is_enabled: false,
+        gateway_configured: Boolean(cleanUrl),
+        provider_name: '在线客服充值引导',
+        instructions: cleanUrl,
+        sort_order: 99,
+        updated_by: adminId || null,
+      },
+      { onConflict: 'code' }
+    )
+    .select('instructions')
+    .single();
+  if (error) throw error;
+  return String(data?.instructions || '').trim();
+}
+
 export async function createCustomBankGatewayAdmin(payload, adminId) {
   const client = assertSupabaseConfigured();
   const bankName = String(payload.bank_name || '').trim();

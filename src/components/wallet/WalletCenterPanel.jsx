@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  ExternalLink,
   Headphones,
   History,
   Lock,
@@ -167,7 +168,11 @@ export default function WalletCenterPanel({
     const builtInIds = new Set(PAYMENT_METHODS.map((pm) => pm.id));
     const customs = gateways
       .filter(
-        (g) => g.is_enabled && !builtInIds.has(g.code) && !EXCLUDED_TOPUP_CODES.has(g.code)
+        (g) =>
+          g.is_enabled &&
+          !builtInIds.has(g.code) &&
+          !EXCLUDED_TOPUP_CODES.has(g.code) &&
+          g.code !== CUSTOMER_SERVICE_TOPUP_OPTION.id
       )
       .map((g) => ({
         id: g.code,
@@ -195,6 +200,8 @@ export default function WalletCenterPanel({
   );
 
   const selectedGateway = selectedTopupOption?.gateway || null;
+  const rawTopupSupportUrl = String(gatewayMap[CUSTOMER_SERVICE_TOPUP_OPTION.id]?.instructions || '').trim();
+  const topupSupportUrl = /^https?:\/\//i.test(rawTopupSupportUrl) ? rawTopupSupportUrl : '';
 
   const getGatewayLabel = (code) => {
     if (code === CUSTOMER_SERVICE_TOPUP_OPTION.id) return CUSTOMER_SERVICE_TOPUP_OPTION.label;
@@ -594,14 +601,27 @@ export default function WalletCenterPanel({
                   点击下方按钮打开在线客服窗口，将您的充值金额与登录邮箱告知客服，客服将为您提供最新专属收款渠道并协助快速审核入账。完成转账后，您也可以在下方上传凭证并提交充值申请留档。
                 </p>
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => openSupportChatWidget()}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm transition"
-                  >
-                    <Headphones className="w-4 h-4" />
-                    立即联系在线客服充值
-                  </button>
+                  {topupSupportUrl ? (
+                    <a
+                      href={topupSupportUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm transition"
+                    >
+                      <Headphones className="w-4 h-4" />
+                      立即联系在线客服充值
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => openSupportChatWidget()}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm transition"
+                    >
+                      <Headphones className="w-4 h-4" />
+                      立即联系在线客服充值
+                    </button>
+                  )}
                 </div>
               </div>
             )}

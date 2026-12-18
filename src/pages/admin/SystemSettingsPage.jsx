@@ -3,6 +3,10 @@ import { CheckCircle2, Settings, Truck, Megaphone } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { updatePlatformSettingsAdmin } from '../../services/adminService.js';
+import {
+  fetchTopupSupportUrl,
+  saveTopupSupportUrlAdmin,
+} from '../../services/financeService.js';
 import { DEFAULT_PLATFORM_SETTINGS } from '../../lib/constants.js';
 import AdminShippingCarriersTab from '../../components/admin/AdminShippingCarriersTab.jsx';
 import NotificationCenterPanel from '../../components/notifications/NotificationCenterPanel.jsx';
@@ -11,12 +15,14 @@ export default function SystemSettingsPage() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('general');
   const [form, setForm] = useState(DEFAULT_PLATFORM_SETTINGS);
+  const [topupSupportUrl, setTopupSupportUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     fetchPlatformSettings().then(setForm).catch(() => {});
+    fetchTopupSupportUrl().then(setTopupSupportUrl).catch(() => {});
   }, []);
 
   const handleSubmit = async (e) => {
@@ -25,8 +31,12 @@ export default function SystemSettingsPage() {
     setSaved(false);
     setError('');
     try {
-      const updated = await updatePlatformSettingsAdmin(form, user.id);
+      const [updated, savedUrl] = await Promise.all([
+        updatePlatformSettingsAdmin(form, user.id),
+        saveTopupSupportUrlAdmin(topupSupportUrl, user.id),
+      ]);
       setForm(updated);
+      setTopupSupportUrl(savedUrl);
       setSaved(true);
     } catch (err) {
       setError(err.message || '保存平台设置失败');
@@ -185,6 +195,21 @@ export default function SystemSettingsPage() {
               }
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              联系客服充值跳转网址（选填）
+            </label>
+            <input
+              type="url"
+              value={topupSupportUrl}
+              onChange={(e) => setTopupSupportUrl(e.target.value)}
+              placeholder="例如：https://wa.me/60123456789 或 https://t.me/your_cs（留空则打开站内在线客服）"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              商家/买家在钱包充值页点击「立即联系在线客服充值」按钮后将自动跳转到此网址；留空则默认打开站内在线客服窗口。
+            </p>
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
