@@ -84,7 +84,7 @@ export default function WalletCenterPanel({
   const [gateways, setGateways] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const [actionTab, setActionTab] = useState(mode === 'merchant' || mode === 'agent' ? 'withdraw' : 'topup');
+  const [actionTab, setActionTab] = useState(mode === 'agent' ? 'withdraw' : 'topup');
   const [historyTab, setHistoryTab] = useState('transactions');
   const [txBucketFilter, setTxBucketFilter] = useState('all');
   const [submitting, setSubmitting] = useState(false);
