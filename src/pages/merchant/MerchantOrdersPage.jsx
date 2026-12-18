@@ -284,33 +284,106 @@ export default function MerchantOrdersPage() {
                   )}
                 </div>
 
-                {/* Read-only Logistics Info */}
-                {order.courier_name || order.tracking_number ? (
-                  <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Truck className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      物流：{order.courier_name || '-'} · 运单号：
-                      <span className="font-mono font-semibold text-slate-900">
-                        {order.tracking_number || '待管理员录入'}
-                      </span>
-                    </span>
-                    {trackingUrl && (
-                      <a
-                        href={trackingUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-indigo-600 hover:underline font-semibold"
-                      >
-                        查看物流 <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
-                  </div>
-                ) : (
-                  <div className="px-3 py-2 rounded-xl bg-slate-50/70 border border-slate-200/60 flex items-center gap-1.5 text-xs text-slate-400">
-                    <Truck className="w-3.5 h-3.5 shrink-0" />
-                    <span>物流信息与订单状态由平台管理员统一更新</span>
-                  </div>
-                )}
+                {/* Visual Logistics & Order Progress Timeline */}
+                {(() => {
+                  const timelineSteps = [
+                    { key: 'pending', label: '提交订单', time: order.created_at },
+                    { key: 'paid', label: '付款完成', time: null },
+                    { key: 'processing', label: '备货出库', time: null },
+                    { key: 'shipped', label: '物流发货', time: order.shipped_at },
+                    { key: 'delivered', label: '确认收货', time: order.delivered_at },
+                  ];
+                  const stepOrder = ['pending', 'paid', 'processing', 'shipped', 'delivered'];
+                  const currentStepIdx = stepOrder.indexOf(order.order_status);
+
+                  return (
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+                          <Truck className="w-3.5 h-3.5 text-brand-500 shrink-0" />
+                          物流进度
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          当前状态：{ORDER_STATUS_LABELS[order.order_status] || order.order_status}
+                        </span>
+                      </div>
+
+                      {currentStepIdx >= 0 ? (
+                        <div className="grid grid-cols-5 gap-2">
+                          {timelineSteps.map((st, idx) => {
+                            const reached = idx <= currentStepIdx;
+                            return (
+                              <div key={st.key} className="text-center space-y-1">
+                                <div
+                                  className={`h-1.5 rounded-full ${
+                                    reached ? 'bg-brand-500' : 'bg-slate-200'
+                                  }`}
+                                />
+                                <div
+                                  className={`text-[11px] font-semibold ${
+                                    reached ? 'text-slate-900' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {st.label}
+                                </div>
+                                {st.time && (
+                                  <div className="text-[10px] text-slate-400">
+                                    {formatDateTimeMY(st.time)}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium">
+                          当前订单状态：{ORDER_STATUS_LABELS[order.order_status] || order.order_status}
+                        </div>
+                      )}
+
+                      {order.courier_name || order.tracking_number ? (
+                        <div className="pt-2 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-slate-700">
+                          <div className="space-y-0.5">
+                            <div>
+                              物流公司：<strong>{order.courier_name || '标准快递'}</strong> · 运单号：
+                              <span className="font-mono font-semibold text-slate-900 ml-1">
+                                {order.tracking_number || '待管理员录入'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 flex flex-wrap gap-3">
+                              {order.shipped_at && (
+                                <span>发货时间：{formatDateTimeMY(order.shipped_at)}</span>
+                              )}
+                              {order.delivered_at && (
+                                <span>签收时间：{formatDateTimeMY(order.delivered_at)}</span>
+                              )}
+                            </div>
+                          </div>
+                          {trackingUrl && (
+                            <a
+                              href={trackingUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition"
+                            >
+                              官方物流查询 <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="pt-2 border-t border-slate-200/70 text-[11px] text-slate-400">
+                          物流单号尚未录入（由平台管理员审核发货后自动同步显示）
+                        </div>
+                      )}
+
+                      {order.admin_audit_note && (
+                        <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-900 text-[11px]">
+                          平台备注：{order.admin_audit_note}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="pt-2 border-t border-slate-100 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
                   <span className="text-slate-400">

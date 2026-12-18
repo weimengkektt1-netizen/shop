@@ -17,6 +17,10 @@ test('MerchantOrdersPage hides buyer phone and shipping address and only shows b
   assert.equal(src.includes("'联系电话'"), false);
   assert.equal(src.includes("'收货地址'"), false);
   assert.match(src, /买家姓名/);
+  assert.match(src, /物流进度/);
+  assert.match(src, /shipped_at/);
+  assert.match(src, /delivered_at/);
+  assert.match(src, /官方物流查询/);
 });
 
 test('merchantService sanitizes shipping_snapshot to recipient_name only', () => {
