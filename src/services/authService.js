@@ -23,8 +23,24 @@ export async function registerBuyer({ fullName, email, password, phone }) {
 
 export async function loginWithEmail({ email, password }) {
   const client = assertSupabaseConfigured();
+  const identifier = String(email || '').trim();
+  let resolvedEmail = identifier;
+
+  if (identifier && !identifier.includes('@')) {
+    const { data: foundEmail, error: resolveErr } = await client.rpc('resolve_login_email', {
+      p_identifier: identifier,
+    });
+    if (resolveErr) {
+      throw new Error('手机号码登录服务暂不可用，请改用电子邮箱登录');
+    }
+    if (!foundEmail) {
+      throw new Error('未找到该手机号码对应的账号，请检查号码或改用电子邮箱登录');
+    }
+    resolvedEmail = String(foundEmail).trim();
+  }
+
   const { data, error } = await client.auth.signInWithPassword({
-    email: email.trim(),
+    email: resolvedEmail,
     password,
   });
   if (error) throw error;
