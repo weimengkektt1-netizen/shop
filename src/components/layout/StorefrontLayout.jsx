@@ -1,16 +1,18 @@
 import { Outlet } from 'react-router-dom';
 import Navbar from './Navbar.jsx';
 import Footer from './Footer.jsx';
+import MobileBottomNav from './MobileBottomNav.jsx';
 import SupportChatWidget from '../support/SupportChatWidget.jsx';
 
 export default function StorefrontLayout() {
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="min-h-screen flex flex-col bg-white pb-16 md:pb-0">
       <Navbar />
-      <main className="flex-1">
+      <main className="flex-1 min-w-0">
         <Outlet />
       </main>
       <Footer />
+      <MobileBottomNav />
       <SupportChatWidget />
     </div>
   );

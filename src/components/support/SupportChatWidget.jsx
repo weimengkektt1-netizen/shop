@@ -17,7 +17,7 @@ export default function SupportChatWidget() {
   }, []);
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
+    <div className="fixed bottom-20 md:bottom-5 right-4 md:right-5 z-50 flex flex-col items-end gap-3">
       {open && (
         <div className="w-[92vw] sm:w-[370px] bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2">
           <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">

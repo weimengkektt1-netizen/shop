@@ -279,13 +279,20 @@ test('Footer payment and logistics badges match supported Checkout and Merchant 
   }
 });
 
-test('Desktop viewport parity on mobile: index.html configures 1280px viewport and CSS locks text-size-adjust', () => {
+test('Mobile responsive UI: index.html uses device-width viewport, CSS locks text-size-adjust, and StorefrontLayout mounts MobileBottomNav', () => {
   const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.match(indexHtml, /width=1280/);
-  assert.match(indexHtml, /applyDesktopViewport/);
+  assert.match(indexHtml, /width=device-width,\s*initial-scale=1\.0/);
+  assert.match(indexHtml, /viewport-fit=cover/);
 
   const cssSrc = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
   assert.match(cssSrc, /text-size-adjust:\s*100%/);
+  assert.match(cssSrc, /overflow-x:\s*clip/);
+
+  const layoutSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/layout/StorefrontLayout.jsx'),
+    'utf8'
+  );
+  assert.match(layoutSrc, /MobileBottomNav/);
 });
 
 test('Security check: admin_process_order RPC enforces super_admin role and atomic stock restoration', () => {
