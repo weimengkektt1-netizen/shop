@@ -3,10 +3,11 @@ import Navbar from './Navbar.jsx';
 import Footer from './Footer.jsx';
 import MobileBottomNav from './MobileBottomNav.jsx';
 import SupportChatWidget from '../support/SupportChatWidget.jsx';
+import AutoTranslateScope from '../common/AutoTranslateScope.jsx';
 
 export default function StorefrontLayout() {
   return (
-    <div className="min-h-screen flex flex-col bg-white pb-16 md:pb-0">
+    <AutoTranslateScope className="min-h-screen flex flex-col bg-white pb-16 md:pb-0">
       <Navbar />
       <main className="flex-1 min-w-0">
         <Outlet />
@@ -14,6 +15,6 @@ export default function StorefrontLayout() {
       <Footer />
       <MobileBottomNav />
       <SupportChatWidget />
-    </div>
+    </AutoTranslateScope>
   );
 }

@@ -1,9 +1,43 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Menu, X, LogOut, Store, ShoppingBag, Bell, Package } from 'lucide-react';
+import { Menu, X, LogOut, Store, ShoppingBag, Bell, Package, Globe } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { ROLE_DASHBOARD_HOME, ROLE_LABELS, ROLES } from '../../lib/constants.js';
 import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
+import AutoTranslateScope from '../common/AutoTranslateScope.jsx';
+
+const LANG_OPTIONS = [
+  { id: 'zh', label: '中文' },
+  { id: 'en', label: 'EN' },
+  { id: 'ms', label: 'BM' },
+];
+
+function DashboardLangSwitcher({ lang, setLang }) {
+  return (
+    <div
+      data-no-translate="true"
+      aria-label="Language switcher"
+      className="inline-flex items-center bg-slate-100 rounded-xl p-0.5 text-[11px] font-semibold border border-slate-200/80"
+    >
+      <Globe className="w-3.5 h-3.5 text-slate-400 mx-1.5 hidden sm:block shrink-0" />
+      {LANG_OPTIONS.map((opt) => (
+        <button
+          key={opt.id}
+          type="button"
+          onClick={() => setLang(opt.id)}
+          className={`px-2 py-1 rounded-lg transition ${
+            lang === opt.id
+              ? 'bg-brand-500 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function DashboardSidebarContent({ title, navItems, onClose, onLogout }) {
   return (
@@ -71,6 +105,7 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const { user, profile, role, signOut } = useAuth();
+  const { lang, setLang } = useLanguage();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -92,7 +127,7 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
   const canAccessSourcing = [ROLES.SUPER_ADMIN, ROLES.AGENT_ADMIN, ROLES.MERCHANT].includes(role);
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <AutoTranslateScope className="min-h-screen bg-slate-50 flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 bg-white border-r border-slate-200 shrink-0 sticky top-0 h-screen">
         <DashboardSidebarContent
@@ -151,6 +186,7 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <DashboardLangSwitcher lang={lang} setLang={setLang} />
             {canAccessSourcing && (
               <Link
                 to="/sourcing"
@@ -201,6 +237,6 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
           <Outlet />
         </main>
       </div>
-    </div>
+    </AutoTranslateScope>
   );
 }

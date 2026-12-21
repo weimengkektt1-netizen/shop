@@ -149,7 +149,10 @@ export default function Navbar() {
             </span>
           </div>
           <div className="hidden md:flex items-center gap-4 text-slate-300">
-            <div className="inline-flex items-center bg-slate-800 rounded-lg p-0.5 text-[11px] font-semibold">
+            <div
+              data-no-translate="true"
+              className="inline-flex items-center bg-slate-800 rounded-lg p-0.5 text-[11px] font-semibold"
+            >
               {[
                 { id: 'zh', label: '中文' },
                 { id: 'en', label: 'EN' },
@@ -448,7 +451,7 @@ export default function Navbar() {
 
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-2">
-          <div className="flex items-center gap-2 pb-1">
+          <div data-no-translate="true" className="flex items-center gap-2 pb-1">
             {[
               { id: 'zh', label: '中文' },
               { id: 'en', label: 'EN' },
