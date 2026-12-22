@@ -56,6 +56,7 @@ const BuyerLoginPage = lazy(() => import('./pages/auth/BuyerLoginPage.jsx'));
 const BuyerRegisterPage = lazy(() => import('./pages/auth/BuyerRegisterPage.jsx'));
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage.jsx'));
 const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage.jsx'));
+const QuickLoginPage = lazy(() => import('./pages/auth/QuickLoginPage.jsx'));
 
 // Lazy-loaded Buyer Dashboard
 const BuyerProfilePage = lazy(() => import('./pages/buyer/BuyerProfilePage.jsx'));
@@ -208,6 +209,7 @@ export default function App() {
               <Route path="/register" element={<BuyerRegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/quick-login" element={<QuickLoginPage />} />
               <Route
                 path="/sourcing"
                 element={
