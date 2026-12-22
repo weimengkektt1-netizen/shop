@@ -505,7 +505,7 @@ export default function SourcingCatalogPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-2.5 sm:px-4 py-3 sm:py-6 space-y-3 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-sm text-slate-500">
@@ -1228,13 +1228,13 @@ export default function SourcingCatalogPage() {
       </div>
 
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
           {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className="h-72 animate-pulse rounded-2xl bg-slate-100" />
+            <div key={index} className="h-56 sm:h-72 animate-pulse rounded-xl sm:rounded-2xl bg-slate-100" />
           ))}
         </div>
       ) : filteredProducts.length > 0 ? (
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <span>
               共 <strong>{filteredProducts.length}</strong> 件供货商品 · 第{' '}
@@ -1244,7 +1244,7 @@ export default function SourcingCatalogPage() {
               <span>每页展示 {SOURCING_PAGE_SIZE} 件</span>
             )}
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
             {paginatedProducts.map((product) => {
             const productVariants = (product.sourcing_product_variants || []).filter(
               (variant) => variant.is_active
@@ -1264,8 +1264,8 @@ export default function SourcingCatalogPage() {
             const margin = suggestedPrice - originalPrice;
             const displaySku = selectedVariant?.sku?.trim() || product.sku?.trim() || '';
             return (
-              <article key={product.id} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-brand-300 hover:shadow-md transition">
-                <div className="relative aspect-square bg-slate-100 overflow-hidden">
+              <article key={product.id} className="group flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-brand-300 hover:shadow-md transition">
+                <div className="relative aspect-[4/3] sm:aspect-square bg-slate-100 overflow-hidden">
                   <Link
                     to={`/sourcing/${product.id}`}
                     className="block h-full w-full"
@@ -1282,51 +1282,54 @@ export default function SourcingCatalogPage() {
                       />
                     ) : (
                       <div className="flex h-full items-center justify-center text-slate-300">
-                        <Package className="h-12 w-12" />
+                        <Package className="h-10 w-10 sm:h-12 sm:w-12" />
                       </div>
                     )}
                   </Link>
                   {isStaff && (
-                    <div className="absolute right-2 top-2 flex items-center gap-1.5">
+                    <div className="absolute right-1.5 top-1.5 sm:right-2 sm:top-2 flex items-center gap-1 sm:gap-1.5">
                       <button
                         type="button"
                         onClick={() => openEditProductForm(product)}
                         aria-label={`编辑${product.name}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-white"
+                        className="inline-flex items-center gap-1 rounded-md sm:rounded-lg bg-white/95 px-1.5 py-1 sm:px-2.5 sm:py-1.5 text-[10px] sm:text-xs font-semibold text-slate-700 shadow-sm hover:bg-white"
                       >
-                        <Edit3 className="h-3.5 w-3.5" /> 编辑
+                        <Edit3 className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                        <span className="hidden sm:inline">编辑</span>
                       </button>
                       <button
                         type="button"
                         disabled={deletingId === product.id}
                         onClick={() => handleDeleteProduct(product)}
                         aria-label={`删除${product.name}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-rose-600/95 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded-md sm:rounded-lg bg-rose-600/95 px-1.5 py-1 sm:px-2.5 sm:py-1.5 text-[10px] sm:text-xs font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {deletingId === product.id ? '删除中' : '删除'}
+                        <Trash2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                        <span className="hidden sm:inline">
+                          {deletingId === product.id ? '删除中' : '删除'}
+                        </span>
                       </button>
                     </div>
                   )}
                   {product.status !== 'active' && isStaff && (
-                    <span className="absolute left-2 top-2 rounded-lg bg-slate-900/80 px-2 py-1 text-[11px] font-semibold text-white">
+                    <span className="absolute left-1.5 top-1.5 sm:left-2 sm:top-2 rounded-md sm:rounded-lg bg-slate-900/80 px-1.5 py-0.5 sm:px-2 sm:py-1 text-[10px] sm:text-[11px] font-semibold text-white">
                       {product.status === 'draft' ? '草稿' : '已下架'}
                     </span>
                   )}
                   {noVariant && (
-                    <span className="absolute bottom-2 left-2 rounded-full bg-slate-900/80 px-2.5 py-1 text-xs font-semibold text-white">
+                    <span className="absolute bottom-1.5 left-1.5 sm:bottom-2 sm:left-2 rounded-full bg-slate-900/80 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-semibold text-white">
                       暂无可售规格
                     </span>
                   )}
                 </div>
-                <div className="flex flex-1 flex-col gap-3 p-4">
+                <div className="flex flex-1 flex-col gap-1.5 p-2 sm:gap-3 sm:p-4">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="text-[11px] font-medium text-slate-400">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate text-[10px] sm:text-[11px] font-medium text-slate-400">
                         {product.categories?.name || '未分类'}
                       </span>
                       <span
-                        className="max-w-full truncate rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600"
+                        className="max-w-[58%] sm:max-w-full shrink-0 truncate rounded bg-slate-100 px-1 py-0.5 sm:px-1.5 font-mono text-[9px] sm:text-[11px] font-semibold text-slate-600"
                         title={displaySku ? `SKU: ${displaySku}` : 'SKU: 未设置'}
                       >
                         SKU: {displaySku || '未设置'}
@@ -1334,17 +1337,17 @@ export default function SourcingCatalogPage() {
                     </div>
                     <Link
                       to={`/sourcing/${product.id}`}
-                      className="mt-1 block line-clamp-2 min-h-10 text-sm font-bold text-slate-900 hover:text-brand-600 transition"
+                      className="mt-1 block line-clamp-2 min-h-8 sm:min-h-10 text-xs sm:text-sm font-bold leading-snug text-slate-900 hover:text-brand-600 transition"
                     >
                       {product.name}
                     </Link>
-                    <p className="mt-1 line-clamp-2 min-h-8 text-xs leading-relaxed text-slate-500">
+                    <p className="mt-1 hidden sm:block line-clamp-2 min-h-8 text-xs leading-relaxed text-slate-500">
                       {product.description || '平台精选商品，适合加入你的店铺销售。'}
                     </p>
                   </div>
                   {productVariants.length > 1 ? (
                     <label className="block">
-                      <span className="mb-1 block text-[11px] font-semibold text-slate-600">选择商品规格</span>
+                      <span className="mb-1 hidden sm:block text-[11px] font-semibold text-slate-600">选择商品规格</span>
                       <select
                         value={selectedVariant?.id || ''}
                         onChange={(event) =>
@@ -1353,7 +1356,7 @@ export default function SourcingCatalogPage() {
                             [product.id]: event.target.value,
                           }))
                         }
-                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-1.5 py-1 sm:px-2.5 sm:py-2 text-[11px] sm:text-xs"
                       >
                         {productVariants.map((variant) => (
                           <option key={variant.id} value={variant.id}>
@@ -1364,40 +1367,49 @@ export default function SourcingCatalogPage() {
                       </select>
                     </label>
                   ) : selectedVariant ? (
-                    <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
+                    <div className="truncate rounded-lg bg-slate-50 px-2 py-1 sm:px-3 sm:py-2 text-[10px] sm:text-xs font-semibold text-slate-600">
                       {selectedVariant.option_name}: {selectedVariant.option_value}
                     </div>
                   ) : null}
-                  <div className="mt-auto rounded-xl bg-slate-50 p-3">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-500">该规格进货价</span>
+                  <div className="mt-auto rounded-lg sm:rounded-xl bg-slate-50 p-1.5 sm:p-3">
+                    <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs">
+                      <span className="text-slate-500">
+                        <span className="sm:hidden">进货价</span>
+                        <span className="hidden sm:inline">该规格进货价</span>
+                      </span>
                       <span className="font-bold text-slate-900">{formatMYR(originalPrice)}</span>
                     </div>
-                    <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-500">建议销售价</span>
+                    <div className="mt-0.5 sm:mt-1.5 flex items-center justify-between gap-1 text-[11px] sm:text-xs">
+                      <span className="text-slate-500">
+                        <span className="sm:hidden">建议价</span>
+                        <span className="hidden sm:inline">建议销售价</span>
+                      </span>
                       <span className="font-bold text-brand-600">{formatMYR(suggestedPrice)}</span>
                     </div>
-                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                    <div className="mt-1.5 hidden sm:flex items-center justify-between gap-2 text-[11px]">
                       <span className="text-slate-400">建议价差 / 供货状态</span>
                       <span className="text-emerald-700">{formatMYR(margin)} · 现货充足</span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
                     <Link
                       to={`/sourcing/${product.id}`}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-600 transition"
+                      className="inline-flex flex-1 items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl border border-slate-200 bg-white px-2 py-1.5 sm:px-3 sm:py-2.5 text-[11px] sm:text-xs font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-600 transition"
                     >
-                      <Eye className="h-3.5 w-3.5" /> 查看详情
+                      <Eye className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                      <span className="sm:hidden">详情</span>
+                      <span className="hidden sm:inline">查看详情</span>
                     </Link>
                     {isMerchant && (
                       <button
                         type="button"
                         onClick={() => addToCart(product, selectedVariant)}
                         disabled={noVariant}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                        className="inline-flex flex-1 items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl bg-brand-500 px-2 py-1.5 sm:px-3 sm:py-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                       >
-                        <ShoppingCart className="h-3.5 w-3.5" />
-                        {noVariant ? '暂无规格' : '加入进货车'}
+                        <ShoppingCart className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                        <span className="sm:hidden">{noVariant ? '无规格' : '加车'}</span>
+                        <span className="hidden sm:inline">{noVariant ? '暂无规格' : '加入进货车'}</span>
                       </button>
                     )}
                   </div>
