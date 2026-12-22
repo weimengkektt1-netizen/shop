@@ -18,6 +18,7 @@ export const CATEGORY_TRANSLATIONS = {
   'home-daily-care': { zh: '日用清洁与百货', en: 'Cleaning & Daily Sundries', ms: 'Pembersihan & Barangan Harian' },
   'health-supplements': { zh: '养生与保健品', en: 'Health & Supplements', ms: 'Kesihatan & Suplemen' },
   'computer-accessories': { zh: '电脑配件', en: 'Computer Accessories', ms: 'Aksesori Komputer' },
+  'malay-clothing': { zh: '马来服装', en: 'Malay Clothing', ms: 'Pakaian Melayu' },
 };
 
 export const ORDER_STATUS_I18N = {
