@@ -1386,9 +1386,15 @@ export default function SourcingCatalogPage() {
                       </span>
                       <span className="font-bold text-brand-600">{formatMYR(suggestedPrice)}</span>
                     </div>
-                    <div className="mt-1.5 hidden sm:flex items-center justify-between gap-2 text-[11px]">
-                      <span className="text-slate-400">建议价差 / 供货状态</span>
-                      <span className="text-emerald-700">{formatMYR(margin)} · 现货充足</span>
+                    <div className="mt-0.5 sm:mt-1.5 flex items-center justify-between gap-1 text-[10px] sm:text-[11px]">
+                      <span className="text-slate-400">
+                        <span className="sm:hidden">每件可赚</span>
+                        <span className="hidden sm:inline">建议价差 / 供货状态</span>
+                      </span>
+                      <span className="font-semibold text-emerald-700">
+                        <span className="sm:hidden">+{formatMYR(margin)}</span>
+                        <span className="hidden sm:inline">{formatMYR(margin)} · 现货充足</span>
+                      </span>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 sm:gap-2">
