@@ -1324,7 +1324,7 @@ export default function SourcingCatalogPage() {
                 </div>
                 <div className="flex flex-1 flex-col gap-1.5 p-2 sm:gap-3 sm:p-4">
                   <div className="min-w-0">
-                    <div className="flex items-center justify-between gap-1">
+                    <div className="flex sm:flex-wrap items-center justify-between gap-1 sm:gap-1.5">
                       <span className="truncate text-[10px] sm:text-[11px] font-medium text-slate-400">
                         {product.categories?.name || '未分类'}
                       </span>
@@ -1337,11 +1337,11 @@ export default function SourcingCatalogPage() {
                     </div>
                     <Link
                       to={`/sourcing/${product.id}`}
-                      className="mt-1 block line-clamp-2 min-h-8 sm:min-h-10 text-xs sm:text-sm font-bold leading-snug text-slate-900 hover:text-brand-600 transition"
+                      className="mt-1 line-clamp-2 min-h-8 sm:min-h-10 text-xs sm:text-sm font-bold leading-snug text-slate-900 hover:text-brand-600 transition"
                     >
                       {product.name}
                     </Link>
-                    <p className="mt-1 hidden sm:block line-clamp-2 min-h-8 text-xs leading-relaxed text-slate-500">
+                    <p className="mt-1 hidden sm:line-clamp-2 min-h-8 text-xs leading-relaxed text-slate-500">
                       {product.description || '平台精选商品，适合加入你的店铺销售。'}
                     </p>
                   </div>
