@@ -908,12 +908,19 @@ export default function HomePage() {
                 <h3 className="text-sm font-bold text-slate-900 group-hover:text-brand-600 transition">
                   {merchant.store_name}
                 </h3>
-                <div className="flex items-center gap-1 text-xs text-slate-500 mt-1">
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>
-                    {merchant.city ? `${merchant.city}, ` : ''}
-                    {merchant.state || 'Malaysia'}
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-500 mt-1">
+                  <span className="inline-flex items-center gap-1 truncate">
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">
+                      {merchant.city ? `${merchant.city}, ` : ''}
+                      {merchant.state || 'Malaysia'}
+                    </span>
                   </span>
+                  {Number(merchant.product_count) > 0 && (
+                    <span className="shrink-0 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-semibold">
+                      {merchant.product_count} 件商品
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-500 mt-2 line-clamp-2">
                   {merchant.description || '马来西亚严选认证商家'}

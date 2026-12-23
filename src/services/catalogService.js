@@ -6,6 +6,7 @@ import {
   PREVIEW_PRODUCTS,
 } from '../data/previewCatalog.js';
 import { sortCategoriesHierarchically } from '../lib/categoryUtils.js';
+import { rankFeaturedMerchants } from '../lib/merchantSort.js';
 
 export function getPrimaryProductImage(product) {
   const images = product?.product_images || [];
@@ -196,16 +197,27 @@ export async function fetchProductBySlugOrId(slugOrId) {
 
 export async function fetchFeaturedMerchants(limit = 8) {
   if (!isSupabaseConfigured || !supabase) {
-    return PREVIEW_MERCHANTS.slice(0, limit);
+    return rankFeaturedMerchants(PREVIEW_MERCHANTS, PREVIEW_PRODUCTS, limit);
   }
-  const { data, error } = await supabase
-    .from('merchants')
-    .select('id, store_name, slug, description, logo_url, banner_url, state, city, status')
-    .eq('status', 'active')
-    .order('created_at', { ascending: false })
-    .limit(limit);
-  if (error) throw error;
-  return data || [];
+  const [{ data: merchants, error: merchErr }, { data: products, error: prodErr }] =
+    await Promise.all([
+      supabase
+        .from('merchants')
+        .select('id, store_name, slug, description, logo_url, banner_url, state, city, status, created_at')
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
+        .limit(100),
+      supabase
+        .from('products')
+        .select('merchant_id')
+        .eq('status', 'active')
+        .limit(5000),
+    ]);
+  if (merchErr) throw merchErr;
+  if (prodErr) {
+    return (merchants || []).slice(0, limit);
+  }
+  return rankFeaturedMerchants(merchants || [], products || [], limit);
 }
 
 export async function searchMerchants(searchQuery = '', limit = 6) {
