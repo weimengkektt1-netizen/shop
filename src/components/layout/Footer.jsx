@@ -169,7 +169,12 @@ export default function Footer() {
               </li>
               <li className="inline-flex items-center gap-2">
                 <Mail className="w-4 h-4 text-slate-500" />
-                <span>{settings?.support_email || 'support@myyoupin.my'}</span>
+                <a
+                  href={`mailto:${settings?.support_email || 'cs@myyoupin.com'}`}
+                  className="hover:text-brand-600 transition"
+                >
+                  {settings?.support_email || 'cs@myyoupin.com'}
+                </a>
               </li>
               <li className="inline-flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />

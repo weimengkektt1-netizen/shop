@@ -130,6 +130,6 @@ export const DEFAULT_PLATFORM_SETTINGS = {
   west_my_shipping_fee_myr: 8,
   east_my_shipping_fee_myr: 15,
   platform_commission_pct: 5,
-  support_email: 'support@myyoupin.my',
+  support_email: 'cs@myyoupin.com',
   maintenance_mode: false,
 };
