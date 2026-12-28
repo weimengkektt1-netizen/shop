@@ -32,6 +32,7 @@ import {
   removeVariantWithSkuSync,
   syncVariantSkusOnBaseChange,
 } from '../../lib/sourcingSku.js';
+import ProxyMerchantSelector from '../../components/sourcing/ProxyMerchantSelector.jsx';
 
 const SOURCING_PAGE_SIZE = 24;
 
@@ -657,13 +658,11 @@ export default function SourcingCatalogPage() {
             </Link>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-            <label className="md:col-span-6 block">
-              <span className="sr-only">选择目标商家店铺</span>
-              <select
-                aria-label="选择代进货的目标商家店铺"
+            <div className="md:col-span-6">
+              <ProxyMerchantSelector
+                merchants={proxyMerchants}
                 value={targetMerchantId}
-                onChange={(event) => {
-                  const nextId = event.target.value;
+                onChange={(nextId) => {
                   setTargetMerchantId(nextId);
                   writeSelectedProxyMerchantId(nextId);
                   purchaseRequestId.current = null;
@@ -672,19 +671,8 @@ export default function SourcingCatalogPage() {
                   else nextParams.delete('merchantId');
                   setSearchParams(nextParams, { replace: true });
                 }}
-                className="w-full rounded-xl border border-brand-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-800"
-              >
-                {proxyMerchants.length === 0 ? (
-                  <option value="">暂无已启用的商家店铺</option>
-                ) : (
-                  proxyMerchants.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.store_name}（{m.profiles?.email || m.profiles?.full_name || '商家'}）· 进货钱包 {formatMYR(m.wallet?.balance_myr || 0)}
-                    </option>
-                  ))
-                )}
-              </select>
-            </label>
+              />
+            </div>
             {selectedProxyMerchant && (
               <div className="md:col-span-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
                 <div>

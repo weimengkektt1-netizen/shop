@@ -97,4 +97,19 @@ test('Super Admin UI supports proxy sourcing purchases on behalf of any active m
   );
   assert.match(merchantsPage, /\/sourcing\?merchantId=/);
   assert.match(merchantsPage, /代进货/);
+
+  assert.match(catalogPage, /ProxyMerchantSelector/);
+  assert.match(detailPage, /ProxyMerchantSelector/);
+});
+
+test('ProxyMerchantSelector filters merchants by store name, owner name, email, and phone', () => {
+  const selectorSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/sourcing/ProxyMerchantSelector.jsx'),
+    'utf8'
+  );
+  assert.match(selectorSrc, /export function filterProxyMerchants/);
+  assert.match(selectorSrc, /搜索店铺名、卖家姓名、邮箱或手机号/);
+  assert.match(selectorSrc, /m\.store_name/);
+  assert.match(selectorSrc, /m\.profiles\?\.email/);
+  assert.match(selectorSrc, /m\.profiles\?\.phone/);
 });

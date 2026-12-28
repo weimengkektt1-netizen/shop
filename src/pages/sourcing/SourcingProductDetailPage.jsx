@@ -35,6 +35,7 @@ import {
 } from '../../lib/sourcingCart.js';
 import { formatMYR } from '../../lib/formatters.js';
 import { ROLES } from '../../lib/constants.js';
+import ProxyMerchantSelector from '../../components/sourcing/ProxyMerchantSelector.jsx';
 
 function getSortedProductImages(product) {
   return [...(product?.sourcing_product_images || [])].sort((a, b) => {
@@ -656,11 +657,11 @@ export default function SourcingProductDetailPage() {
                         去商家管理调账
                       </Link>
                     </div>
-                    <select
-                      aria-label="选择代进货的目标商家店铺"
+                    <ProxyMerchantSelector
+                      compact
+                      merchants={proxyMerchants}
                       value={targetMerchantId}
-                      onChange={(event) => {
-                        const nextId = event.target.value;
+                      onChange={(nextId) => {
                         setTargetMerchantId(nextId);
                         writeSelectedProxyMerchantId(nextId);
                         purchaseRequestId.current = null;
@@ -669,18 +670,7 @@ export default function SourcingProductDetailPage() {
                         else nextParams.delete('merchantId');
                         setSearchParams(nextParams, { replace: true });
                       }}
-                      className="w-full rounded-xl border border-brand-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
-                    >
-                      {proxyMerchants.length === 0 ? (
-                        <option value="">暂无已启用的商家店铺</option>
-                      ) : (
-                        proxyMerchants.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.store_name}（{m.profiles?.email || m.profiles?.full_name || '商家'}）· 进货钱包 {formatMYR(m.wallet?.balance_myr || 0)}
-                          </option>
-                        ))
-                      )}
-                    </select>
+                    />
                   </div>
                 )}
 
