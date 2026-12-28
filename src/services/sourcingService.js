@@ -183,14 +183,63 @@ export async function deleteSourcingProduct(productId) {
   return data;
 }
 
-export async function purchaseSourcingProducts(items, requestId) {
+const PROXY_MERCHANT_STORAGE_KEY = 'myyoupin_admin_sourcing_merchant_id';
+
+export function readSelectedProxyMerchantId() {
+  try {
+    return sessionStorage.getItem(PROXY_MERCHANT_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function writeSelectedProxyMerchantId(merchantId) {
+  try {
+    if (merchantId) {
+      sessionStorage.setItem(PROXY_MERCHANT_STORAGE_KEY, merchantId);
+    } else {
+      sessionStorage.removeItem(PROXY_MERCHANT_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function fetchActiveMerchantsForSourcingProxy() {
+  const client = assertSupabaseConfigured();
+  const [{ data: merchants, error: mErr }, { data: wallets, error: wErr }] = await Promise.all([
+    client
+      .from('merchants')
+      .select(
+        'id, owner_id, store_name, slug, status, profiles:owner_id ( id, full_name, email, phone )'
+      )
+      .eq('status', 'active')
+      .order('store_name', { ascending: true }),
+    client.from('wallets').select('user_id, balance_myr, earnings_balance_myr, frozen_myr'),
+  ]);
+  if (mErr) throw mErr;
+  if (wErr) throw wErr;
+
+  const walletByUser = new Map((wallets || []).map((w) => [w.user_id, w]));
+  return (merchants || []).map((m) => ({
+    ...m,
+    wallet: walletByUser.get(m.owner_id) || {
+      user_id: m.owner_id,
+      balance_myr: 0,
+      earnings_balance_myr: 0,
+      frozen_myr: 0,
+    },
+  }));
+}
+
+export async function purchaseSourcingProducts(items, requestId, targetMerchantId = null) {
   const client = assertSupabaseConfigured();
   if (!Array.isArray(items) || items.length === 0) {
     throw new Error('进货车中没有商品');
   }
   if (!requestId) throw new Error('进货请求编号不能为空');
 
-  const { data, error } = await client.rpc('purchase_sourcing_products', {
+  const rpcPayload = {
     p_items: items.map((item) => ({
       product_id: item.product_id,
       variant_id: item.variant_id,
@@ -198,7 +247,12 @@ export async function purchaseSourcingProducts(items, requestId) {
       expected_unit_price_myr: item.expected_unit_price_myr,
     })),
     p_request_id: requestId,
-  });
+  };
+  if (targetMerchantId) {
+    rpcPayload.p_target_merchant_id = targetMerchantId;
+  }
+
+  const { data, error } = await client.rpc('purchase_sourcing_products', rpcPayload);
   if (error) throw error;
   return data;
 }

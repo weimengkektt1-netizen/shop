@@ -496,6 +496,23 @@ export async function toggleReviewVisibilityAdmin(reviewId, isVisible) {
   if (error) throw error;
 }
 
+export async function replyReviewAdmin(reviewId, replyText) {
+  const client = assertSupabaseConfigured();
+  const text = String(replyText || '').trim();
+  if (!text) throw new Error('请输入回复内容');
+  const { data, error } = await client
+    .from('product_reviews')
+    .update({
+      merchant_reply: text,
+      merchant_replied_at: new Date().toISOString(),
+    })
+    .eq('id', reviewId)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
 export async function fetchAllProductQuestionsAdmin() {
   const client = assertSupabaseConfigured();
   const { data, error } = await client

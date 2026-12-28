@@ -15,11 +15,14 @@ export default function ProductQnaSection({ productId, merchantId }) {
   const [questions, setQuestions] = useState([]);
   const [newQ, setNewQ] = useState('');
   const [replyByQid, setReplyByQid] = useState({});
+  const [editingQid, setEditingQid] = useState('');
+  const [savingQid, setSavingQid] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  const isSuperAdmin = profile?.role === 'super_admin';
   const canAnswer =
-    profile?.role === 'super_admin' ||
+    isSuperAdmin ||
     (profile?.role === 'merchant' && merchantInfo?.id === merchantId);
 
   const load = useCallback(async () => {
@@ -61,6 +64,7 @@ export default function ProductQnaSection({ productId, merchantId }) {
     const ans = replyByQid[qid];
     if (!ans?.trim() || !user?.id) return;
     setError('');
+    setSavingQid(qid);
     try {
       await answerProductQuestion({
         questionId: qid,
@@ -68,9 +72,12 @@ export default function ProductQnaSection({ productId, merchantId }) {
         responderId: user.id,
       });
       setReplyByQid((p) => ({ ...p, [qid]: '' }));
+      setEditingQid('');
       await load();
     } catch (err) {
       setError(err.message || '回复失败');
+    } finally {
+      setSavingQid('');
     }
   };
 
@@ -143,29 +150,57 @@ export default function ProductQnaSection({ productId, merchantId }) {
                 </span>
               </div>
 
-              {q.answer ? (
-                <div className="ml-5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-slate-700">
-                  <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold mr-1.5">
-                    答
-                  </span>
-                  {q.answer}
+              {q.answer && editingQid !== q.id ? (
+                <div className="ml-5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-slate-700 flex items-start justify-between gap-2">
+                  <div>
+                    <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold mr-1.5">
+                      答
+                    </span>
+                    {q.answer}
+                  </div>
+                  {canAnswer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingQid(q.id);
+                        setReplyByQid((p) => ({ ...p, [q.id]: q.answer || '' }));
+                      }}
+                      className="shrink-0 text-[11px] font-semibold text-brand-600 hover:underline"
+                    >
+                      修改回复
+                    </button>
+                  )}
                 </div>
               ) : canAnswer ? (
-                <div className="ml-5 flex gap-2">
+                <div className="ml-5 flex flex-wrap gap-2">
                   <input
                     type="text"
-                    value={replyByQid[q.id] || ''}
+                    value={replyByQid[q.id] ?? ''}
                     onChange={(e) => setReplyByQid((p) => ({ ...p, [q.id]: e.target.value }))}
-                    placeholder="商家/管理员解答..."
-                    className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200"
+                    placeholder={
+                      isSuperAdmin
+                        ? '网站总管理代商家回复买家提问...'
+                        : '输入商家解答...'
+                    }
+                    className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-slate-200"
                   />
                   <button
                     type="button"
+                    disabled={savingQid === q.id || !(replyByQid[q.id] || '').trim()}
                     onClick={() => handleAnswer(q.id)}
-                    className="px-3 py-1.5 rounded-lg bg-brand-500 text-white font-semibold"
+                    className="px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
                   >
-                    回复
+                    {savingQid === q.id ? '提交中...' : q.answer ? '保存修改' : '代商家回复'}
                   </button>
+                  {editingQid === q.id && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingQid('')}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50"
+                    >
+                      取消
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="ml-5 text-[11px] text-slate-400">等待商家解答中...</div>

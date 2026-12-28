@@ -154,20 +154,26 @@ export async function sendSupportMessage(
   conversationId,
   senderId,
   body,
-  attachmentUrl = null
+  attachmentUrl = null,
+  options = {}
 ) {
   const client = assertSupabaseConfigured();
   const cleanBody = String(body || '').trim();
   if (!cleanBody && !attachmentUrl) return null;
 
+  const insertPayload = {
+    conversation_id: conversationId,
+    sender_id: senderId,
+    body: cleanBody || '[图片消息]',
+    attachment_url: attachmentUrl || null,
+  };
+  if (options?.senderRole) {
+    insertPayload.sender_role = options.senderRole;
+  }
+
   const { data, error } = await client
     .from('support_messages')
-    .insert({
-      conversation_id: conversationId,
-      sender_id: senderId,
-      body: cleanBody || '[图片消息]',
-      attachment_url: attachmentUrl || null,
-    })
+    .insert(insertPayload)
     .select()
     .single();
 

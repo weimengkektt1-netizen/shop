@@ -40,6 +40,7 @@ export default function AdminSupportPage() {
   const [channelFilter, setChannelFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [replyText, setReplyText] = useState('');
+  const [replyAsMerchant, setReplyAsMerchant] = useState(true);
   const [attachmentUrl, setAttachmentUrl] = useState('');
   const [uploadingImg, setUploadingImg] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -170,7 +171,15 @@ export default function AdminSupportPage() {
     setSending(true);
     setError('');
     try {
-      await sendSupportMessage(selectedId, user.id, replyText, attachmentUrl || null);
+      const sendAsMerchant =
+        activeConv?.conversation_type === 'buyer_merchant' && replyAsMerchant;
+      await sendSupportMessage(
+        selectedId,
+        user.id,
+        replyText,
+        attachmentUrl || null,
+        sendAsMerchant ? { senderRole: 'merchant' } : {}
+      );
       setReplyText('');
       setAttachmentUrl('');
       await loadMessages(selectedId);
@@ -391,17 +400,21 @@ export default function AdminSupportPage() {
               {/* Messages */}
               <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-slate-50/40 max-h-[420px]">
                 {messages.map((m) => {
-                  const isAdmin = m.sender_role === 'super_admin';
+                  const isMine = m.sender_id === user?.id;
+                  const isAdmin = m.sender_role === 'super_admin' || isMine;
+                  const senderLabel =
+                    isMine && m.sender_role === 'merchant'
+                      ? `我（代商家 ${activeConv.merchants?.store_name || ''} 回复）`
+                      : m.sender_role === 'super_admin'
+                        ? '我（官方客服）'
+                        : ROLE_LABELS[m.sender_role] || activeConv.profiles?.full_name || '用户';
                   return (
                     <div
                       key={m.id}
                       className={`flex flex-col ${isAdmin ? 'items-end' : 'items-start'}`}
                     >
                       <div className="text-[10px] text-slate-400 mb-1 px-1">
-                        {isAdmin
-                          ? '我（官方客服）'
-                          : ROLE_LABELS[m.sender_role] || activeConv.profiles?.full_name || '用户'}{' '}
-                        · {formatDateTimeMY(m.created_at)}
+                        {senderLabel} · {formatDateTimeMY(m.created_at)}
                       </div>
                       <div
                         className={`max-w-[78%] px-4 py-2.5 rounded-2xl text-xs leading-relaxed space-y-1.5 whitespace-pre-wrap ${
@@ -432,6 +445,19 @@ export default function AdminSupportPage() {
                 onSubmit={handleSendReply}
                 className="p-4 border-t border-slate-200 bg-white space-y-2"
               >
+                {activeConv.conversation_type === 'buyer_merchant' && (
+                  <label className="inline-flex items-center gap-2 text-xs text-brand-700 bg-brand-50 border border-brand-200 px-3 py-1.5 rounded-xl cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={replyAsMerchant}
+                      onChange={(e) => setReplyAsMerchant(e.target.checked)}
+                      className="rounded text-brand-600"
+                    />
+                    <span className="font-semibold">
+                      以商家「{activeConv.merchants?.store_name || '当前店铺'}」身份代回复买家问答
+                    </span>
+                  </label>
+                )}
                 {attachmentUrl && (
                   <div className="flex items-center gap-2 text-xs text-slate-600">
                     <img src={attachmentUrl} alt="" className="w-10 h-10 rounded object-cover border" />

@@ -24,6 +24,7 @@ import {
   fetchAllProductQuestionsAdmin,
   fetchAllProductsAdmin,
   fetchAllReviewsAdmin,
+  replyReviewAdmin,
   toggleQuestionVisibilityAdmin,
   toggleReviewVisibilityAdmin,
   updateProductAdmin,
@@ -43,7 +44,11 @@ export default function AdminProductsPage() {
   const [reviews, setReviews] = useState([]);
   const [questions, setQuestions] = useState([]);
   const [qnaDrafts, setQnaDrafts] = useState({});
+  const [reviewReplyDrafts, setReviewReplyDrafts] = useState({});
+  const [savingReplyId, setSavingReplyId] = useState('');
   const [reportedOnly, setReportedOnly] = useState(false);
+  const [unansweredQnaOnly, setUnansweredQnaOnly] = useState(false);
+  const [qnaMerchantFilter, setQnaMerchantFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modalError, setModalError] = useState('');
@@ -83,6 +88,20 @@ export default function AdminProductsPage() {
       setReviews(rList);
       setCategories(cList);
       setQuestions(qList);
+      setQnaDrafts((prev) => {
+        const next = { ...prev };
+        qList.forEach((q) => {
+          if (next[q.id] === undefined) next[q.id] = q.answer || '';
+        });
+        return next;
+      });
+      setReviewReplyDrafts((prev) => {
+        const next = { ...prev };
+        rList.forEach((r) => {
+          if (next[r.id] === undefined) next[r.id] = r.merchant_reply || '';
+        });
+        return next;
+      });
     } catch (err) {
       setError(err.message || '加载商品与评价监管数据失败');
     } finally {
@@ -137,10 +156,27 @@ export default function AdminProductsPage() {
     });
   }, [reviews, search, reportedOnly]);
 
+  const qnaMerchants = useMemo(() => {
+    const map = new Map();
+    questions.forEach((item) => {
+      if (item.merchant_id && item.merchants?.store_name) {
+        map.set(item.merchant_id, item.merchants.store_name);
+      }
+    });
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'zh-Hans-CN'));
+  }, [questions]);
+
+  const unansweredQnaCount = useMemo(
+    () => questions.filter((item) => !String(item.answer || '').trim()).length,
+    [questions]
+  );
+
   const filteredQuestions = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return questions;
     return questions.filter((item) => {
+      if (unansweredQnaOnly && String(item.answer || '').trim()) return false;
+      if (qnaMerchantFilter !== 'all' && item.merchant_id !== qnaMerchantFilter) return false;
+      if (!q) return true;
       const hay = [
         item.products?.name,
         item.merchants?.store_name,
@@ -153,7 +189,7 @@ export default function AdminProductsPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [questions, search]);
+  }, [questions, search, unansweredQnaOnly, qnaMerchantFilter]);
 
   const handleStatusChange = async (productId, status) => {
     if (status === 'suspended' && !window.confirm('确定对该商品执行「平台强制违规下架」吗？')) {
@@ -187,13 +223,38 @@ export default function AdminProductsPage() {
     if (!text.trim()) return;
     setError('');
     setNotice('');
+    setSavingReplyId(qItem.id);
     try {
       await answerQuestionAdmin(qItem.id, text, user?.id);
-      setQnaDrafts((prev) => ({ ...prev, [qItem.id]: '' }));
-      setNotice('管理员官方解答已发布。');
+      setQnaDrafts((prev) => ({ ...prev, [qItem.id]: text.trim() }));
+      setNotice(
+        `已代商家「${qItem.merchants?.store_name || '店铺'}」${qItem.answer ? '更新' : '发布'}买家问答回复。`
+      );
       await load();
     } catch (err) {
       setError(err.message || '回复商品问答失败');
+    } finally {
+      setSavingReplyId('');
+    }
+  };
+
+  const handleReplyReview = async (review) => {
+    const text = reviewReplyDrafts[review.id] || '';
+    if (!text.trim()) return;
+    setError('');
+    setNotice('');
+    setSavingReplyId(review.id);
+    try {
+      await replyReviewAdmin(review.id, text);
+      setReviewReplyDrafts((prev) => ({ ...prev, [review.id]: text.trim() }));
+      setNotice(
+        `已代商家「${review.merchants?.store_name || '店铺'}」${review.merchant_reply ? '更新' : '发布'}买家评价回复。`
+      );
+      await load();
+    } catch (err) {
+      setError(err.message || '代商家回复评价失败');
+    } finally {
+      setSavingReplyId('');
     }
   };
 
@@ -299,7 +360,12 @@ export default function AdminProductsPage() {
               tab === 'qna' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <HelpCircle className="w-3.5 h-3.5" /> 问答监管 ({questions.length})
+            <HelpCircle className="w-3.5 h-3.5" /> 买家问答 ({questions.length})
+            {unansweredQnaCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px]">
+                {unansweredQnaCount} 待答
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -312,7 +378,7 @@ export default function AdminProductsPage() {
               ? 'md:col-span-4 relative'
               : tab === 'reviews'
                 ? 'md:col-span-9 relative'
-                : 'md:col-span-12 relative'
+                : 'md:col-span-6 relative'
           }
         >
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -330,6 +396,33 @@ export default function AdminProductsPage() {
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
           />
         </div>
+        {tab === 'qna' && (
+          <>
+            <div className="md:col-span-3">
+              <select
+                value={qnaMerchantFilter}
+                onChange={(e) => setQnaMerchantFilter(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="all">全部商家店铺</option>
+                {qnaMerchants.map(([mId, storeName]) => (
+                  <option key={mId} value={mId}>
+                    {storeName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <label className="md:col-span-3 inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={unansweredQnaOnly}
+                onChange={(e) => setUnansweredQnaOnly(e.target.checked)}
+                className="rounded text-brand-500"
+              />
+              <span>仅看未回复问答 ({unansweredQnaCount})</span>
+            </label>
+          </>
+        )}
         {tab === 'reviews' && (
           <label className="md:col-span-3 inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 cursor-pointer select-none">
             <input
@@ -618,6 +711,30 @@ export default function AdminProductsPage() {
                           商家回复：{r.merchant_reply}
                         </div>
                       )}
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <input
+                          type="text"
+                          value={reviewReplyDrafts[r.id] ?? ''}
+                          onChange={(e) =>
+                            setReviewReplyDrafts((prev) => ({ ...prev, [r.id]: e.target.value }))
+                          }
+                          placeholder="总管理可代商家回复买家评价..."
+                          className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] focus:outline-none focus:border-brand-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingReplyId === r.id || !(reviewReplyDrafts[r.id] || '').trim()}
+                          onClick={() => handleReplyReview(r)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-[11px] font-semibold disabled:opacity-50 shrink-0"
+                        >
+                          <Send className="w-3 h-3" />
+                          {savingReplyId === r.id
+                            ? '提交中'
+                            : r.merchant_reply
+                              ? '更新回复'
+                              : '代回复'}
+                        </button>
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <span
@@ -669,10 +786,29 @@ export default function AdminProductsPage() {
               {filteredQuestions.map((q) => (
                 <div key={q.id} className="p-4 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-bold text-slate-900">{q.products?.name || '商品'}</span>
-                      <span className="ml-2 text-slate-500">({q.merchants?.store_name || '-'})</span>
-                      <span className="ml-2 text-slate-400">
+                      {q.products?.slug && (
+                        <Link
+                          to={`/products/${q.products.slug}`}
+                          target="_blank"
+                          title="查看商品详情页"
+                          className="text-slate-400 hover:text-brand-600"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </Link>
+                      )}
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium">
+                        店铺：{q.merchants?.store_name || '-'}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-semibold ${
+                          q.answer ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {q.answer ? '已回复' : '待回复'}
+                      </span>
+                      <span className="text-slate-400">
                         提问：{q.profiles?.full_name || '买家'} · {formatDateTimeMY(q.created_at)}
                       </span>
                     </div>
@@ -697,30 +833,40 @@ export default function AdminProductsPage() {
                     </button>
                   </div>
                   <div className="font-semibold text-slate-800">问：{q.question}</div>
-                  {q.answer ? (
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">
-                      答：{q.answer}
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={qnaDrafts[q.id] || ''}
-                        onChange={(e) =>
-                          setQnaDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
-                        }
-                        placeholder="管理员可代为回复此问题..."
-                        className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleAnswerQuestion(q)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-brand-600 text-white font-semibold"
-                      >
-                        <Send className="w-3.5 h-3.5" /> 发布解答
-                      </button>
+                  {q.answer && (
+                    <div className="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200/70 text-slate-700">
+                      <span className="font-semibold text-emerald-800">当前回复：</span>
+                      {q.answer}
                     </div>
                   )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={qnaDrafts[q.id] ?? ''}
+                      onChange={(e) =>
+                        setQnaDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
+                      }
+                      placeholder={
+                        q.answer
+                          ? '总管理可修改商家问答回复（将公开展示在商品详情页）...'
+                          : '总管理代商家回复此买家提问（将公开展示在商品详情页）...'
+                      }
+                      className="flex-1 min-w-[220px] px-3 py-1.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingReplyId === q.id || !(qnaDrafts[q.id] || '').trim()}
+                      onClick={() => handleAnswerQuestion(q)}
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold disabled:opacity-50"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      {savingReplyId === q.id
+                        ? '提交中...'
+                        : q.answer
+                          ? '更新回复'
+                          : '代商家发布回复'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

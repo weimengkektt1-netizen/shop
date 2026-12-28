@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Edit3, ExternalLink, Plus, Search, Trash2, Wallet, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Edit3, ExternalLink, Plus, Search, ShoppingCart, Trash2, Wallet, X } from 'lucide-react';
 import {
   deleteMerchantAdmin,
   fetchAllAgentTeams,
@@ -364,6 +364,15 @@ export default function AdminMerchantsPage() {
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" /> 审核通过
                           </button>
+                        )}
+                        {m.status === 'active' && (
+                          <Link
+                            to={`/sourcing?merchantId=${encodeURIComponent(m.id)}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold"
+                            title="以网站总管理身份代该商家从选品库进货"
+                          >
+                            <ShoppingCart className="w-3.5 h-3.5" /> 代进货
+                          </Link>
                         )}
                         <button
                           type="button"

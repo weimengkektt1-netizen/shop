@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
@@ -10,6 +10,7 @@ import {
   Plus,
   ShieldCheck,
   ShoppingCart,
+  Store,
   Trash2,
   TrendingUp,
   Video,
@@ -18,9 +19,12 @@ import {
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
   deleteSourcingProduct,
+  fetchActiveMerchantsForSourcingProxy,
   fetchSourcingProductById,
   fetchSourcingProducts,
   purchaseSourcingProducts,
+  readSelectedProxyMerchantId,
+  writeSelectedProxyMerchantId,
 } from '../../services/sourcingService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
 import {
@@ -50,19 +54,33 @@ function getCardCoverImage(product) {
 
 export default function SourcingProductDetailPage() {
   const { id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, role } = useAuth();
-  const isStaff = role === ROLES.SUPER_ADMIN || role === ROLES.AGENT_ADMIN;
+  const isSuperAdmin = role === ROLES.SUPER_ADMIN;
+  const isStaff = isSuperAdmin || role === ROLES.AGENT_ADMIN;
   const isMerchant = role === ROLES.MERCHANT;
+  const canPurchase = isMerchant || isSuperAdmin;
 
   const [product, setProduct] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [wallet, setWallet] = useState(null);
+  const [proxyMerchants, setProxyMerchants] = useState([]);
+  const [targetMerchantId, setTargetMerchantId] = useState(
+    () => searchParams.get('merchantId') || readSelectedProxyMerchantId() || ''
+  );
+  const cartStorageKeyId = isSuperAdmin
+    ? user?.id && targetMerchantId
+      ? `${user.id}__merchant_${targetMerchantId}`
+      : ''
+    : user?.id || '';
   const [selectedVariantId, setSelectedVariantId] = useState('');
   const [activeImage, setActiveImage] = useState('');
   const [showVideo, setShowVideo] = useState(false);
   const [qty, setQty] = useState(1);
-  const [cartCount, setCartCount] = useState(() => getSourcingCartCount(readSourcingCart(user?.id)));
+  const [cartCount, setCartCount] = useState(() =>
+    getSourcingCartCount(readSourcingCart(cartStorageKeyId))
+  );
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -75,14 +93,29 @@ export default function SourcingProductDetailPage() {
     setLoading(true);
     setError('');
     try {
-      const [item, catalogList, walletData] = await Promise.all([
+      const [item, catalogList, walletData, merchantList] = await Promise.all([
         fetchSourcingProductById(id, { includeInactive: isStaff }),
         fetchSourcingProducts({ includeInactive: isStaff }).catch(() => []),
         isMerchant && user?.id ? fetchMyWallet(user.id) : Promise.resolve(null),
+        isSuperAdmin ? fetchActiveMerchantsForSourcingProxy() : Promise.resolve([]),
       ]);
 
       setProduct(item);
       setWallet(walletData);
+      if (isSuperAdmin) {
+        setProxyMerchants(merchantList);
+        const paramMerchantId = searchParams.get('merchantId') || '';
+        setTargetMerchantId((prev) => {
+          const preferred = paramMerchantId || prev || readSelectedProxyMerchantId();
+          if (preferred && merchantList.some((m) => m.id === preferred)) {
+            writeSelectedProxyMerchantId(preferred);
+            return preferred;
+          }
+          const fallback = merchantList[0]?.id || '';
+          writeSelectedProxyMerchantId(fallback);
+          return fallback;
+        });
+      }
 
       if (item) {
         const activeVariants = (item.sourcing_product_variants || []).filter((v) => v.is_active);
@@ -114,7 +147,7 @@ export default function SourcingProductDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [id, isStaff, isMerchant, user?.id]);
+  }, [id, isStaff, isSuperAdmin, isMerchant, user?.id]);
 
   useEffect(() => {
     setSelectedVariantId('');
@@ -126,8 +159,15 @@ export default function SourcingProductDetailPage() {
   }, [id, loadData]);
 
   useEffect(() => {
-    setCartCount(getSourcingCartCount(readSourcingCart(user?.id)));
-  }, [user?.id]);
+    setCartCount(getSourcingCartCount(readSourcingCart(cartStorageKeyId)));
+  }, [cartStorageKeyId]);
+
+  const selectedProxyMerchant = useMemo(
+    () => (isSuperAdmin ? proxyMerchants.find((m) => m.id === targetMerchantId) || null : null),
+    [isSuperAdmin, proxyMerchants, targetMerchantId]
+  );
+
+  const effectiveWallet = isSuperAdmin ? selectedProxyMerchant?.wallet || null : wallet;
 
   const activeVariants = useMemo(
     () => (product?.sourcing_product_variants || []).filter((variant) => variant.is_active),
@@ -210,40 +250,52 @@ export default function SourcingProductDetailPage() {
   const noVariant = !selectedVariant;
   const effectiveSku = selectedVariant?.sku || product.sku || '';
   const subtotal = originalPrice * qty;
-  const rechargeBalance = Number(wallet?.balance_myr || 0);
-  const insufficientBalance = isMerchant && subtotal > rechargeBalance;
+  const rechargeBalance = Number(effectiveWallet?.balance_myr || 0);
+  const insufficientBalance =
+    canPurchase && (!isSuperAdmin || Boolean(selectedProxyMerchant)) && subtotal > rechargeBalance;
 
   const handleAddToSourcingCart = () => {
-    if (!isMerchant || !user?.id || noVariant || !selectedVariant) return;
+    if (!canPurchase || !user?.id || noVariant || !selectedVariant) return;
+    if (isSuperAdmin && !selectedProxyMerchant) {
+      setError('请先选择要代为进货的目标商家店铺');
+      return;
+    }
     setError('');
     setNotice('');
-    const currentCart = readSourcingCart(user.id);
+    const currentCart = readSourcingCart(cartStorageKeyId);
     const cartKey = getVariantCartKey(product.id, selectedVariant.id);
     const existingQty = Number(currentCart[cartKey] || 0);
     const nextQty = Math.min(99999, existingQty + qty);
     const nextCart = { ...currentCart, [cartKey]: nextQty };
-    writeSourcingCart(user.id, nextCart);
+    writeSourcingCart(cartStorageKeyId, nextCart);
     setCartCount(getSourcingCartCount(nextCart));
     setAddedFeedback(true);
     setNotice(
-      `已加入进货车：「${product.name} · ${selectedVariant.option_name}: ${selectedVariant.option_value}」× ${qty}（进货车中该规格共 ${nextQty} 件）。`
+      isSuperAdmin
+        ? `已加入商家「${selectedProxyMerchant.store_name}」的代进货车：「${product.name} · ${selectedVariant.option_name}: ${selectedVariant.option_value}」× ${qty}（共 ${nextQty} 件）。`
+        : `已加入进货车：「${product.name} · ${selectedVariant.option_name}: ${selectedVariant.option_value}」× ${qty}（进货车中该规格共 ${nextQty} 件）。`
     );
     setTimeout(() => setAddedFeedback(false), 1800);
   };
 
   const handleDirectPurchase = async () => {
-    if (!isMerchant || !user?.id || noVariant || !selectedVariant) return;
+    if (!canPurchase || !user?.id || noVariant || !selectedVariant) return;
+    if (isSuperAdmin && !selectedProxyMerchant) {
+      setError('请先选择要代为进货的目标商家店铺');
+      return;
+    }
     if (rechargeBalance < subtotal) {
       setError(
-        `进货充值钱包余额不足（当前 ${formatMYR(rechargeBalance)}，需付 ${formatMYR(subtotal)}），请先充值进货钱包。`
+        isSuperAdmin
+          ? `商家「${selectedProxyMerchant.store_name}」进货充值钱包余额不足（当前 ${formatMYR(rechargeBalance)}，需付 ${formatMYR(subtotal)}），请先在商家管理为其进货钱包充值。`
+          : `进货充值钱包余额不足（当前 ${formatMYR(rechargeBalance)}，需付 ${formatMYR(subtotal)}），请先充值进货钱包。`
       );
       return;
     }
-    if (
-      !window.confirm(
-        `确认使用进货充值钱包直接采购「${product.name}（${selectedVariant.option_name}: ${selectedVariant.option_value}）」× ${qty} 件，合计 ${formatMYR(subtotal)}？\n\n采购成功后商品及库存将自动同步到你的店铺。`
-      )
-    ) {
+    const confirmText = isSuperAdmin
+      ? `确认以网站总管理身份代商家「${selectedProxyMerchant.store_name}」使用其进货充值钱包采购「${product.name}（${selectedVariant.option_name}: ${selectedVariant.option_value}）」× ${qty} 件，合计 ${formatMYR(subtotal)}？\n\n采购成功后商品及库存将自动同步到该商家店铺。`
+      : `确认使用进货充值钱包直接采购「${product.name}（${selectedVariant.option_name}: ${selectedVariant.option_value}）」× ${qty} 件，合计 ${formatMYR(subtotal)}？\n\n采购成功后商品及库存将自动同步到你的店铺。`;
+    if (!window.confirm(confirmText)) {
       return;
     }
 
@@ -266,11 +318,14 @@ export default function SourcingProductDetailPage() {
             expected_unit_price_myr: originalPrice,
           },
         ],
-        requestId
+        requestId,
+        isSuperAdmin ? selectedProxyMerchant.id : null
       );
       purchaseRequestId.current = null;
       setNotice(
-        `进货成功！订单号 ${result.order_number}，已从进货钱包扣除 ${formatMYR(result.total_myr)}，商品与库存已自动加入你的店铺。`
+        isSuperAdmin
+          ? `已代商家「${result.store_name || selectedProxyMerchant.store_name}」进货成功！订单号 ${result.order_number}，已扣除其进货钱包 ${formatMYR(result.total_myr)}，商品与库存已自动上架到该商家店铺。`
+          : `进货成功！订单号 ${result.order_number}，已从进货钱包扣除 ${formatMYR(result.total_myr)}，商品与库存已自动加入你的店铺。`
       );
       setQty(1);
       await loadData();
@@ -314,13 +369,17 @@ export default function SourcingProductDetailPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {isMerchant && (
+          {canPurchase && (
             <Link
-              to="/sourcing"
+              to={
+                isSuperAdmin && targetMerchantId
+                  ? `/sourcing?merchantId=${encodeURIComponent(targetMerchantId)}`
+                  : '/sourcing'
+              }
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
             >
               <ShoppingCart className="w-3.5 h-3.5 text-brand-600" />
-              进货车 ({cartCount})
+              {isSuperAdmin ? '代进货车' : '进货车'} ({cartCount})
             </Link>
           )}
           {isStaff && (
@@ -370,13 +429,23 @@ export default function SourcingProductDetailPage() {
       {notice && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-700 flex flex-wrap items-center justify-between gap-2">
           <span>{notice}</span>
-          {isMerchant && (
+          {canPurchase && (
             <div className="flex items-center gap-3 font-semibold">
-              <Link to="/sourcing" className="underline hover:text-emerald-900">
+              <Link
+                to={
+                  isSuperAdmin && targetMerchantId
+                    ? `/sourcing?merchantId=${encodeURIComponent(targetMerchantId)}`
+                    : '/sourcing'
+                }
+                className="underline hover:text-emerald-900"
+              >
                 去进货车结算
               </Link>
-              <Link to="/merchant/inventory" className="underline hover:text-emerald-900">
-                查看我的店铺库存
+              <Link
+                to={isSuperAdmin ? '/admin/products' : '/merchant/inventory'}
+                className="underline hover:text-emerald-900"
+              >
+                {isSuperAdmin ? '查看全站商品' : '查看我的店铺库存'}
               </Link>
             </div>
           )}
@@ -571,8 +640,50 @@ export default function SourcingProductDetailPage() {
 
           {/* Procurement Controls */}
           <div className="space-y-4 pt-3 border-t border-slate-200">
-            {isMerchant ? (
+            {canPurchase ? (
               <>
+                {isSuperAdmin && (
+                  <div className="rounded-2xl border border-brand-200 bg-brand-50/50 p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
+                        <Store className="w-4 h-4 text-brand-600" />
+                        总管理代卖家进货 · 选择目标商家店铺
+                      </span>
+                      <Link
+                        to="/admin/merchants"
+                        className="text-brand-600 font-semibold hover:underline"
+                      >
+                        去商家管理调账
+                      </Link>
+                    </div>
+                    <select
+                      aria-label="选择代进货的目标商家店铺"
+                      value={targetMerchantId}
+                      onChange={(event) => {
+                        const nextId = event.target.value;
+                        setTargetMerchantId(nextId);
+                        writeSelectedProxyMerchantId(nextId);
+                        purchaseRequestId.current = null;
+                        const nextParams = new URLSearchParams(searchParams);
+                        if (nextId) nextParams.set('merchantId', nextId);
+                        else nextParams.delete('merchantId');
+                        setSearchParams(nextParams, { replace: true });
+                      }}
+                      className="w-full rounded-xl border border-brand-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+                    >
+                      {proxyMerchants.length === 0 ? (
+                        <option value="">暂无已启用的商家店铺</option>
+                      ) : (
+                        proxyMerchants.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.store_name}（{m.profiles?.email || m.profiles?.full_name || '商家'}）· 进货钱包 {formatMYR(m.wallet?.balance_myr || 0)}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
                     <span className="text-sm font-medium text-slate-700">采购数量</span>
@@ -620,16 +731,16 @@ export default function SourcingProductDetailPage() {
                       </strong>
                     </div>
                     <div className="text-slate-500 mt-0.5">
-                      进货钱包余额：
+                      {isSuperAdmin ? '该商家进货钱包余额：' : '进货钱包余额：'}
                       <strong className={insufficientBalance ? 'text-rose-600' : 'text-slate-900'}>
                         {formatMYR(rechargeBalance)}
                       </strong>
                       {insufficientBalance && (
                         <Link
-                          to="/merchant/wallet"
+                          to={isSuperAdmin ? '/admin/merchants' : '/merchant/wallet'}
                           className="ml-2 text-brand-600 font-semibold underline"
                         >
-                          去充值
+                          {isSuperAdmin ? '去调账充值' : '去充值'}
                         </Link>
                       )}
                     </div>
@@ -639,7 +750,7 @@ export default function SourcingProductDetailPage() {
                 <div className="flex flex-col sm:flex-row gap-3">
                   <button
                     type="button"
-                    disabled={noVariant}
+                    disabled={noVariant || (isSuperAdmin && !selectedProxyMerchant)}
                     onClick={handleAddToSourcingCart}
                     className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-brand-500 text-brand-600 hover:bg-brand-50 font-semibold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
                   >
@@ -649,30 +760,40 @@ export default function SourcingProductDetailPage() {
                       </>
                     ) : (
                       <>
-                        <ShoppingCart className="w-4 h-4" /> 加入进货车
+                        <ShoppingCart className="w-4 h-4" />
+                        {isSuperAdmin ? '代加入进货车' : '加入进货车'}
                       </>
                     )}
                   </button>
                   <button
                     type="button"
-                    disabled={noVariant || purchasing || insufficientBalance}
+                    disabled={
+                      noVariant ||
+                      purchasing ||
+                      insufficientBalance ||
+                      (isSuperAdmin && !selectedProxyMerchant)
+                    }
                     onClick={handleDirectPurchase}
                     className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Wallet className="w-4 h-4" />
                     {noVariant
                       ? '暂无可售规格'
-                      : purchasing
-                        ? '进货钱包支付中...'
-                        : insufficientBalance
-                          ? '进货钱包余额不足'
-                          : `立即采购 ${formatMYR(subtotal)}`}
+                      : isSuperAdmin && !selectedProxyMerchant
+                        ? '请先选择目标商家'
+                        : purchasing
+                          ? '进货钱包支付中...'
+                          : insufficientBalance
+                            ? '进货钱包余额不足'
+                            : isSuperAdmin
+                              ? `立即代商家采购 ${formatMYR(subtotal)}`
+                              : `立即采购 ${formatMYR(subtotal)}`}
                   </button>
                 </div>
               </>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                <span>当前为管理员/代理预览视图，商家可在此页面选择规格并直接下单进货。</span>
+                <span>当前为代理预览视图，商家或网站总管理可在此页面选择规格并下单进货。</span>
                 <Link
                   to={`/sourcing?edit=${encodeURIComponent(product.id)}`}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold"
