@@ -10,7 +10,9 @@ import {
   Copy,
   CreditCard,
   Image as ImageIcon,
+  Package,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   Upload,
   Wallet,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
+import { ROLES } from '../../lib/constants.js';
 import { supabase } from '../../lib/supabase.js';
 import {
   PAYMENT_TX_STATUS_LABELS,
@@ -32,7 +35,8 @@ import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 
 export default function PaymentPage() {
   const { paymentRef } = useParams();
-  const { user, loading: authLoading, isAuthenticated } = useAuth();
+  const { user, role, loading: authLoading, isAuthenticated } = useAuth();
+  const isMerchantAccount = isAuthenticated && role === ROLES.MERCHANT;
   const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
@@ -96,6 +100,10 @@ export default function PaymentPage() {
   const handleWalletPay = async () => {
     setError('');
     setNotice('');
+    if (isMerchantAccount) {
+      setError('权限隔离：商家账号的进货资金仅限在选品库消费，不可用于支付零售商城订单。');
+      return;
+    }
     setSubmitting(true);
     try {
       await payPendingWithWalletViaRpc(paymentRef);
@@ -141,6 +149,10 @@ export default function PaymentPage() {
     e.preventDefault();
     setError('');
     setNotice('');
+    if (isMerchantAccount) {
+      setError('权限隔离：商家账号仅限在选品库进货消费，不可提交零售商城订单付款凭证。');
+      return;
+    }
     if (!proofNote.trim() && !proofUrl.trim()) {
       setError('请先上传转账截图，或填写转账参考号备注。');
       return;
@@ -160,6 +172,36 @@ export default function PaymentPage() {
       setSubmitting(false);
     }
   };
+
+  if (isMerchantAccount) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-12">
+        <div className="bg-white border border-amber-200 rounded-3xl p-8 text-center shadow-card space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900">商家进货资金不可用于商城订单支付</h1>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            卖家账号及其进货资金仅限在「选品库」采购进货，不可支付零售商城付款单。如需在商城消费请切换买家账号。
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Link
+              to="/sourcing"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold transition"
+            >
+              <Package className="w-4 h-4" /> 前往选品库进货
+            </Link>
+            <Link
+              to="/merchant"
+              className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
+            >
+              返回商家工作台
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

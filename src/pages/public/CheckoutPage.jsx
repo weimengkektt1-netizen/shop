@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MapPin, CheckCircle2, Lock, ShieldCheck, Ticket, X, Truck, Building2 } from 'lucide-react';
+import { MapPin, CheckCircle2, Lock, ShieldCheck, ShieldAlert, Package, Ticket, X, Truck, Building2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
@@ -20,6 +20,7 @@ import {
   DEFAULT_PLATFORM_SETTINGS,
   MALAYSIA_STATES,
   PAYMENT_METHODS,
+  ROLES,
 } from '../../lib/constants.js';
 import {
   calcCarrierShippingFeeMYR,
@@ -34,6 +35,7 @@ import {
 
 export default function CheckoutPage() {
   const { user, role, isAuthenticated, isSupabaseConfigured } = useAuth();
+  const isMerchantAccount = isAuthenticated && role === ROLES.MERCHANT;
   const {
     items,
     selectedItems,
@@ -331,6 +333,11 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (isMerchantAccount) {
+      setError('权限隔离：商家账号及进货资金仅限在选品库进货消费，不可在零售商城下单，请使用买家账号购物。');
+      return;
+    }
+
     if (checkoutItems.length === 0) {
       setError('请先在购物车勾选至少一件需要结算的商品。');
       return;
@@ -409,6 +416,36 @@ export default function CheckoutPage() {
       setSubmitting(false);
     }
   };
+
+  if (isMerchantAccount) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-12">
+        <div className="bg-white border border-amber-200 rounded-3xl p-8 text-center shadow-card space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900">卖家账号不可在零售商城结算下单</h1>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            您的商家账号及进货资金仅限在「选品库」采购买进商品，与买家商城消费权限严格隔离。如需在商城购买商品，请退出并使用买家账号登录。
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Link
+              to="/sourcing"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold transition"
+            >
+              <Package className="w-4 h-4" /> 前往选品库进货
+            </Link>
+            <Link
+              to="/merchant"
+              className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
+            >
+              返回商家工作台
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (orderResult) {
     return (

@@ -19,6 +19,8 @@ import {
   Video,
   ImagePlus,
   Flame,
+  Package,
+  ShieldAlert,
   X,
 } from 'lucide-react';
 import { fetchProductBySlugOrId, fetchProducts } from '../../services/catalogService.js';
@@ -284,6 +286,7 @@ export default function ProductDetailPage() {
   const isOwnMerchantProduct = Boolean(
     merchantInfo?.id && product.merchant_id && merchantInfo.id === product.merchant_id
   );
+  const isMerchantAccount = isAuthenticated && role === ROLES.MERCHANT;
 
   const handleInquireProduct = async () => {
     if (!isAuthenticated || !user?.id) {
@@ -664,72 +667,104 @@ export default function ProductDetailPage() {
           </div>
 
           <div className="space-y-4 pt-2 border-t border-slate-200">
-            <div className="flex items-center gap-4">
-              <span className="text-sm font-medium text-slate-700">购买数量</span>
-              <div className="inline-flex items-center border border-slate-200 rounded-xl overflow-hidden bg-white">
-                <button
-                  type="button"
-                  onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  className="p-2.5 text-slate-600 hover:bg-slate-100"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <span className="px-4 text-sm font-semibold min-w-[3rem] text-center">{qty}</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setQty((q) => Math.min(Math.max(1, effectiveStock), q + 1))
-                  }
-                  className="p-2.5 text-slate-600 hover:bg-slate-100"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
+            {isMerchantAccount ? (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="text-sm font-bold text-slate-900">
+                      商家账号仅限在选品库进货消费
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      卖家账号与其进货资金仅限用于「选品库」采购进货，不可在零售商城加购或下单；如需个人商城消费请切换买家账号登录。
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    to="/sourcing"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition"
+                  >
+                    <Package className="w-3.5 h-3.5" /> 前往选品库进货
+                  </Link>
+                  <Link
+                    to="/merchant"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition"
+                  >
+                    返回商家工作台
+                  </Link>
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-4">
+                  <span className="text-sm font-medium text-slate-700">购买数量</span>
+                  <div className="inline-flex items-center border border-slate-200 rounded-xl overflow-hidden bg-white">
+                    <button
+                      type="button"
+                      onClick={() => setQty((q) => Math.max(1, q - 1))}
+                      className="p-2.5 text-slate-600 hover:bg-slate-100"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="px-4 text-sm font-semibold min-w-[3rem] text-center">{qty}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQty((q) => Math.min(Math.max(1, effectiveStock), q + 1))
+                      }
+                      className="p-2.5 text-slate-600 hover:bg-slate-100"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
 
-            {actionError && (
-              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
-                {actionError}
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row gap-3">
-              {!isOwnMerchantProduct && (
-                <button
-                  type="button"
-                  disabled={inquiring}
-                  onClick={handleInquireProduct}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-600 text-slate-700 font-semibold text-sm transition disabled:opacity-50 shrink-0"
-                >
-                  <MessageCircle className="w-4 h-4 text-brand-500" />
-                  {inquiring ? '发送中...' : '询问产品'}
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={outOfStock}
-                onClick={handleAdd}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-brand-500 text-brand-600 hover:bg-brand-50 font-semibold text-sm transition disabled:opacity-50"
-              >
-                {addedFeedback ? (
-                  <>
-                    <Check className="w-4 h-4" /> {t('addedToCart')}
-                  </>
-                ) : (
-                  <>
-                    <ShoppingCart className="w-4 h-4" /> {t('addToCart')}
-                  </>
+                {actionError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                    {actionError}
+                  </div>
                 )}
-              </button>
-              <button
-                type="button"
-                disabled={outOfStock}
-                onClick={handleBuyNow}
-                className="flex-1 px-6 py-3.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm shadow-sm transition disabled:opacity-50"
-              >
-                {outOfStock ? t('outOfStock') : t('buyNow')}
-              </button>
-            </div>
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  {!isOwnMerchantProduct && (
+                    <button
+                      type="button"
+                      disabled={inquiring}
+                      onClick={handleInquireProduct}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-600 text-slate-700 font-semibold text-sm transition disabled:opacity-50 shrink-0"
+                    >
+                      <MessageCircle className="w-4 h-4 text-brand-500" />
+                      {inquiring ? '发送中...' : '询问产品'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={outOfStock}
+                    onClick={handleAdd}
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-brand-500 text-brand-600 hover:bg-brand-50 font-semibold text-sm transition disabled:opacity-50"
+                  >
+                    {addedFeedback ? (
+                      <>
+                        <Check className="w-4 h-4" /> {t('addedToCart')}
+                      </>
+                    ) : (
+                      <>
+                        <ShoppingCart className="w-4 h-4" /> {t('addToCart')}
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={outOfStock}
+                    onClick={handleBuyNow}
+                    className="flex-1 px-6 py-3.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm shadow-sm transition disabled:opacity-50"
+                  >
+                    {outOfStock ? t('outOfStock') : t('buyNow')}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>

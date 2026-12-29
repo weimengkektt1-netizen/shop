@@ -4,17 +4,21 @@ import { ShoppingCart, Store, MapPin, Heart, Star } from 'lucide-react';
 import { formatMYR, calcDiscountPercent } from '../../lib/formatters.js';
 import { getPrimaryProductImage } from '../../services/catalogService.js';
 import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
+import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useWishlist } from '../../contexts/WishlistContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
+import { ROLES } from '../../lib/constants.js';
 
 export default function ProductCard({ product }) {
+  const { isAuthenticated, role } = useAuth();
   const { addToCart } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const [added, setAdded] = useState(false);
+  const isMerchantAccount = isAuthenticated && role === ROLES.MERCHANT;
 
   const merchant = product.merchants || product.merchant;
   const imageUrl = getPrimaryProductImage(product);
@@ -142,21 +146,23 @@ export default function ProductCard({ product }) {
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={outOfStock}
-            onClick={handleQuickAdd}
-            title={t('addToCart')}
-            className={`p-2 rounded-xl border transition-all ${
-              outOfStock
-                ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
-                : added
-                ? 'bg-emerald-500 text-white border-emerald-500'
-                : 'bg-brand-50 text-brand-600 border-brand-100 hover:bg-brand-500 hover:text-white'
-            }`}
-          >
-            <ShoppingCart className="w-4 h-4" />
-          </button>
+          {!isMerchantAccount && (
+            <button
+              type="button"
+              disabled={outOfStock}
+              onClick={handleQuickAdd}
+              title={t('addToCart')}
+              className={`p-2 rounded-xl border transition-all ${
+                outOfStock
+                  ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
+                  : added
+                  ? 'bg-emerald-500 text-white border-emerald-500'
+                  : 'bg-brand-50 text-brand-600 border-brand-100 hover:bg-brand-500 hover:text-white'
+              }`}
+            >
+              <ShoppingCart className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
     </Link>

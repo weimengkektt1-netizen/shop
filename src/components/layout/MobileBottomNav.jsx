@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { Home, LayoutGrid, Package, ShoppingBag, ShoppingCart, User } from 'lucide-react';
+import { Home, LayoutGrid, Package, ShoppingBag, ShoppingCart, User, Wallet } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { ROLE_DASHBOARD_HOME, ROLES } from '../../lib/constants.js';
@@ -8,6 +8,7 @@ export default function MobileBottomNav() {
   const { isAuthenticated, role } = useAuth();
   const { totalCount } = useCart();
 
+  const isMerchantAccount = isAuthenticated && role === ROLES.MERCHANT;
   const canAccessSourcing =
     isAuthenticated && [ROLES.SUPER_ADMIN, ROLES.AGENT_ADMIN, ROLES.MERCHANT].includes(role);
   const accountPath = isAuthenticated ? ROLE_DASHBOARD_HOME[role] || '/buyer' : '/login?portal=buyer';
@@ -18,7 +19,9 @@ export default function MobileBottomNav() {
     canAccessSourcing
       ? { to: '/sourcing', label: '选品库', icon: Package }
       : { to: '/products', label: '逛好物', icon: ShoppingBag },
-    { to: '/cart', label: '购物车', icon: ShoppingCart, badge: totalCount },
+    isMerchantAccount
+      ? { to: '/merchant/wallet', label: '资金钱包', icon: Wallet }
+      : { to: '/cart', label: '购物车', icon: ShoppingCart, badge: totalCount },
     { to: accountPath, label: isAuthenticated ? '我的' : '登录', icon: User },
   ];
 

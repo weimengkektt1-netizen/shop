@@ -1,15 +1,19 @@
 import { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
+import { ROLES } from '../lib/constants.js';
 import { useAuth } from './AuthContext.jsx';
 
 const CartContext = createContext(null);
 const GUEST_CART_STORAGE_KEY = 'myyoupin_guest_cart_v1';
 const CART_UNSELECTED_STORAGE_KEY = 'myyoupin_cart_unselected_v1';
+export const MERCHANT_MALL_BLOCKED_MSG =
+  '商家账号及进货资金仅限在选品库进货消费，不可在零售商城加购或下单；如需个人购物请使用买家账号登录。';
 
 const getItemRowKey = (item) => item?.id || item?.product_id;
 
 export function CartProvider({ children }) {
-  const { user, isAuthenticated } = useAuth();
+  const { user, role, isAuthenticated } = useAuth();
+  const isMerchantAccount = isAuthenticated && role === ROLES.MERCHANT;
   const [items, setItems] = useState([]);
   const [cartId, setCartId] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -48,7 +52,7 @@ export function CartProvider({ children }) {
   }, []);
 
   const fetchDbCart = useCallback(async () => {
-    if (!supabase || !user) return;
+    if (!supabase || !user || isMerchantAccount) return;
     setLoading(true);
     try {
       let { data: cartRow } = await supabase
@@ -159,19 +163,27 @@ export function CartProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [user, loadGuestCart]);
+  }, [user, isMerchantAccount, loadGuestCart]);
 
   useEffect(() => {
+    if (isMerchantAccount) {
+      setCartId(null);
+      setItems([]);
+      return;
+    }
     if (isSupabaseConfigured && isAuthenticated && user) {
       fetchDbCart();
     } else {
       setCartId(null);
       setItems(loadGuestCart());
     }
-  }, [isAuthenticated, user, fetchDbCart, loadGuestCart]);
+  }, [isAuthenticated, isMerchantAccount, user, fetchDbCart, loadGuestCart]);
 
   const addToCart = useCallback(
     async (product, quantity = 1, variant = null) => {
+      if (isMerchantAccount) {
+        throw new Error(MERCHANT_MALL_BLOCKED_MSG);
+      }
       const qty = Math.max(1, Number(quantity) || 1);
       const variantId = variant?.id || null;
       const variantLabel = variant
@@ -279,7 +291,7 @@ export function CartProvider({ children }) {
       });
       return guestRowId;
     },
-    [isAuthenticated, user, cartId, items, fetchDbCart, saveGuestCart, persistUnselected]
+    [isAuthenticated, isMerchantAccount, user, cartId, items, fetchDbCart, saveGuestCart, persistUnselected]
   );
 
   const updateQuantity = useCallback(

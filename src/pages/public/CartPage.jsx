@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Trash2, Minus, Plus, ShoppingCart, ArrowRight, Store, Truck, CheckCircle2 } from 'lucide-react';
+import { Trash2, Minus, Plus, ShoppingCart, ArrowRight, Store, Truck, CheckCircle2, Package, ShieldAlert } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { fetchPlatformSettings, getPrimaryProductImage } from '../../services/catalogService.js';
-import { DEFAULT_PLATFORM_SETTINGS } from '../../lib/constants.js';
+import { DEFAULT_PLATFORM_SETTINGS, ROLES } from '../../lib/constants.js';
 import { formatMYR } from '../../lib/formatters.js';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
 export default function CartPage() {
+  const { isAuthenticated, role } = useAuth();
+  const isMerchantAccount = isAuthenticated && role === ROLES.MERCHANT;
   const {
     items,
     selectedItems,
@@ -47,6 +50,36 @@ export default function CartPage() {
       return it.product?.merchant_id || m?.id || 'unknown';
     })
   );
+
+  if (isMerchantAccount) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-12">
+        <div className="bg-white border border-amber-200 rounded-3xl p-8 text-center shadow-card space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900">卖家账号仅限在选品库进货消费</h1>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            为保障买家与卖家资金及权限隔离，商家账号与其进货充值钱包仅支持在「选品库」采购进货，不可在零售商城加入购物车或下单。如需个人购物，请切换买家账号登录。
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Link
+              to="/sourcing"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold transition"
+            >
+              <Package className="w-4 h-4" /> 前往选品库进货
+            </Link>
+            <Link
+              to="/merchant"
+              className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
+            >
+              返回商家工作台
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">

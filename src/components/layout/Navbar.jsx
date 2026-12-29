@@ -128,6 +128,7 @@ export default function Navbar() {
   };
 
   const dashboardPath = ROLE_DASHBOARD_HOME[role] || '/buyer';
+  const isMerchantAccount = isAuthenticated && role === ROLES.MERCHANT;
   const canAccessSourcing = isAuthenticated &&
     [ROLES.SUPER_ADMIN, ROLES.AGENT_ADMIN, ROLES.MERCHANT].includes(role);
 
@@ -344,18 +345,20 @@ export default function Navbar() {
               <span className="hidden sm:inline">选品库</span>
             </Link>
           )}
-          <Link
-            to="/cart"
-            aria-label={t('cart')}
-            className="relative p-2.5 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-600 transition"
-          >
-            <ShoppingCart className="w-5 h-5" />
-            {totalCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-brand-500 text-white text-[11px] font-bold flex items-center justify-center shadow">
-                {totalCount > 99 ? '99+' : totalCount}
-              </span>
-            )}
-          </Link>
+          {!isMerchantAccount && (
+            <Link
+              to="/cart"
+              aria-label={t('cart')}
+              className="relative p-2.5 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-600 transition"
+            >
+              <ShoppingCart className="w-5 h-5" />
+              {totalCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-brand-500 text-white text-[11px] font-bold flex items-center justify-center shadow">
+                  {totalCount > 99 ? '99+' : totalCount}
+                </span>
+              )}
+            </Link>
+          )}
 
           {isAuthenticated ? (
             <div className="hidden sm:flex items-center gap-2">
