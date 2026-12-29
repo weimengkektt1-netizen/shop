@@ -11,6 +11,7 @@ import {
   Check,
   ArrowLeft,
   Heart,
+  MessageCircle,
   MessageSquare,
   ThumbsUp,
   Flag,
@@ -40,6 +41,8 @@ import {
   uploadReviewMedia,
 } from '../../services/reviewService.js';
 import { calcDiscountPercent, formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
+import { ROLES } from '../../lib/constants.js';
+import { sendProductInquiryToMerchant } from '../../services/supportService.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useWishlist } from '../../contexts/WishlistContext.jsx';
@@ -52,7 +55,7 @@ export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, isAuthenticated, isSupabaseConfigured } = useAuth();
+  const { user, role, merchantInfo, isAuthenticated, isSupabaseConfigured } = useAuth();
   const { addToCart, selectOnlyItem } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { t, categoryName } = useLanguage();
@@ -72,6 +75,7 @@ export default function ProductDetailPage() {
   const [activeImage, setActiveImage] = useState('');
   const [qty, setQty] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
+  const [inquiring, setInquiring] = useState(false);
   const [actionError, setActionError] = useState('');
 
   // Review form state
@@ -274,6 +278,47 @@ export default function ProductDetailPage() {
       navigate('/checkout');
     } catch (err) {
       setActionError(err.message || '立即购买失败，请重试');
+    }
+  };
+
+  const isOwnMerchantProduct = Boolean(
+    merchantInfo?.id && product.merchant_id && merchantInfo.id === product.merchant_id
+  );
+
+  const handleInquireProduct = async () => {
+    if (!isAuthenticated || !user?.id) {
+      navigate('/login', { state: { from: `${location.pathname}${location.search}` } });
+      return;
+    }
+    if (!product.merchant_id || isOwnMerchantProduct || inquiring) return;
+    setActionError('');
+    setInquiring(true);
+    try {
+      const variantLabel = selectedVariant
+        ? `${selectedVariant.option_name}: ${selectedVariant.option_value}`
+        : '';
+      const coverUrl =
+        selectedVariant?.image_url || activeImage || images[0]?.image_url || '';
+      const conv = await sendProductInquiryToMerchant({
+        buyerId: user.id,
+        merchantId: product.merchant_id,
+        product: {
+          id: product.id,
+          slug: product.slug || product.id,
+          name: product.name,
+          price_myr: effectivePrice,
+          variant: variantLabel,
+          sku: effectiveSku || '',
+          image_url: coverUrl,
+          store_name: merchant?.store_name || '',
+        },
+      });
+      const supportBase = role === ROLES.MERCHANT ? '/merchant/support' : '/buyer/support';
+      navigate(`${supportBase}?convId=${encodeURIComponent(conv.id)}`);
+    } catch (err) {
+      setActionError(err.message || '发送商品咨询失败，请稍后重试');
+    } finally {
+      setInquiring(false);
     }
   };
 
@@ -649,6 +694,17 @@ export default function ProductDetailPage() {
             )}
 
             <div className="flex flex-col sm:flex-row gap-3">
+              {!isOwnMerchantProduct && (
+                <button
+                  type="button"
+                  disabled={inquiring}
+                  onClick={handleInquireProduct}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-600 text-slate-700 font-semibold text-sm transition disabled:opacity-50 shrink-0"
+                >
+                  <MessageCircle className="w-4 h-4 text-brand-500" />
+                  {inquiring ? '发送中...' : '询问产品'}
+                </button>
+              )}
               <button
                 type="button"
                 disabled={outOfStock}
@@ -710,6 +766,17 @@ export default function ProductDetailPage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!isOwnMerchantProduct && (
+              <button
+                type="button"
+                disabled={inquiring}
+                onClick={handleInquireProduct}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold transition disabled:opacity-50"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                {inquiring ? '发送中...' : '询问产品'}
+              </button>
+            )}
             <button
               type="button"
               onClick={handleToggleFollow}

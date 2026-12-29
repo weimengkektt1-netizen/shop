@@ -5,6 +5,8 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { supabase } from '../../lib/supabase.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
 import { formatDateTimeMY } from '../../lib/formatters.js';
+import { formatChatPreview } from '../../lib/chatProductCard.js';
+import ChatMessageBody from './ChatMessageBody.jsx';
 import {
   CONVERSATION_TYPE_LABELS,
   SUPPORT_STATUS_LABELS,
@@ -21,12 +23,13 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
   const { user, merchantInfo, agentTeamInfo } = useAuth();
   const [searchParams] = useSearchParams();
   const preselectMerchantId = searchParams.get('merchantId') || '';
+  const preselectConvId = searchParams.get('convId') || '';
 
   const [conversations, setConversations] = useState([]);
   const [stores, setStores] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(preselectConvId || null);
   const [messages, setMessages] = useState([]);
-  const [showNew, setShowNew] = useState(Boolean(preselectMerchantId));
+  const [showNew, setShowNew] = useState(Boolean(preselectMerchantId && !preselectConvId));
 
   const defaultNewType =
     roleMode === 'buyer'
@@ -48,6 +51,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const bottomRef = useRef(null);
+  const replyInputRef = useRef(null);
   const selectedIdRef = useRef(selectedId);
 
   useEffect(() => {
@@ -55,12 +59,20 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
   }, [selectedId]);
 
   useEffect(() => {
-    if (preselectMerchantId && roleMode === 'buyer') {
+    if (preselectConvId) {
+      setSelectedId(preselectConvId);
+      setShowNew(false);
+      setTimeout(() => replyInputRef.current?.focus(), 120);
+    }
+  }, [preselectConvId]);
+
+  useEffect(() => {
+    if (preselectMerchantId && !preselectConvId && roleMode === 'buyer') {
       setNewType('buyer_merchant');
       setSelectedMerchantId(preselectMerchantId);
       setShowNew(true);
     }
-  }, [preselectMerchantId, roleMode]);
+  }, [preselectMerchantId, preselectConvId, roleMode]);
 
   useEffect(() => {
     if (roleMode === 'merchant') {
@@ -110,7 +122,12 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
         agentTeamId: agentTeamInfo?.id,
       });
       setConversations(list);
-      setSelectedId((prev) => prev || list[0]?.id || null);
+      setSelectedId((prev) => {
+        if (preselectConvId && list.some((c) => c.id === preselectConvId)) {
+          return preselectConvId;
+        }
+        return prev || list[0]?.id || null;
+      });
     } catch (err) {
       setError(err.message || '加载对话列表失败');
     } finally {
@@ -348,7 +365,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                       {c.subject}
                     </div>
                     <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                      {c.last_message_preview || '暂无消息'}
+                      {formatChatPreview(c.last_message_preview) || '暂无消息'}
                     </div>
                   </button>
                 );
@@ -532,7 +549,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                             : 'bg-slate-100 text-slate-800 rounded-bl-sm'
                         }`}
                       >
-                        <div className="whitespace-pre-wrap">{m.body}</div>
+                        <ChatMessageBody body={m.body} darkBubble={mine} />
                         {m.attachment_url && (
                           <a href={m.attachment_url} target="_blank" rel="noreferrer" className="block">
                             <img
@@ -586,10 +603,11 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                       />
                     </label>
                     <input
+                      ref={replyInputRef}
                       type="text"
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
-                      placeholder={uploadingImg ? '图片上传中...' : '输入回复内容...'}
+                      placeholder={uploadingImg ? '图片上传中...' : '输入想询问的详情或回复内容...'}
                       className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-brand-500"
                     />
                     <button

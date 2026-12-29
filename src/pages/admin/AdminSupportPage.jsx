@@ -24,6 +24,8 @@ import {
 } from '../../services/supportService.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
 import { formatDateTimeMY } from '../../lib/formatters.js';
+import { formatChatPreview } from '../../lib/chatProductCard.js';
+import ChatMessageBody from '../../components/support/ChatMessageBody.jsx';
 
 const STATUS_STYLE = {
   open: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -315,7 +317,7 @@ export default function AdminSupportPage() {
                       {conv.subject}
                     </div>
                     <div className="text-[11px] text-slate-500 truncate">
-                      {conv.last_message_preview}
+                      {formatChatPreview(conv.last_message_preview)}
                     </div>
                     <div className="text-[10px] text-slate-400">
                       {formatDateTimeMY(conv.last_message_at)}
@@ -423,7 +425,7 @@ export default function AdminSupportPage() {
                             : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'
                         }`}
                       >
-                        <div>{m.body}</div>
+                        <ChatMessageBody body={m.body} darkBubble={isAdmin} />
                         {m.attachment_url && (
                           <a href={m.attachment_url} target="_blank" rel="noreferrer" className="block">
                             <img

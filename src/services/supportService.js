@@ -1,5 +1,6 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
 import { validateMediaUpload } from '../lib/uploadValidation.js';
+import { buildProductInquiryMessage } from '../lib/chatProductCard.js';
 
 export const SUPPORT_TOPICS = [
   '订单与物流咨询',
@@ -99,6 +100,45 @@ export async function createSupportConversation(
 
   if (msgErr) throw msgErr;
   return conv;
+}
+
+export async function sendProductInquiryToMerchant({
+  buyerId,
+  merchantId,
+  product,
+  introText = '你好，我想询问这款商品的详情。',
+}) {
+  const client = assertSupabaseConfigured();
+  if (!buyerId) throw new Error('请先登录后再询问商品');
+  if (!merchantId) throw new Error('未找到该商品所属商家');
+  if (!product?.name) throw new Error('商品信息不完整');
+
+  const messageBody = buildProductInquiryMessage(product, introText);
+
+  // Reuse an existing open buyer-merchant conversation with the same store if available
+  const { data: existingList, error: findErr } = await client
+    .from('support_conversations')
+    .select('*')
+    .eq('conversation_type', 'buyer_merchant')
+    .eq('merchant_id', merchantId)
+    .eq('status', 'open')
+    .or(`buyer_id.eq.${buyerId},initiator_id.eq.${buyerId}`)
+    .order('last_message_at', { ascending: false })
+    .limit(1);
+
+  if (findErr) throw findErr;
+
+  const existingConv = existingList?.[0] || null;
+  if (existingConv) {
+    await sendSupportMessage(existingConv.id, buyerId, messageBody);
+    return existingConv;
+  }
+
+  const subject = `商品咨询：${String(product.name).trim().slice(0, 60)}`;
+  return createSupportConversation(buyerId, subject, messageBody, {
+    conversationType: 'buyer_merchant',
+    merchantId,
+  });
 }
 
 export async function fetchAllSupportConversationsAdmin() {

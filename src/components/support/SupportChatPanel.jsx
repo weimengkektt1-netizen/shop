@@ -20,6 +20,8 @@ import {
   sendSupportMessage,
 } from '../../services/supportService.js';
 import { formatDateTimeMY } from '../../lib/formatters.js';
+import { formatChatPreview } from '../../lib/chatProductCard.js';
+import ChatMessageBody from './ChatMessageBody.jsx';
 
 export default function SupportChatPanel({ compact = false, onUnreadChange }) {
   const { user, isAuthenticated } = useAuth();
@@ -287,7 +289,7 @@ export default function SupportChatPanel({ compact = false, onUnreadChange }) {
                         : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'
                     }`}
                   >
-                    <div>{m.body}</div>
+                    <ChatMessageBody body={m.body} darkBubble={isMine} />
                     {m.attachment_url && (
                       <a href={m.attachment_url} target="_blank" rel="noreferrer" className="block">
                         <img
@@ -371,7 +373,7 @@ export default function SupportChatPanel({ compact = false, onUnreadChange }) {
                       )}
                     </div>
                     <p className="text-xs text-slate-500 truncate">
-                      {conv.last_message_preview || '点击查看对话详情'}
+                      {formatChatPreview(conv.last_message_preview) || '点击查看对话详情'}
                     </p>
                     <p className="text-[10px] text-slate-400">
                       {formatDateTimeMY(conv.last_message_at)}
