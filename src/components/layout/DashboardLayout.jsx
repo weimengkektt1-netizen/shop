@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Menu, X, LogOut, Store, ShoppingBag, Bell, Package, Globe } from 'lucide-react';
+import { Menu, X, LogOut, Store, ShoppingBag, Bell, Package, Globe, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { ROLE_DASHBOARD_HOME, ROLE_LABELS, ROLES } from '../../lib/constants.js';
+import {
+  isNotificationSoundEnabled,
+  playNotificationChime,
+  setNotificationSoundEnabled,
+} from '../../lib/notificationSound.js';
 import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
 import AutoTranslateScope from '../common/AutoTranslateScope.jsx';
+import PushNotificationSettingsCard from '../notifications/PushNotificationSettingsCard.jsx';
 
 const LANG_OPTIONS = [
   { id: 'zh', label: '中文' },
@@ -104,6 +110,14 @@ function DashboardSidebarContent({ title, navItems, onClose, onLogout }) {
 export default function DashboardLayout({ title, subtitle, navItems }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState(() => isNotificationSoundEnabled());
+  const [pushBannerDismissed, setPushBannerDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem('myyoupin_push_banner_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const { user, profile, role, signOut } = useAuth();
   const { lang, setLang } = useLanguage();
   const navigate = useNavigate();
@@ -113,10 +127,35 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
     const refresh = () => {
       fetchUnreadNotificationCount(user.id).then(setUnreadCount).catch(() => {});
     };
+    const onSoundChange = (e) => {
+      setSoundEnabled(Boolean(e?.detail?.enabled ?? isNotificationSoundEnabled()));
+    };
     refresh();
     window.addEventListener('myyoupin:notifications-updated', refresh);
-    return () => window.removeEventListener('myyoupin:notifications-updated', refresh);
+    window.addEventListener('myyoupin:sound-setting-changed', onSoundChange);
+    return () => {
+      window.removeEventListener('myyoupin:notifications-updated', refresh);
+      window.removeEventListener('myyoupin:sound-setting-changed', onSoundChange);
+    };
   }, [user?.id]);
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setNotificationSoundEnabled(next);
+    setSoundEnabled(next);
+    if (next) {
+      playNotificationChime('order', { force: true });
+    }
+  };
+
+  const handleDismissPushBanner = () => {
+    setPushBannerDismissed(true);
+    try {
+      sessionStorage.setItem('myyoupin_push_banner_dismissed', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleLogout = async () => {
     await signOut();
@@ -198,6 +237,19 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
                 <span>选品库</span>
               </Link>
             )}
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              aria-label={soundEnabled ? '关闭通知提示音' : '开启通知提示音'}
+              title={soundEnabled ? '提示音已开启（点击静音）' : '提示音已静音（点击开启）'}
+              className={`p-2 rounded-xl transition ${
+                soundEnabled
+                  ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
+                  : 'bg-slate-100 text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
             <Link
               to={notifPath}
               aria-label="消息通知"
@@ -234,6 +286,10 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
         </header>
 
         <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto min-w-0">
+          {!pushBannerDismissed &&
+            [ROLES.MERCHANT, ROLES.AGENT_ADMIN, ROLES.SUPER_ADMIN].includes(role) && (
+              <PushNotificationSettingsCard compact onDismiss={handleDismissPushBanner} />
+            )}
           <Outlet />
         </main>
       </div>

@@ -13,6 +13,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from '../../services/notificationService.js';
+import PushNotificationSettingsCard from './PushNotificationSettingsCard.jsx';
 
 function formatNotificationBody(raw) {
   if (!raw) return '';
@@ -98,7 +99,7 @@ export default function NotificationCenterPanel() {
         .from('notifications')
         .delete()
         .eq('id', id)
-        .eq('user_id', user.id);
+        .eq('recipient_id', user.id);
       if (delErr) throw delErr;
       setItems((prev) => prev.filter((n) => n.id !== id));
       notifyBadgeUpdate();
@@ -204,6 +205,8 @@ export default function NotificationCenterPanel() {
           {error}
         </div>
       )}
+
+      <PushNotificationSettingsCard />
 
       {(isSuperAdmin || isAgentAdmin) && (
         <form

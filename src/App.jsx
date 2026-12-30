@@ -35,6 +35,7 @@ import StorefrontLayout from './components/layout/StorefrontLayout.jsx';
 import DashboardLayout from './components/layout/DashboardLayout.jsx';
 import RoleGuard from './components/guards/RoleGuard.jsx';
 import ErrorBoundary from './components/common/ErrorBoundary.jsx';
+import RealtimeNotificationHost from './components/notifications/RealtimeNotificationHost.jsx';
 import HomePage from './pages/public/HomePage.jsx';
 
 // Lazy-loaded Public Pages
@@ -192,6 +193,7 @@ export default function App() {
         <CartProvider>
           <WishlistProvider>
           <ErrorBoundary>
+          <RealtimeNotificationHost />
           <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             {/* Public Storefront */}
