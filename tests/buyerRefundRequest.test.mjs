@@ -2,9 +2,67 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  isAdminAfterSalesRefunded,
+  filterAdminAfterSalesRequests,
+} from '../src/lib/afterSalesFilters.js';
 
 const ROOT = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+test('AdminAfterSalesPage filters out already-refunded orders so the window stays focused on refund reviews', () => {
+  const sample = [
+    {
+      id: '1',
+      rma_number: 'RMA-001',
+      status: 'disputed_admin',
+      reason: '拍错了',
+      orders: { order_number: 'MY-001', payment_status: 'paid', order_status: 'processing' },
+    },
+    {
+      id: '2',
+      rma_number: 'RMA-002',
+      status: 'disputed_admin',
+      reason: '已退款但残留工单',
+      orders: { order_number: 'MY-002', payment_status: 'refunded', order_status: 'refunded' },
+    },
+    {
+      id: '3',
+      rma_number: 'RMA-003',
+      status: 'resolved_refunded',
+      reason: '已完成退款',
+      orders: { order_number: 'MY-003', payment_status: 'paid', order_status: 'processing' },
+    },
+    {
+      id: '4',
+      rma_number: 'RMA-004',
+      status: 'disputed_admin',
+      reason: '等待退款审核',
+      orders: { order_number: 'MY-004', payment_status: 'refund_pending', order_status: 'paid' },
+    },
+  ];
+
+  assert.equal(isAdminAfterSalesRefunded(sample[0]), false);
+  assert.equal(isAdminAfterSalesRefunded(sample[1]), true);
+  assert.equal(isAdminAfterSalesRefunded(sample[2]), true);
+  assert.equal(isAdminAfterSalesRefunded(sample[3]), false);
+
+  const visible = filterAdminAfterSalesRequests(sample);
+  assert.deepEqual(
+    visible.map((r) => r.id),
+    ['1', '4']
+  );
+
+  const searched = filterAdminAfterSalesRequests(sample, 'MY-004');
+  assert.deepEqual(
+    searched.map((r) => r.id),
+    ['4']
+  );
+
+  const adminPage = read('src/pages/admin/AdminAfterSalesPage.jsx');
+  assert.match(adminPage, /filterAdminAfterSalesRequests/);
+  assert.equal(adminPage.includes('value="resolved_refunded"'), false);
+});
 
 test('Migration 047 routes buyer refund requests directly to admin review and notifies admins', () => {
   const sql = read('supabase/migrations/047_buyer_refund_admin_review.sql');

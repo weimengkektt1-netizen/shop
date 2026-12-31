@@ -7,6 +7,7 @@ import {
   fetchAllAfterSalesAdmin,
 } from '../../services/afterSalesService.js';
 import { downloadCSVFile } from '../../services/csvProductService.js';
+import { filterAdminAfterSalesRequests } from '../../lib/afterSalesFilters.js';
 import { PAYMENT_STATUS_LABELS } from '../../lib/constants.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 
@@ -42,24 +43,10 @@ export default function AdminAfterSalesPage() {
     load();
   }, [load]);
 
-  const filteredRequests = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return requests;
-    return requests.filter((r) => {
-      const hay = [
-        r.rma_number,
-        r.orders?.order_number,
-        r.merchants?.store_name,
-        r.profiles?.full_name,
-        r.profiles?.email,
-        r.reason,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [requests, search]);
+  const filteredRequests = useMemo(
+    () => filterAdminAfterSalesRequests(requests, search),
+    [requests, search]
+  );
 
   const handleResolve = async (r, decision) => {
     const labelMap = {
@@ -122,7 +109,7 @@ export default function AdminAfterSalesPage() {
             <Gavel className="w-5 h-5 text-brand-500" /> 退款审核与售后仲裁中心
           </h2>
           <p className="text-xs text-slate-500">
-            审核买家提交的订单退款申请与争议仲裁，核准后将自动退回买家钱包并同步冲销分账
+            专用于审核买家提交的退款申请与争议仲裁（已退款订单自动隐藏），核准后自动退回买家钱包并同步冲销分账
           </p>
         </div>
 
@@ -143,10 +130,9 @@ export default function AdminAfterSalesPage() {
             className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
           >
             <option value="disputed_admin">待管理员审核（退款/仲裁）</option>
-            <option value="all">全部售后记录</option>
+            <option value="all">全部未退款售后记录</option>
             <option value="pending_merchant">待商家处理</option>
             <option value="approved_return">商家同意退货</option>
-            <option value="resolved_refunded">已退款完成</option>
             <option value="resolved_exchanged">已同意换货</option>
             <option value="resolved_rejected">已驳回</option>
             <option value="cancelled">买家已撤销</option>
