@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { MapPin, CheckCircle2, Lock, ShieldCheck, ShieldAlert, Package, Ticket, X, Truck, Building2 } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { MapPin, CheckCircle2, Lock, ShieldCheck, ShieldAlert, Package, Ticket, X, Truck, Building2, Handshake } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
@@ -8,6 +8,11 @@ import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { fetchActivePromoPricesMap } from '../../services/promotionLoyaltyService.js';
 import { fetchBuyerAddresses, saveBuyerAddress } from '../../services/buyerService.js';
 import { placeOrderViaRpc } from '../../services/orderService.js';
+import {
+  fetchChatPriceOfferById,
+  placeNegotiatedOfferOrder,
+} from '../../services/supportService.js';
+import { calculateOfferSummary } from '../../lib/chatProductCard.js';
 import {
   fetchActiveVouchers,
   previewVoucherDiscount,
@@ -45,62 +50,172 @@ export default function CheckoutPage() {
   } = useCart();
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const offerIdParam = searchParams.get('offerId') || '';
 
-  const checkoutItems = selectedItems;
+  const [negotiatedOffer, setNegotiatedOffer] = useState(null);
+  const [loadingOffer, setLoadingOffer] = useState(Boolean(offerIdParam));
+  const [offerLoadError, setOfferLoadError] = useState('');
+
+  useEffect(() => {
+    if (!offerIdParam) {
+      setNegotiatedOffer(null);
+      setLoadingOffer(false);
+      setOfferLoadError('');
+      return;
+    }
+    if (!isSupabaseConfigured || !isAuthenticated) {
+      setLoadingOffer(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingOffer(true);
+    setOfferLoadError('');
+    fetchChatPriceOfferById(offerIdParam)
+      .then((offer) => {
+        if (cancelled) return;
+        if (!offer) {
+          setOfferLoadError('未找到该协商报价单，或您无权查看。');
+          setNegotiatedOffer(null);
+          return;
+        }
+        if (offer.status === 'ordered') {
+          setOfferLoadError('该协商报价单已完成下单，请前往「我的订单」查看。');
+        } else if (offer.status !== 'accepted') {
+          setOfferLoadError('该开价尚未达成双方一致，暂不可按协商价结账。');
+        }
+        setNegotiatedOffer(offer);
+      })
+      .catch((err) => {
+        if (!cancelled) setOfferLoadError(err.message || '加载协商报价单失败');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingOffer(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [offerIdParam, isSupabaseConfigured, isAuthenticated]);
+
+  const isNegotiatedMode = Boolean(offerIdParam);
+  const isOfferReady = Boolean(negotiatedOffer && negotiatedOffer.status === 'accepted');
+
+  const checkoutItems = useMemo(() => {
+    if (isNegotiatedMode) {
+      if (!isOfferReady) return [];
+      const unit = Number(negotiatedOffer.offered_unit_price_myr || 0);
+      return [
+        {
+          id: negotiatedOffer.id,
+          product_id: negotiatedOffer.product_id,
+          quantity: Number(negotiatedOffer.quantity || 1),
+          effective_price_myr: unit,
+          merchant_id: negotiatedOffer.merchant_id,
+          product: {
+            id: negotiatedOffer.product_id,
+            name: negotiatedOffer.variant_label_snapshot
+              ? `${negotiatedOffer.product_name_snapshot} [${negotiatedOffer.variant_label_snapshot}]`
+              : negotiatedOffer.product_name_snapshot,
+            price_myr: unit,
+            weight_grams: negotiatedOffer.products?.weight_grams || 500,
+            merchant_id: negotiatedOffer.merchant_id,
+          },
+        },
+      ];
+    }
+    return selectedItems;
+  }, [isNegotiatedMode, isOfferReady, negotiatedOffer, selectedItems]);
   const [promoPriceMap, setPromoPriceMap] = useState({});
   const [saveNewAddressToBook, setSaveNewAddressToBook] = useState(true);
 
   useEffect(() => {
+    if (isNegotiatedMode) {
+      setPromoPriceMap({});
+      return;
+    }
     const ids = [...new Set(checkoutItems.map((it) => it.product_id).filter(Boolean))];
     if (ids.length === 0) {
       setPromoPriceMap({});
       return;
     }
     fetchActivePromoPricesMap(ids).then(setPromoPriceMap).catch(() => {});
-  }, [checkoutItems]);
+  }, [checkoutItems, isNegotiatedMode]);
 
-  const enrichedCheckoutItems = useMemo(
-    () =>
-      checkoutItems.map((it) => {
-        const basePrice = Number(it.product?.price_myr || 0);
-        const promo = promoPriceMap[it.product_id];
-        const effPrice =
-          promo && Number(promo.promo_price_myr) < basePrice
-            ? Number(promo.promo_price_myr)
-            : basePrice;
-        return {
-          ...it,
-          merchant_id: it.product?.merchant_id || it.product?.merchants?.id || null,
-          merchants: it.product?.merchants || it.product?.merchant || null,
-          effective_price_myr: effPrice,
-        };
-      }),
-    [checkoutItems, promoPriceMap]
-  );
+  const enrichedCheckoutItems = useMemo(() => {
+    if (isNegotiatedMode) return checkoutItems;
+    return checkoutItems.map((it) => {
+      const basePrice = Number(it.product?.price_myr || 0);
+      const promo = promoPriceMap[it.product_id];
+      const effPrice =
+        promo && Number(promo.promo_price_myr) < basePrice
+          ? Number(promo.promo_price_myr)
+          : basePrice;
+      return {
+        ...it,
+        merchant_id: it.product?.merchant_id || it.product?.merchants?.id || null,
+        merchants: it.product?.merchants || it.product?.merchant || null,
+        effective_price_myr: effPrice,
+      };
+    });
+  }, [checkoutItems, promoPriceMap, isNegotiatedMode]);
 
-  const checkoutGroups = useMemo(
-    () =>
-      selectedGroupedByMerchant.map((g) => {
-        const groupItems = enrichedCheckoutItems.filter(
-          (it) => (it.merchant_id || 'unknown') === g.merchantId
-        );
-        const effSub = groupItems.reduce(
-          (s, it) => s + Number(it.effective_price_myr || 0) * (it.quantity || 0),
-          0
-        );
-        return { ...g, items: groupItems, subtotal: effSub };
-      }),
-    [selectedGroupedByMerchant, enrichedCheckoutItems]
-  );
+  const checkoutGroups = useMemo(() => {
+    if (isNegotiatedMode) {
+      if (!isOfferReady) return [];
+      const offerSub =
+        Math.round(
+          Number(negotiatedOffer.offered_unit_price_myr || 0) *
+            Number(negotiatedOffer.quantity || 1) *
+            100
+        ) / 100;
+      return [
+        {
+          merchantId: negotiatedOffer.merchant_id,
+          merchantName: negotiatedOffer.merchants?.store_name || '协商店铺',
+          items: enrichedCheckoutItems,
+          subtotal: offerSub,
+        },
+      ];
+    }
+    return selectedGroupedByMerchant.map((g) => {
+      const groupItems = enrichedCheckoutItems.filter(
+        (it) => (it.merchant_id || 'unknown') === g.merchantId
+      );
+      const effSub = groupItems.reduce(
+        (s, it) => s + Number(it.effective_price_myr || 0) * (it.quantity || 0),
+        0
+      );
+      return { ...g, items: groupItems, subtotal: effSub };
+    });
+  }, [isNegotiatedMode, isOfferReady, negotiatedOffer, selectedGroupedByMerchant, enrichedCheckoutItems]);
 
-  const checkoutSubtotalMYR = useMemo(
-    () =>
+  const checkoutSubtotalMYR = useMemo(() => {
+    if (isNegotiatedMode) {
+      if (!isOfferReady) return 0;
+      return (
+        Math.round(
+          Number(negotiatedOffer.offered_unit_price_myr || 0) *
+            Number(negotiatedOffer.quantity || 1) *
+            100
+        ) / 100
+      );
+    }
+    return (
       enrichedCheckoutItems.reduce(
         (s, it) => s + Number(it.effective_price_myr || 0) * (it.quantity || 0),
         0
-      ) || selectedSubtotalMYR,
-    [enrichedCheckoutItems, selectedSubtotalMYR]
-  );
+      ) || selectedSubtotalMYR
+    );
+  }, [isNegotiatedMode, isOfferReady, negotiatedOffer, enrichedCheckoutItems, selectedSubtotalMYR]);
+
+  const negotiatedOfferSummary = useMemo(() => {
+    if (!negotiatedOffer) return null;
+    return calculateOfferSummary(
+      negotiatedOffer.original_unit_price_myr,
+      negotiatedOffer.offered_unit_price_myr,
+      negotiatedOffer.quantity
+    );
+  }, [negotiatedOffer]);
 
   const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
   const [addresses, setAddresses] = useState([]);
@@ -337,7 +452,12 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (checkoutItems.length === 0) {
+    if (isNegotiatedMode) {
+      if (!isOfferReady) {
+        setError(offerLoadError || '协商报价单不可用，请返回聊天窗口查看最新状态。');
+        return;
+      }
+    } else if (checkoutItems.length === 0) {
       setError('请先在购物车勾选至少一件需要结算的商品。');
       return;
     }
@@ -373,30 +493,44 @@ export default function CheckoutPage() {
         }
       }
 
-      const result = await placeOrderViaRpc({
-        addressId: savedAddressId,
-        shippingSnapshot: {
-          recipient_name: finalAddress.recipient_name,
-          phone: finalAddress.phone,
-          address_line_1: finalAddress.address_line_1,
-          address_line_2: finalAddress.address_line_2 || '',
-          postcode: finalAddress.postcode,
-          city: finalAddress.city,
-          state: finalAddress.state,
-          country: 'Malaysia',
-        },
-        paymentMethod,
-        notes,
-        voucherCode: appliedVoucher?.code || null,
-        idempotencyKey,
-        courierCode: selectedCarrier?.code || courierCode,
-        cartItemIds:
-          selectedItems.length < items.length && selectedCartItemIds.length > 0
-            ? selectedCartItemIds
-            : null,
-      });
+      const shippingSnapshot = {
+        recipient_name: finalAddress.recipient_name,
+        phone: finalAddress.phone,
+        address_line_1: finalAddress.address_line_1,
+        address_line_2: finalAddress.address_line_2 || '',
+        postcode: finalAddress.postcode,
+        city: finalAddress.city,
+        state: finalAddress.state || '',
+        country: 'Malaysia',
+      };
 
-      await refreshCart();
+      const result = isNegotiatedMode
+        ? await placeNegotiatedOfferOrder({
+            offerId: negotiatedOffer.id,
+            addressId: savedAddressId,
+            shippingSnapshot,
+            paymentMethod,
+            notes,
+            idempotencyKey,
+            courierCode: selectedCarrier?.code || courierCode,
+          })
+        : await placeOrderViaRpc({
+            addressId: savedAddressId,
+            shippingSnapshot,
+            paymentMethod,
+            notes,
+            voucherCode: appliedVoucher?.code || null,
+            idempotencyKey,
+            courierCode: selectedCarrier?.code || courierCode,
+            cartItemIds:
+              selectedItems.length < items.length && selectedCartItemIds.length > 0
+                ? selectedCartItemIds
+                : null,
+          });
+
+      if (!isNegotiatedMode) {
+        await refreshCart();
+      }
       const needsPaymentPage =
         Boolean(result?.payment_ref) &&
         (result?.requires_payment_step ||
@@ -481,9 +615,15 @@ export default function CheckoutPage() {
       <SupabaseNoticeBanner />
 
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">{t('checkoutTitle')}</h1>
-        <p className="text-xs text-slate-500 mt-1">{t('checkoutSubtitle')}</p>
-        {items.length > checkoutItems.length && checkoutItems.length > 0 && (
+        <h1 className="text-2xl font-bold text-slate-900">
+          {isNegotiatedMode ? '协商专享价结账' : t('checkoutTitle')}
+        </h1>
+        <p className="text-xs text-slate-500 mt-1">
+          {isNegotiatedMode
+            ? '本订单已锁定您与商家在聊天中达成一致的协商单价与数量，数据库事务直接校验入账'
+            : t('checkoutSubtitle')}
+        </p>
+        {!isNegotiatedMode && items.length > checkoutItems.length && checkoutItems.length > 0 && (
           <p className="text-xs text-brand-600 font-medium mt-1">
             {t('partialCheckoutTip', {
               selected: checkoutItems.length,
@@ -492,6 +632,68 @@ export default function CheckoutPage() {
           </p>
         )}
       </div>
+
+      {isNegotiatedMode && (
+        loadingOffer ? (
+          <div className="p-4 rounded-2xl bg-white border border-slate-200 text-xs text-slate-500">
+            正在加载协商报价单详情...
+          </div>
+        ) : offerLoadError ? (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span>{offerLoadError}</span>
+            <Link
+              to="/buyer/support"
+              className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-semibold"
+            >
+              返回我的客服聊天
+            </Link>
+          </div>
+        ) : negotiatedOffer && negotiatedOfferSummary ? (
+          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-3 min-w-0">
+              {negotiatedOffer.product_image_snapshot && (
+                <img
+                  src={negotiatedOffer.product_image_snapshot}
+                  alt={negotiatedOffer.product_name_snapshot}
+                  className="w-12 h-12 rounded-xl object-cover border border-emerald-200 shrink-0"
+                />
+              )}
+              <div className="min-w-0">
+                <div className="font-bold text-emerald-900 flex items-center gap-1.5">
+                  <Handshake className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="truncate">{negotiatedOffer.product_name_snapshot}</span>
+                </div>
+                <div className="text-emerald-800 mt-0.5">
+                  协商价：
+                  <span className="line-through text-emerald-700/60 mr-1.5">
+                    {formatMYR(negotiatedOfferSummary.originalUnit)}
+                  </span>
+                  <strong className="text-brand-600 text-sm">
+                    {formatMYR(negotiatedOfferSummary.offeredUnit)}
+                  </strong>
+                  {' × '}
+                  <strong>{negotiatedOfferSummary.quantity} 件</strong>
+                  {negotiatedOfferSummary.discountFoldLabel && (
+                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">
+                      {negotiatedOfferSummary.discountFoldLabel}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="font-extrabold text-emerald-900 text-base">
+                {formatMYR(negotiatedOfferSummary.offeredTotal)}
+              </div>
+              {negotiatedOfferSummary.savingsTotal > 0 && (
+                <div className="text-[11px] text-emerald-700 font-semibold">
+                  共省 {formatMYR(negotiatedOfferSummary.savingsTotal)}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : null
+      )}
 
       {!isAuthenticated && isSupabaseConfigured && (
         <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -706,7 +908,8 @@ export default function CheckoutPage() {
             </div>
           )}
 
-          {/* Vouchers */}
+          {/* Vouchers (disabled on custom negotiated offers) */}
+          {!isNegotiatedMode && (
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-3">
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Ticket className="w-4 h-4 text-brand-500" />
@@ -766,6 +969,7 @@ export default function CheckoutPage() {
               </div>
             )}
           </div>
+          )}
 
           {/* Payment Method */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-card space-y-3">

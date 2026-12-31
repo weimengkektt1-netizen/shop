@@ -253,3 +253,130 @@ export async function markIncomingMessagesRead(
   const { error } = await query;
   if (error) throw error;
 }
+
+export async function fetchMerchantStoreProductsForChat(merchantId) {
+  if (!merchantId) return [];
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('products')
+    .select(
+      `
+      id,
+      name,
+      slug,
+      sku,
+      price_myr,
+      stock_qty,
+      weight_grams,
+      status,
+      product_images ( image_url, is_primary, sort_order ),
+      product_variants ( id, option_name, option_value, price_myr, stock_qty, image_url, is_active )
+    `
+    )
+    .eq('merchant_id', merchantId)
+    .eq('status', 'active')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data || []).map((p) => {
+    const sortedImages = [...(p.product_images || [])].sort(
+      (a, b) => Number(b.is_primary) - Number(a.is_primary) || (a.sort_order || 0) - (b.sort_order || 0)
+    );
+    const activeVariants = (p.product_variants || []).filter((v) => v.is_active !== false);
+    return {
+      ...p,
+      primary_image: sortedImages[0]?.image_url || '',
+      active_variants: activeVariants,
+    };
+  });
+}
+
+export async function fetchConversationPriceOffers(conversationId) {
+  if (!conversationId) return [];
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('chat_price_offers')
+    .select('*')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchChatPriceOfferById(offerId) {
+  if (!offerId) return null;
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client
+    .from('chat_price_offers')
+    .select(
+      `
+      *,
+      merchants:merchant_id ( id, store_name, slug, status ),
+      products:product_id ( id, name, slug, price_myr, stock_qty, weight_grams, status )
+    `
+    )
+    .eq('id', offerId)
+    .maybeSingle();
+  if (error) throw error;
+  return data || null;
+}
+
+export async function createChatPriceOffer({
+  conversationId,
+  productId,
+  variantId = null,
+  quantity = 1,
+  offeredUnitPriceMYR,
+  note = '',
+  asMerchant = false,
+}) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('create_chat_price_offer', {
+    p_conversation_id: conversationId,
+    p_product_id: productId,
+    p_variant_id: variantId || null,
+    p_quantity: Math.floor(Number(quantity)),
+    p_offered_unit_price_myr: Number(offeredUnitPriceMYR),
+    p_note: String(note || '').trim(),
+    p_as_merchant: Boolean(asMerchant),
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function respondChatPriceOffer({
+  offerId,
+  action,
+  asMerchant = false,
+}) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('respond_chat_price_offer', {
+    p_offer_id: offerId,
+    p_action: action,
+    p_as_merchant: Boolean(asMerchant),
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function placeNegotiatedOfferOrder({
+  offerId,
+  addressId = null,
+  shippingSnapshot,
+  paymentMethod = 'fpx',
+  notes = '',
+  idempotencyKey = null,
+  courierCode = 'poslaju',
+}) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('place_negotiated_offer_order', {
+    p_offer_id: offerId,
+    p_address_id: addressId,
+    p_shipping_snapshot: shippingSnapshot,
+    p_payment_method: paymentMethod,
+    p_notes: notes,
+    p_idempotency_key: idempotencyKey,
+    p_courier_code: courierCode,
+  });
+  if (error) throw error;
+  return data;
+}

@@ -1,19 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Send, Plus, MessageCircle, ImagePlus, Store, RefreshCw, CheckCircle2 } from 'lucide-react';
+import {
+  Send,
+  Plus,
+  MessageCircle,
+  ImagePlus,
+  Store,
+  RefreshCw,
+  CheckCircle2,
+  Handshake,
+} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { supabase } from '../../lib/supabase.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
 import { formatDateTimeMY } from '../../lib/formatters.js';
-import { formatChatPreview } from '../../lib/chatProductCard.js';
+import {
+  buildProductInquiryMessage,
+  formatChatPreview,
+} from '../../lib/chatProductCard.js';
 import ChatMessageBody from './ChatMessageBody.jsx';
+import StoreCatalogOfferModal from './StoreCatalogOfferModal.jsx';
 import {
   CONVERSATION_TYPE_LABELS,
   SUPPORT_STATUS_LABELS,
+  createChatPriceOffer,
   createSupportConversation,
   fetchConversationMessages,
+  fetchConversationPriceOffers,
   fetchMyConversations,
   markIncomingMessagesRead,
+  respondChatPriceOffer,
   sendSupportMessage,
   updateConversationStatus,
   uploadSupportAttachment,
@@ -50,6 +66,16 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [offersById, setOffersById] = useState({});
+  const [busyOfferId, setBusyOfferId] = useState(null);
+  const [offerModalState, setOfferModalState] = useState({
+    open: false,
+    mode: 'catalog',
+    productId: '',
+    variantId: '',
+    quantity: '',
+    price: '',
+  });
   const bottomRef = useRef(null);
   const replyInputRef = useRef(null);
   const selectedIdRef = useRef(selectedId);
@@ -139,8 +165,16 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
     async (convId) => {
       if (!convId || !user?.id) return;
       try {
-        const list = await fetchConversationMessages(convId);
+        const [list, offers] = await Promise.all([
+          fetchConversationMessages(convId),
+          fetchConversationPriceOffers(convId).catch(() => []),
+        ]);
         setMessages(list);
+        const map = {};
+        (offers || []).forEach((o) => {
+          map[o.id] = o;
+        });
+        setOffersById(map);
         await markIncomingMessagesRead(convId, false, user.id);
         setConversations((prev) =>
           prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
@@ -178,6 +212,16 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
             loadMessages(selectedIdRef.current);
           }
           loadConversations();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'chat_price_offers' },
+        (payload) => {
+          const convId = payload.new?.conversation_id || payload.old?.conversation_id;
+          if (selectedIdRef.current && convId === selectedIdRef.current) {
+            loadMessages(selectedIdRef.current);
+          }
         }
       )
       .subscribe();
@@ -289,6 +333,96 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
   };
 
   const activeConv = conversations.find((c) => c.id === selectedId);
+  const canNegotiateInConv = Boolean(
+    activeConv &&
+      activeConv.conversation_type === 'buyer_merchant' &&
+      activeConv.merchant_id &&
+      activeConv.status !== 'closed' &&
+      (roleMode === 'buyer' || roleMode === 'merchant')
+  );
+  const negotiationViewerSide = canNegotiateInConv
+    ? roleMode === 'merchant'
+      ? 'merchant'
+      : 'buyer'
+    : null;
+
+  const handleSendStoreProductInquiry = async (productPayload, customIntro) => {
+    if (!selectedId || !user?.id) return;
+    const body = buildProductInquiryMessage(
+      productPayload,
+      customIntro || '你好，我想询问这款商品，如果买多一点有折扣吗？'
+    );
+    await sendSupportMessage(selectedId, user.id, body);
+    await loadMessages(selectedId);
+    await loadConversations();
+  };
+
+  const handleCreateOffer = async ({
+    productId,
+    variantId,
+    quantity,
+    offeredUnitPriceMYR,
+    note,
+  }) => {
+    if (!selectedId) return;
+    await createChatPriceOffer({
+      conversationId: selectedId,
+      productId,
+      variantId,
+      quantity,
+      offeredUnitPriceMYR,
+      note,
+      asMerchant: roleMode === 'merchant',
+    });
+    await loadMessages(selectedId);
+    await loadConversations();
+  };
+
+  const handleRespondOffer = async (offerPayload, action) => {
+    const confirmMap = {
+      accept: `确认同意该开价（${offerPayload.quantity}件 × RM ${Number(offerPayload.offered_unit_price_myr).toFixed(2)}）？同意后买家即可按此价格下单。`,
+      reject: '确认拒绝该开价？双方仍可继续协商或重新发起开价。',
+      cancel: '确认撤回您发起的该笔开价？',
+    };
+    if (!window.confirm(confirmMap[action] || '确认执行操作？')) return;
+    setBusyOfferId(offerPayload.id);
+    setError('');
+    try {
+      await respondChatPriceOffer({
+        offerId: offerPayload.id,
+        action,
+        asMerchant: roleMode === 'merchant',
+      });
+      await loadMessages(selectedId);
+      await loadConversations();
+    } catch (err) {
+      setError(err.message || '处理开价失败');
+    } finally {
+      setBusyOfferId(null);
+    }
+  };
+
+  const handleCounterOffer = (offerPayload) => {
+    setOfferModalState({
+      open: true,
+      mode: 'offer',
+      productId: offerPayload.product_id || '',
+      variantId: offerPayload.variant_id || '',
+      quantity: offerPayload.quantity || 10,
+      price: offerPayload.offered_unit_price_myr || '',
+    });
+  };
+
+  const handleOfferFromProductCard = (card) => {
+    setOfferModalState({
+      open: true,
+      mode: 'offer',
+      productId: card.id || '',
+      variantId: '',
+      quantity: 10,
+      price: card.price_myr ? (Math.round(Number(card.price_myr) * 0.9 * 100) / 100).toFixed(2) : '',
+    });
+  };
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-card">
@@ -549,7 +683,16 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                             : 'bg-slate-100 text-slate-800 rounded-bl-sm'
                         }`}
                       >
-                        <ChatMessageBody body={m.body} darkBubble={mine} />
+                        <ChatMessageBody
+                          body={m.body}
+                          darkBubble={mine}
+                          offersById={offersById}
+                          viewerSide={negotiationViewerSide}
+                          onRespondOffer={canNegotiateInConv ? handleRespondOffer : null}
+                          onCounterOffer={canNegotiateInConv ? handleCounterOffer : null}
+                          onOfferProductCard={canNegotiateInConv ? handleOfferFromProductCard : null}
+                          busyOfferId={busyOfferId}
+                        />
                         {m.attachment_url && (
                           <a href={m.attachment_url} target="_blank" rel="noreferrer" className="block">
                             <img
@@ -591,6 +734,43 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                       </button>
                     </div>
                   )}
+                  {canNegotiateInConv && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOfferModalState({
+                            open: true,
+                            mode: 'catalog',
+                            productId: '',
+                            variantId: '',
+                            quantity: '',
+                            price: '',
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold"
+                      >
+                        <Store className="w-3.5 h-3.5 text-brand-500" /> 店铺商品
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOfferModalState({
+                            open: true,
+                            mode: 'offer',
+                            productId: '',
+                            variantId: '',
+                            quantity: '10',
+                            price: '',
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 text-[11px] font-semibold"
+                      >
+                        <Handshake className="w-3.5 h-3.5" />
+                        {roleMode === 'buyer' ? '向商家开价' : '给买家报价'}
+                      </button>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2">
                     <label className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer text-slate-600">
                       <ImagePlus className="w-4 h-4" />
@@ -624,6 +804,21 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
           )}
         </div>
       </div>
+
+      <StoreCatalogOfferModal
+        open={offerModalState.open}
+        onClose={() => setOfferModalState((prev) => ({ ...prev, open: false }))}
+        merchantId={activeConv?.merchant_id || ''}
+        storeName={activeConv?.merchants?.store_name || '当前店铺'}
+        viewerSide={negotiationViewerSide || 'buyer'}
+        initialMode={offerModalState.mode}
+        initialProductId={offerModalState.productId}
+        initialVariantId={offerModalState.variantId}
+        initialQuantity={offerModalState.quantity}
+        initialPrice={offerModalState.price}
+        onSendProductInquiry={handleSendStoreProductInquiry}
+        onSubmitOffer={handleCreateOffer}
+      />
     </div>
   );
 }

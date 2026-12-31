@@ -3,7 +3,19 @@ import { formatMYR } from './formatters.js';
 export const PRODUCT_CARD_PREFIX = '[[PRODUCT_CARD:';
 export const PRODUCT_CARD_SUFFIX = ']]';
 
+export const OFFER_CARD_PREFIX = '[[OFFER_CARD:';
+export const OFFER_CARD_SUFFIX = ']]';
+
 const CARD_PATTERN = /\[\[PRODUCT_CARD:(\{[\s\S]*?\})\]\]/;
+const OFFER_CARD_PATTERN = /\[\[OFFER_CARD:(\{[\s\S]*?\})\]\]/;
+
+export const OFFER_STATUS_LABELS = {
+  pending: '待对方确认',
+  accepted: '双方已同意',
+  rejected: '已拒绝',
+  cancelled: '已撤回',
+  ordered: '已下单生效',
+};
 
 export function sanitizeCardUrl(url) {
   const raw = String(url || '').trim();
@@ -12,6 +24,38 @@ export function sanitizeCardUrl(url) {
     return raw;
   }
   return '';
+}
+
+export function calculateOfferSummary(originalPrice, offeredPrice, quantity) {
+  const originalUnit = Math.max(0, Number(originalPrice) || 0);
+  const offeredUnit = Math.max(0, Number(offeredPrice) || 0);
+  const qty = Math.max(1, Math.floor(Number(quantity) || 1));
+  const originalTotal = Math.round(originalUnit * qty * 100) / 100;
+  const offeredTotal = Math.round(offeredUnit * qty * 100) / 100;
+  const savingsTotal = Math.round((originalTotal - offeredTotal) * 100) / 100;
+  const discountPct =
+    originalUnit > 0 && offeredUnit < originalUnit
+      ? Math.round(((originalUnit - offeredUnit) / originalUnit) * 100)
+      : 0;
+  const foldRaw =
+    originalUnit > 0 && offeredUnit > 0 && offeredUnit < originalUnit
+      ? Math.round((offeredUnit / originalUnit) * 100) / 10
+      : null;
+  const discountFoldLabel =
+    foldRaw != null && foldRaw > 0 && foldRaw < 10
+      ? `${Number.isInteger(foldRaw) ? foldRaw : foldRaw.toFixed(1)}折`
+      : '';
+
+  return {
+    originalUnit,
+    offeredUnit,
+    quantity: qty,
+    originalTotal,
+    offeredTotal,
+    savingsTotal,
+    discountPct,
+    discountFoldLabel,
+  };
 }
 
 export function buildProductInquiryMessage(
@@ -76,7 +120,6 @@ export function parseProductCardMessage(body) {
     return { card: null, text: raw };
   }
 
-  // Extract the trailing buyer inquiry message after " — " when auto-generated
   const dashIdx = stripped.indexOf(' — ');
   const displayText =
     stripped.startsWith('【询问产品】') && dashIdx >= 0
@@ -86,15 +129,58 @@ export function parseProductCardMessage(body) {
   return { card, text: displayText };
 }
 
+export function parseOfferCardMessage(body) {
+  const raw = String(body || '');
+  const match = raw.match(OFFER_CARD_PATTERN);
+  if (!match) {
+    return { offerCard: null, text: raw };
+  }
+
+  let offerCard = null;
+  try {
+    const parsed = JSON.parse(match[1]);
+    if (parsed && typeof parsed === 'object' && parsed.offer_id && parsed.name) {
+      offerCard = {
+        offer_id: String(parsed.offer_id || ''),
+        product_id: String(parsed.product_id || ''),
+        variant_id: parsed.variant_id ? String(parsed.variant_id) : null,
+        slug: String(parsed.slug || parsed.product_id || ''),
+        name: String(parsed.name || ''),
+        variant: String(parsed.variant || ''),
+        image_url: sanitizeCardUrl(parsed.image_url),
+        proposer_side: parsed.proposer_side === 'merchant' ? 'merchant' : 'buyer',
+        original_unit_price_myr: Number(parsed.original_unit_price_myr || 0),
+        offered_unit_price_myr: Number(parsed.offered_unit_price_myr || 0),
+        quantity: Math.max(1, Math.floor(Number(parsed.quantity || 1))),
+        total_myr: Number(parsed.total_myr || 0),
+        note: String(parsed.note || ''),
+      };
+    }
+  } catch {
+    offerCard = null;
+  }
+
+  if (!offerCard) {
+    return { offerCard: null, text: raw };
+  }
+
+  const stripped = raw.replace(OFFER_CARD_PATTERN, '').trim();
+  const dashIdx = stripped.indexOf(' — ');
+  const displayText =
+    (stripped.startsWith('【买家开价】') || stripped.startsWith('【商家报价】')) && dashIdx >= 0
+      ? stripped.slice(dashIdx + 3).trim()
+      : offerCard.note || '';
+
+  return { offerCard, text: displayText };
+}
+
 export function formatChatPreview(preview) {
   const raw = String(preview || '');
-  const idx = raw.indexOf(PRODUCT_CARD_PREFIX);
-  if (idx >= 0) {
-    return raw.slice(0, idx).trim();
-  }
-  const partialIdx = raw.indexOf('[[PRODUCT_CARD');
-  if (partialIdx >= 0) {
-    return raw.slice(0, partialIdx).trim();
+  for (const marker of [PRODUCT_CARD_PREFIX, '[[PRODUCT_CARD', OFFER_CARD_PREFIX, '[[OFFER_CARD']) {
+    const idx = raw.indexOf(marker);
+    if (idx >= 0) {
+      return raw.slice(0, idx).trim();
+    }
   }
   return raw;
 }

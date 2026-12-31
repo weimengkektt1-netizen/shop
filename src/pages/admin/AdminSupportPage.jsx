@@ -9,23 +9,32 @@ import {
   Mail,
   Phone,
   ImagePlus,
+  Store,
+  Handshake,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { supabase } from '../../lib/supabase.js';
 import {
   CONVERSATION_TYPE_LABELS,
   SUPPORT_STATUS_LABELS,
+  createChatPriceOffer,
   fetchAllSupportConversationsAdmin,
   fetchConversationMessages,
+  fetchConversationPriceOffers,
   markIncomingMessagesRead,
+  respondChatPriceOffer,
   sendSupportMessage,
   updateConversationStatus,
   uploadSupportAttachment,
 } from '../../services/supportService.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
 import { formatDateTimeMY } from '../../lib/formatters.js';
-import { formatChatPreview } from '../../lib/chatProductCard.js';
+import {
+  buildProductInquiryMessage,
+  formatChatPreview,
+} from '../../lib/chatProductCard.js';
 import ChatMessageBody from '../../components/support/ChatMessageBody.jsx';
+import StoreCatalogOfferModal from '../../components/support/StoreCatalogOfferModal.jsx';
 
 const STATUS_STYLE = {
   open: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -48,6 +57,16 @@ export default function AdminSupportPage() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [offersById, setOffersById] = useState({});
+  const [busyOfferId, setBusyOfferId] = useState(null);
+  const [offerModalState, setOfferModalState] = useState({
+    open: false,
+    mode: 'catalog',
+    productId: '',
+    variantId: '',
+    quantity: '',
+    price: '',
+  });
   const bottomRef = useRef(null);
   const selectedIdRef = useRef(selectedId);
 
@@ -70,8 +89,16 @@ export default function AdminSupportPage() {
   const loadMessages = useCallback(async (convId) => {
     if (!convId) return;
     try {
-      const list = await fetchConversationMessages(convId);
+      const [list, offers] = await Promise.all([
+        fetchConversationMessages(convId),
+        fetchConversationPriceOffers(convId).catch(() => []),
+      ]);
       setMessages(list);
+      const map = {};
+      (offers || []).forEach((o) => {
+        map[o.id] = o;
+      });
+      setOffersById(map);
       await markIncomingMessagesRead(convId, true);
       setConversations((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
@@ -117,6 +144,16 @@ export default function AdminSupportPage() {
           loadConversations();
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'chat_price_offers' },
+        (payload) => {
+          const convId = payload.new?.conversation_id || payload.old?.conversation_id;
+          if (selectedIdRef.current && convId === selectedIdRef.current) {
+            loadMessages(selectedIdRef.current);
+          }
+        }
+      )
       .subscribe();
 
     return () => {
@@ -150,6 +187,96 @@ export default function AdminSupportPage() {
   }, [conversations, statusFilter, channelFilter, search]);
 
   const activeConv = conversations.find((c) => c.id === selectedId);
+  const canNegotiateAsMerchant = Boolean(
+    activeConv &&
+      activeConv.conversation_type === 'buyer_merchant' &&
+      activeConv.merchant_id &&
+      activeConv.status !== 'closed'
+  );
+
+  const handleSendStoreProductInquiry = async (productPayload, customIntro) => {
+    if (!selectedId || !user?.id) return;
+    const body = buildProductInquiryMessage(
+      productPayload,
+      customIntro || '您好，欢迎了解这款商品，批量采购可协商专属优惠价。'
+    );
+    await sendSupportMessage(
+      selectedId,
+      user.id,
+      body,
+      null,
+      replyAsMerchant ? { senderRole: 'merchant' } : {}
+    );
+    await loadMessages(selectedId);
+    await loadConversations();
+  };
+
+  const handleCreateOffer = async ({
+    productId,
+    variantId,
+    quantity,
+    offeredUnitPriceMYR,
+    note,
+  }) => {
+    if (!selectedId) return;
+    await createChatPriceOffer({
+      conversationId: selectedId,
+      productId,
+      variantId,
+      quantity,
+      offeredUnitPriceMYR,
+      note,
+      asMerchant: replyAsMerchant,
+    });
+    await loadMessages(selectedId);
+    await loadConversations();
+  };
+
+  const handleRespondOffer = async (offerPayload, action) => {
+    const confirmMap = {
+      accept: `确认代商家同意该开价（${offerPayload.quantity}件 × RM ${Number(offerPayload.offered_unit_price_myr).toFixed(2)}）？`,
+      reject: '确认代商家拒绝该开价？',
+      cancel: '确认撤回该笔报价？',
+    };
+    if (!window.confirm(confirmMap[action] || '确认执行操作？')) return;
+    setBusyOfferId(offerPayload.id);
+    setError('');
+    try {
+      await respondChatPriceOffer({
+        offerId: offerPayload.id,
+        action,
+        asMerchant: replyAsMerchant,
+      });
+      await loadMessages(selectedId);
+      await loadConversations();
+    } catch (err) {
+      setError(err.message || '处理开价失败');
+    } finally {
+      setBusyOfferId(null);
+    }
+  };
+
+  const handleCounterOffer = (offerPayload) => {
+    setOfferModalState({
+      open: true,
+      mode: 'offer',
+      productId: offerPayload.product_id || '',
+      variantId: offerPayload.variant_id || '',
+      quantity: offerPayload.quantity || 10,
+      price: offerPayload.offered_unit_price_myr || '',
+    });
+  };
+
+  const handleOfferFromProductCard = (card) => {
+    setOfferModalState({
+      open: true,
+      mode: 'offer',
+      productId: card.id || '',
+      variantId: '',
+      quantity: 10,
+      price: card.price_myr ? (Math.round(Number(card.price_myr) * 0.9 * 100) / 100).toFixed(2) : '',
+    });
+  };
 
   const handleUploadImage = async (e) => {
     const file = e.target.files?.[0];
@@ -425,7 +552,16 @@ export default function AdminSupportPage() {
                             : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'
                         }`}
                       >
-                        <ChatMessageBody body={m.body} darkBubble={isAdmin} />
+                        <ChatMessageBody
+                          body={m.body}
+                          darkBubble={isAdmin}
+                          offersById={offersById}
+                          viewerSide={canNegotiateAsMerchant ? 'merchant' : null}
+                          onRespondOffer={canNegotiateAsMerchant ? handleRespondOffer : null}
+                          onCounterOffer={canNegotiateAsMerchant ? handleCounterOffer : null}
+                          onOfferProductCard={canNegotiateAsMerchant ? handleOfferFromProductCard : null}
+                          busyOfferId={busyOfferId}
+                        />
                         {m.attachment_url && (
                           <a href={m.attachment_url} target="_blank" rel="noreferrer" className="block">
                             <img
@@ -448,17 +584,55 @@ export default function AdminSupportPage() {
                 className="p-4 border-t border-slate-200 bg-white space-y-2"
               >
                 {activeConv.conversation_type === 'buyer_merchant' && (
-                  <label className="inline-flex items-center gap-2 text-xs text-brand-700 bg-brand-50 border border-brand-200 px-3 py-1.5 rounded-xl cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={replyAsMerchant}
-                      onChange={(e) => setReplyAsMerchant(e.target.checked)}
-                      className="rounded text-brand-600"
-                    />
-                    <span className="font-semibold">
-                      以商家「{activeConv.merchants?.store_name || '当前店铺'}」身份代回复买家问答
-                    </span>
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-xs text-brand-700 bg-brand-50 border border-brand-200 px-3 py-1.5 rounded-xl cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={replyAsMerchant}
+                        onChange={(e) => setReplyAsMerchant(e.target.checked)}
+                        className="rounded text-brand-600"
+                      />
+                      <span className="font-semibold">
+                        以商家「{activeConv.merchants?.store_name || '当前店铺'}」身份代回复买家问答
+                      </span>
+                    </label>
+                    {canNegotiateAsMerchant && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOfferModalState({
+                              open: true,
+                              mode: 'catalog',
+                              productId: '',
+                              variantId: '',
+                              quantity: '',
+                              price: '',
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold"
+                        >
+                          <Store className="w-3.5 h-3.5 text-brand-500" /> 店铺商品
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOfferModalState({
+                              open: true,
+                              mode: 'offer',
+                              productId: '',
+                              variantId: '',
+                              quantity: '10',
+                              price: '',
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 text-[11px] font-semibold"
+                        >
+                          <Handshake className="w-3.5 h-3.5" /> 代商家报价
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
                 {attachmentUrl && (
                   <div className="flex items-center gap-2 text-xs text-slate-600">
@@ -514,6 +688,21 @@ export default function AdminSupportPage() {
           )}
         </div>
       </div>
+
+      <StoreCatalogOfferModal
+        open={offerModalState.open}
+        onClose={() => setOfferModalState((prev) => ({ ...prev, open: false }))}
+        merchantId={activeConv?.merchant_id || ''}
+        storeName={activeConv?.merchants?.store_name || '当前店铺'}
+        viewerSide="merchant"
+        initialMode={offerModalState.mode}
+        initialProductId={offerModalState.productId}
+        initialVariantId={offerModalState.variantId}
+        initialQuantity={offerModalState.quantity}
+        initialPrice={offerModalState.price}
+        onSendProductInquiry={handleSendStoreProductInquiry}
+        onSubmitOffer={handleCreateOffer}
+      />
     </div>
   );
 }
