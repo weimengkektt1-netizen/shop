@@ -1,6 +1,9 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
 import { slugify } from '../lib/formatters.js';
 import { validateMediaUpload } from '../lib/uploadValidation.js';
+import { sanitizeMerchantOrderShipping } from '../lib/merchantOrderPrivacy.js';
+
+export { sanitizeMerchantOrderShipping };
 
 export async function fetchMerchantDashboardStats(merchantId) {
   const client = assertSupabaseConfigured();
@@ -265,17 +268,6 @@ export async function updateMerchantProductStock(merchantId, productId, stockQty
     .eq('id', productId)
     .eq('merchant_id', merchantId);
   if (error) throw error;
-}
-
-export function sanitizeMerchantOrderShipping(order) {
-  if (!order) return order;
-  const recipientName = String(order.shipping_snapshot?.recipient_name || '').trim();
-  return {
-    ...order,
-    shipping_snapshot: {
-      recipient_name: recipientName,
-    },
-  };
 }
 
 export async function fetchMerchantOrders(merchantId) {

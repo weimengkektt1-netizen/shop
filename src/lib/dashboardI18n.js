@@ -215,10 +215,10 @@ export const EXACT_PHRASES = {
  * Sorted longest-first at module initialization so specific compound terms always win.
  */
 const RAW_PHRASES = [
-  ['买家联系方式与收货地址已受平台隐私保护（仅平台管理员可见）', 'Buyer contact & address are protected (Admin only)', 'Maklumat hubungan & alamat pembeli dilindungi (Admin sahaja)'],
-  ['当前页面为只读模式：商家仅可查看订单、买家姓名与物流进度，买家联系方式与收货地址已受平台隐私保护；订单状态与物流单号由平台管理员统一处理。', 'Read-only view: merchants can inspect orders, buyer names & logistics progress. Buyer contact & address are hidden; order status & tracking are updated by platform admins.', 'Mod baca sahaja: peniaga hanya boleh melihat pesanan, nama pembeli & logistik. Hubungan pembeli dilindungi; status dikemas kini oleh admin.'],
+  ['买家联系方式（手机号/邮箱）已受平台隐私保护（仅平台管理员可见）', 'Buyer contact info (phone/email) is protected (Admin only)', 'Maklumat hubungan pembeli (telefon/emel) dilindungi (Admin sahaja)'],
+  ['当前页面为只读模式：商家可查看订单、买家姓名、收货地址与物流进度，买家联系方式（手机号/邮箱）已受平台隐私保护；订单状态与物流单号由平台管理员统一处理。', 'Read-only view: merchants can inspect orders, buyer names, shipping addresses & logistics progress. Buyer contact info (phone/email) is hidden; order status & tracking are updated by platform admins.', 'Mod baca sahaja: peniaga boleh melihat pesanan, nama pembeli, alamat penghantaran & logistik. Maklumat hubungan pembeli dilindungi; status dikemas kini oleh admin.'],
   ['物流单号尚未录入（由平台管理员审核发货后自动同步显示）', 'Tracking number not yet entered (synced automatically once admin ships)', 'Nombor penjejakan belum dimasukkan (disegerakkan selepas admin menghantar)'],
-  ['为保护买家隐私，买家联系方式与详细收货地址仅由平台管理员可见。', 'For buyer privacy, contact details and full address are visible to platform admins only.', 'Demi privasi pembeli, maklumat hubungan dan alamat penuh hanya dilihat oleh admin.'],
+  ['为保护买家隐私，买家联系方式（手机号/邮箱）仅由平台管理员可见。', 'For buyer privacy, buyer contact info (phone/email) is visible to platform admins only.', 'Demi privasi pembeli, maklumat hubungan pembeli (telefon/emel) hanya dilihat oleh admin.'],
   ['查看主商品及各规格 SKU 现货库存；支持修改本店商品与规格售价（仅限改价，库存仅通过选品库采购补充）', 'Inspect product & SKU variant stock; edit selling prices only (stock is replenished via Sourcing Catalog).', 'Semak stok produk & varian SKU; hanya harga jualan boleh diubah (stok ditambah melalui Katalog Sumber).'],
   ['仅统计真实访客浏览、真实加购与实际订单成交转化率', 'Tracks real visitor views, cart additions, and actual order conversion rates', 'Menjejak tontonan pelawat sebenar, tambah troli dan kadar penukaran pesanan'],
   ['在线申请钱包充值、实时查看收支账单并支持余额快捷下单或银行卡提现', 'Request wallet top-ups, view statements, pay with balance, or withdraw to bank', 'Mohon tambah nilai dompet, lihat penyata, bayar dengan baki atau keluarkan ke bank'],

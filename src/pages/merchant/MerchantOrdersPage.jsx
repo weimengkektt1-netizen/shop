@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Truck, Search, Download, Printer, ExternalLink, X, Lock } from 'lucide-react';
+import { Truck, Search, Download, Printer, ExternalLink, X, Lock, MapPin } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { fetchMerchantOrders } from '../../services/merchantService.js';
+import { formatMerchantShippingAddress } from '../../lib/merchantOrderPrivacy.js';
 import { downloadCSVFile } from '../../services/csvProductService.js';
 import {
   buildCarrierTrackingUrl,
@@ -81,6 +82,7 @@ export default function MerchantOrdersPage() {
     return (
       o.order_number?.toLowerCase().includes(q) ||
       o.shipping_snapshot?.recipient_name?.toLowerCase().includes(q) ||
+      formatMerchantShippingAddress(o.shipping_snapshot).toLowerCase().includes(q) ||
       o.tracking_number?.toLowerCase().includes(q)
     );
   });
@@ -94,6 +96,7 @@ export default function MerchantOrdersPage() {
       '支付状态',
       '商品明细',
       '买家姓名',
+      '收货地址',
       '物流公司',
       '运单号',
       '订单总额(RM)',
@@ -113,6 +116,7 @@ export default function MerchantOrdersPage() {
         PAYMENT_STATUS_LABELS[o.payment_status] || o.payment_status,
         itemsSummary,
         s.recipient_name || '',
+        formatMerchantShippingAddress(s),
         o.courier_name || '',
         o.tracking_number || '',
         Number(o.total_myr || 0).toFixed(2),
@@ -143,7 +147,7 @@ export default function MerchantOrdersPage() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="搜索订单号/买家姓名/运单..."
+              placeholder="搜索订单号/买家姓名/地址/运单..."
               className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs"
             />
           </div>
@@ -162,7 +166,7 @@ export default function MerchantOrdersPage() {
       <div className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
         <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
         <span>
-          当前页面为只读模式：商家仅可查看订单、买家姓名与物流进度，买家联系方式与收货地址已受平台隐私保护；订单状态与物流单号由平台管理员统一处理。
+          当前页面为只读模式：商家可查看订单、买家姓名、收货地址与物流进度，买家联系方式（手机号/邮箱）已受平台隐私保护；订单状态与物流单号由平台管理员统一处理。
         </span>
       </div>
 
@@ -224,6 +228,7 @@ export default function MerchantOrdersPage() {
         <div className="space-y-4">
           {visibleOrders.map((order) => {
             const ship = order.shipping_snapshot || {};
+            const formattedAddress = formatMerchantShippingAddress(ship);
             const matchedCarrier = carriers.find(
               (c) => c.code === order.courier_code || c.name === order.courier_name
             );
@@ -255,6 +260,17 @@ export default function MerchantOrdersPage() {
                       <Printer className="w-3.5 h-3.5" /> 发货单
                     </button>
                     <StatusBadge value={order.order_status} type="order" />
+                  </div>
+                </div>
+
+                {/* Buyer Shipping Address (Contact info stays hidden) */}
+                <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700 flex items-start gap-2">
+                  <MapPin className="w-3.5 h-3.5 text-brand-500 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <span className="font-semibold text-slate-800">收货地址：</span>
+                    <span className="break-words">
+                      {formattedAddress || '暂无收货地址信息'}
+                    </span>
                   </div>
                 </div>
 
@@ -387,7 +403,7 @@ export default function MerchantOrdersPage() {
 
                 <div className="pt-2 border-t border-slate-100 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
                   <span className="text-slate-400">
-                    买家联系方式与收货地址已受平台隐私保护（仅平台管理员可见）
+                    买家联系方式（手机号/邮箱）已受平台隐私保护（仅平台管理员可见）
                   </span>
                   <span className="font-bold text-brand-600 text-sm">
                     总额：{formatMYR(order.total_myr)}
@@ -432,12 +448,16 @@ export default function MerchantOrdersPage() {
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-0.5">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                 <div className="font-bold text-slate-900">
                   买家姓名：{slipOrder.shipping_snapshot?.recipient_name || '买家'}
                 </div>
-                <div className="text-slate-500">
-                  为保护买家隐私，买家联系方式与详细收货地址仅由平台管理员可见。
+                <div className="text-slate-700 break-words">
+                  收货地址：
+                  {formatMerchantShippingAddress(slipOrder.shipping_snapshot) || '暂无收货地址信息'}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  为保护买家隐私，买家联系方式（手机号/邮箱）仅由平台管理员可见。
                 </div>
               </div>
 
