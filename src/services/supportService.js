@@ -328,6 +328,8 @@ export async function createChatPriceOffer({
   offeredUnitPriceMYR,
   note = '',
   asMerchant = false,
+  addressId = null,
+  shippingSnapshot = {},
 }) {
   const client = assertSupabaseConfigured();
   const { data, error } = await client.rpc('create_chat_price_offer', {
@@ -338,6 +340,23 @@ export async function createChatPriceOffer({
     p_offered_unit_price_myr: Number(offeredUnitPriceMYR),
     p_note: String(note || '').trim(),
     p_as_merchant: Boolean(asMerchant),
+    p_address_id: addressId || null,
+    p_shipping_snapshot: shippingSnapshot || {},
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function buyerPayAndFreezeOffer({
+  offerId,
+  addressId = null,
+  shippingSnapshot = {},
+}) {
+  const client = assertSupabaseConfigured();
+  const { data, error } = await client.rpc('buyer_pay_and_freeze_offer', {
+    p_offer_id: offerId,
+    p_address_id: addressId || null,
+    p_shipping_snapshot: shippingSnapshot || {},
   });
   if (error) throw error;
   return data;

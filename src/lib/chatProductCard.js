@@ -10,11 +10,18 @@ const CARD_PATTERN = /\[\[PRODUCT_CARD:(\{[\s\S]*?\})\]\]/;
 const OFFER_CARD_PATTERN = /\[\[OFFER_CARD:(\{[\s\S]*?\})\]\]/;
 
 export const OFFER_STATUS_LABELS = {
-  pending: '待对方确认',
+  pending: '协商中',
   accepted: '双方已同意',
-  rejected: '已拒绝',
-  cancelled: '已撤回',
-  ordered: '已下单生效',
+  rejected: '已拒绝（已退冻结款）',
+  cancelled: '已撤回（已退冻结款）',
+  ordered: '已接单生效（托管中）',
+};
+
+export const OFFER_ESCROW_LABELS = {
+  unpaid: '待买家预付冻结',
+  frozen: '平台已冻结货款',
+  released_to_order: '货款托管中（收货后放款）',
+  refunded: '冻结款已原路退回',
 };
 
 export function sanitizeCardUrl(url) {
@@ -153,6 +160,8 @@ export function parseOfferCardMessage(body) {
         offered_unit_price_myr: Number(parsed.offered_unit_price_myr || 0),
         quantity: Math.max(1, Math.floor(Number(parsed.quantity || 1))),
         total_myr: Number(parsed.total_myr || 0),
+        escrow_amount_myr: Number(parsed.escrow_amount_myr || 0),
+        escrow_status: String(parsed.escrow_status || 'unpaid'),
         note: String(parsed.note || ''),
       };
     }
@@ -167,7 +176,10 @@ export function parseOfferCardMessage(body) {
   const stripped = raw.replace(OFFER_CARD_PATTERN, '').trim();
   const dashIdx = stripped.indexOf(' — ');
   const displayText =
-    (stripped.startsWith('【买家开价】') || stripped.startsWith('【商家报价】')) && dashIdx >= 0
+    (stripped.startsWith('【买家开价】') ||
+      stripped.startsWith('【买家已预付冻结开价】') ||
+      stripped.startsWith('【商家报价】')) &&
+    dashIdx >= 0
       ? stripped.slice(dashIdx + 3).trim()
       : offerCard.note || '';
 

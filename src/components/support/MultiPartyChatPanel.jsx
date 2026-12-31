@@ -23,6 +23,7 @@ import StoreCatalogOfferModal from './StoreCatalogOfferModal.jsx';
 import {
   CONVERSATION_TYPE_LABELS,
   SUPPORT_STATUS_LABELS,
+  buyerPayAndFreezeOffer,
   createChatPriceOffer,
   createSupportConversation,
   fetchConversationMessages,
@@ -75,6 +76,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
     variantId: '',
     quantity: '',
     price: '',
+    payEscrowOffer: null,
   });
   const bottomRef = useRef(null);
   const replyInputRef = useRef(null);
@@ -363,6 +365,8 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
     quantity,
     offeredUnitPriceMYR,
     note,
+    addressId,
+    shippingSnapshot,
   }) => {
     if (!selectedId) return;
     await createChatPriceOffer({
@@ -373,16 +377,48 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
       offeredUnitPriceMYR,
       note,
       asMerchant: roleMode === 'merchant',
+      addressId,
+      shippingSnapshot,
     });
     await loadMessages(selectedId);
     await loadConversations();
   };
 
+  const handleBuyerPayEscrowOffer = async ({ offerId, addressId, shippingSnapshot }) => {
+    if (!selectedId) return;
+    await buyerPayAndFreezeOffer({
+      offerId,
+      addressId,
+      shippingSnapshot,
+    });
+    await loadMessages(selectedId);
+    await loadConversations();
+  };
+
+  const handleOpenBuyerPayModal = (offerPayload) => {
+    setOfferModalState({
+      open: true,
+      mode: 'pay_escrow',
+      productId: offerPayload.product_id || '',
+      variantId: offerPayload.variant_id || '',
+      quantity: offerPayload.quantity || 1,
+      price: offerPayload.offered_unit_price_myr || '',
+      payEscrowOffer: offerPayload,
+    });
+  };
+
   const handleRespondOffer = async (offerPayload, action) => {
+    const escrowAmt = Number(offerPayload.escrow_amount_myr || 0);
     const confirmMap = {
-      accept: `确认同意该开价（${offerPayload.quantity}件 × RM ${Number(offerPayload.offered_unit_price_myr).toFixed(2)}）？同意后买家即可按此价格下单。`,
-      reject: '确认拒绝该开价？双方仍可继续协商或重新发起开价。',
-      cancel: '确认撤回您发起的该笔开价？',
+      accept: `确认接单（${offerPayload.quantity}件 × RM ${Number(offerPayload.offered_unit_price_myr).toFixed(2)}）？系统将校验您的店铺库存并扣减库存生成托管订单，货款在买家确认收货后自动下放至收益钱包。`,
+      reject:
+        escrowAmt > 0
+          ? `确认拒绝该协商开价？平台将立即把买家已冻结的 RM ${escrowAmt.toFixed(2)} 全额退回至买家钱包。`
+          : '确认拒绝该报价？双方仍可继续协商或重新发起开价。',
+      cancel:
+        escrowAmt > 0
+          ? `确认撤回该开价？平台将立即把冻结的 RM ${escrowAmt.toFixed(2)} 全额退回至您的钱包。`
+          : '确认撤回您发起的该笔报价？',
     };
     if (!window.confirm(confirmMap[action] || '确认执行操作？')) return;
     setBusyOfferId(offerPayload.id);
@@ -410,6 +446,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
       variantId: offerPayload.variant_id || '',
       quantity: offerPayload.quantity || 10,
       price: offerPayload.offered_unit_price_myr || '',
+      payEscrowOffer: null,
     });
   };
 
@@ -421,6 +458,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
       variantId: '',
       quantity: 10,
       price: card.price_myr ? (Math.round(Number(card.price_myr) * 0.9 * 100) / 100).toFixed(2) : '',
+      payEscrowOffer: null,
     });
   };
 
@@ -690,6 +728,11 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                           viewerSide={negotiationViewerSide}
                           onRespondOffer={canNegotiateInConv ? handleRespondOffer : null}
                           onCounterOffer={canNegotiateInConv ? handleCounterOffer : null}
+                          onBuyerPayOffer={
+                            canNegotiateInConv && negotiationViewerSide === 'buyer'
+                              ? handleOpenBuyerPayModal
+                              : null
+                          }
                           onOfferProductCard={canNegotiateInConv ? handleOfferFromProductCard : null}
                           busyOfferId={busyOfferId}
                         />
@@ -746,6 +789,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                             variantId: '',
                             quantity: '',
                             price: '',
+                            payEscrowOffer: null,
                           })
                         }
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold"
@@ -762,6 +806,7 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
                             variantId: '',
                             quantity: '10',
                             price: '',
+                            payEscrowOffer: null,
                           })
                         }
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 text-[11px] font-semibold"
@@ -807,17 +852,22 @@ export default function MultiPartyChatPanel({ roleMode = 'buyer' }) {
 
       <StoreCatalogOfferModal
         open={offerModalState.open}
-        onClose={() => setOfferModalState((prev) => ({ ...prev, open: false }))}
+        onClose={() =>
+          setOfferModalState((prev) => ({ ...prev, open: false, payEscrowOffer: null }))
+        }
         merchantId={activeConv?.merchant_id || ''}
         storeName={activeConv?.merchants?.store_name || '当前店铺'}
         viewerSide={negotiationViewerSide || 'buyer'}
+        buyerUserId={roleMode === 'buyer' ? user?.id : null}
         initialMode={offerModalState.mode}
         initialProductId={offerModalState.productId}
         initialVariantId={offerModalState.variantId}
         initialQuantity={offerModalState.quantity}
         initialPrice={offerModalState.price}
+        payEscrowOffer={offerModalState.payEscrowOffer}
         onSendProductInquiry={handleSendStoreProductInquiry}
         onSubmitOffer={handleCreateOffer}
+        onPayEscrowOffer={handleBuyerPayEscrowOffer}
       />
     </div>
   );

@@ -233,9 +233,13 @@ export default function AdminSupportPage() {
   };
 
   const handleRespondOffer = async (offerPayload, action) => {
+    const escrowAmt = Number(offerPayload.escrow_amount_myr || 0);
     const confirmMap = {
-      accept: `确认代商家同意该开价（${offerPayload.quantity}件 × RM ${Number(offerPayload.offered_unit_price_myr).toFixed(2)}）？`,
-      reject: '确认代商家拒绝该开价？',
+      accept: `确认代商家同意接单（${offerPayload.quantity}件 × RM ${Number(offerPayload.offered_unit_price_myr).toFixed(2)}）？系统将校验商家店铺库存并扣减库存生成托管订单，买家确认收货后放款。`,
+      reject:
+        escrowAmt > 0
+          ? `确认代商家拒绝该开价？平台将立即把买家冻结的 RM ${escrowAmt.toFixed(2)} 全额退回至买家钱包。`
+          : '确认代商家拒绝该开价？',
       cancel: '确认撤回该笔报价？',
     };
     if (!window.confirm(confirmMap[action] || '确认执行操作？')) return;
