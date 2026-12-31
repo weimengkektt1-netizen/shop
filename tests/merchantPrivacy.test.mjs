@@ -3,13 +3,25 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  maskPhoneLast4,
   sanitizeMerchantOrderShipping,
   formatMerchantShippingAddress,
 } from '../src/lib/merchantOrderPrivacy.js';
 
 const ROOT = process.cwd();
 
-test('sanitizeMerchantOrderShipping preserves buyer name and shipping address while stripping contact info', () => {
+test('maskPhoneLast4 hides the last 4 digits while preserving prefix formatting', () => {
+  assert.equal(maskPhoneLast4('012-3456789'), '012-345****');
+  assert.equal(maskPhoneLast4('019-5965052'), '019-596****');
+  assert.equal(maskPhoneLast4('+601112345678'), '+60111234****');
+  assert.equal(maskPhoneLast4('+60 12-345 6789'), '+60 12-345 ****');
+  assert.equal(maskPhoneLast4('1234'), '****');
+  assert.equal(maskPhoneLast4('99'), '****');
+  assert.equal(maskPhoneLast4(''), '');
+  assert.equal(maskPhoneLast4(null), '');
+});
+
+test('sanitizeMerchantOrderShipping preserves buyer name, shipping address, and last-4-masked phone while stripping email and raw phone', () => {
   const sanitized = sanitizeMerchantOrderShipping({
     id: 'ord-1',
     order_number: 'MY-20261231-TEST01',
@@ -28,6 +40,8 @@ test('sanitizeMerchantOrderShipping preserves buyer name and shipping address wh
   });
 
   assert.equal(sanitized.shipping_snapshot.recipient_name, 'Tan Wei Ming');
+  assert.equal(sanitized.shipping_snapshot.phone, '012-345****');
+  assert.equal(sanitized.shipping_snapshot.phone.includes('6789'), false);
   assert.equal(sanitized.shipping_snapshot.address_line_1, 'No. 18 Jalan Bukit Bintang');
   assert.equal(sanitized.shipping_snapshot.address_line_2, 'Unit 12-03');
   assert.equal(sanitized.shipping_snapshot.postcode, '55100');
@@ -35,7 +49,6 @@ test('sanitizeMerchantOrderShipping preserves buyer name and shipping address wh
   assert.equal(sanitized.shipping_snapshot.state, 'W.P. Kuala Lumpur');
   assert.equal(sanitized.shipping_snapshot.country, 'Malaysia');
 
-  assert.equal('phone' in sanitized.shipping_snapshot, false);
   assert.equal('recipient_phone' in sanitized.shipping_snapshot, false);
   assert.equal('email' in sanitized.shipping_snapshot, false);
 
@@ -45,16 +58,16 @@ test('sanitizeMerchantOrderShipping preserves buyer name and shipping address wh
   );
 });
 
-test('MerchantOrdersPage shows buyer shipping address while keeping buyer phone and email hidden', () => {
+test('MerchantOrdersPage shows buyer shipping address and masked phone while keeping buyer email hidden', () => {
   const src = fs.readFileSync(
     path.join(ROOT, 'src/pages/merchant/MerchantOrdersPage.jsx'),
     'utf8'
   );
-  assert.equal(src.includes('shipping_snapshot?.phone'), false);
-  assert.equal(src.includes('ship.phone'), false);
   assert.equal(src.includes('shipping_snapshot?.email'), false);
-  assert.equal(src.includes("'联系电话'"), false);
   assert.match(src, /买家姓名/);
+  assert.match(src, /手机号：\{ship\.phone\}/);
+  assert.match(src, /买家手机号：\{slipOrder\.shipping_snapshot\.phone\}/);
+  assert.match(src, /买家手机号\(尾号隐藏\)/);
   assert.match(src, /收货地址/);
   assert.match(src, /formatMerchantShippingAddress/);
   assert.match(src, /物流进度/);

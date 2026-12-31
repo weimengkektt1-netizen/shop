@@ -82,6 +82,7 @@ export default function MerchantOrdersPage() {
     return (
       o.order_number?.toLowerCase().includes(q) ||
       o.shipping_snapshot?.recipient_name?.toLowerCase().includes(q) ||
+      o.shipping_snapshot?.phone?.toLowerCase().includes(q) ||
       formatMerchantShippingAddress(o.shipping_snapshot).toLowerCase().includes(q) ||
       o.tracking_number?.toLowerCase().includes(q)
     );
@@ -96,6 +97,7 @@ export default function MerchantOrdersPage() {
       '支付状态',
       '商品明细',
       '买家姓名',
+      '买家手机号(尾号隐藏)',
       '收货地址',
       '物流公司',
       '运单号',
@@ -116,6 +118,7 @@ export default function MerchantOrdersPage() {
         PAYMENT_STATUS_LABELS[o.payment_status] || o.payment_status,
         itemsSummary,
         s.recipient_name || '',
+        s.phone || '',
         formatMerchantShippingAddress(s),
         o.courier_name || '',
         o.tracking_number || '',
@@ -166,7 +169,7 @@ export default function MerchantOrdersPage() {
       <div className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
         <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
         <span>
-          当前页面为只读模式：商家可查看订单、买家姓名、收货地址与物流进度，买家联系方式（手机号/邮箱）已受平台隐私保护；订单状态与物流单号由平台管理员统一处理。
+          当前页面为只读模式：商家可查看订单、买家姓名、脱敏手机号（尾号 4 位隐藏）、收货地址与物流进度，买家完整联系方式与邮箱已受平台隐私保护；订单状态与物流单号由平台管理员统一处理。
         </span>
       </div>
 
@@ -247,8 +250,10 @@ export default function MerchantOrdersPage() {
                         {PAYMENT_STATUS_LABELS[order.payment_status] || order.payment_status}
                       </span>
                     </div>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      {formatDateTimeMY(order.created_at)} · 买家姓名：{ship.recipient_name || '买家'}
+                    <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span>{formatDateTimeMY(order.created_at)}</span>
+                      <span>· 买家姓名：{ship.recipient_name || '买家'}</span>
+                      {ship.phone && <span>· 手机号：{ship.phone}</span>}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -403,7 +408,7 @@ export default function MerchantOrdersPage() {
 
                 <div className="pt-2 border-t border-slate-100 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
                   <span className="text-slate-400">
-                    买家联系方式（手机号/邮箱）已受平台隐私保护（仅平台管理员可见）
+                    买家手机号尾号 4 位及邮箱已受平台隐私保护（完整信息仅平台管理员可见）
                   </span>
                   <span className="font-bold text-brand-600 text-sm">
                     总额：{formatMYR(order.total_myr)}
@@ -452,12 +457,17 @@ export default function MerchantOrdersPage() {
                 <div className="font-bold text-slate-900">
                   买家姓名：{slipOrder.shipping_snapshot?.recipient_name || '买家'}
                 </div>
+                {slipOrder.shipping_snapshot?.phone && (
+                  <div className="text-slate-700">
+                    买家手机号：{slipOrder.shipping_snapshot.phone}
+                  </div>
+                )}
                 <div className="text-slate-700 break-words">
                   收货地址：
                   {formatMerchantShippingAddress(slipOrder.shipping_snapshot) || '暂无收货地址信息'}
                 </div>
                 <div className="text-[11px] text-slate-500">
-                  为保护买家隐私，买家联系方式（手机号/邮箱）仅由平台管理员可见。
+                  为保护买家隐私，买家手机号尾号 4 位及邮箱已隐藏（完整信息仅平台管理员可见）。
                 </div>
               </div>
 
