@@ -11,6 +11,7 @@ import {
 } from '../../lib/notificationSound.js';
 import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
 import AutoTranslateScope from '../common/AutoTranslateScope.jsx';
+import SellerBadge from '../common/SellerBadge.jsx';
 import PushNotificationSettingsCard from '../notifications/PushNotificationSettingsCard.jsx';
 
 const LANG_OPTIONS = [
@@ -118,7 +119,7 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
       return false;
     }
   });
-  const { user, profile, role, signOut } = useAuth();
+  const { user, profile, merchantInfo, role, signOut } = useAuth();
   const { lang, setLang } = useLanguage();
   const navigate = useNavigate();
 
@@ -266,7 +267,13 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
               <div className="text-xs font-semibold text-slate-900">
                 {profile?.full_name || '已登录用户'}
               </div>
-              <div className="text-[11px] text-slate-500">{ROLE_LABELS[role] || role}</div>
+              <div className="text-[11px] text-slate-500 flex items-center justify-end gap-1.5 mt-0.5">
+                {role === ROLES.MERCHANT && merchantInfo ? (
+                  <SellerBadge value={merchantInfo.seller_badge} size="xs" />
+                ) : (
+                  <span>{ROLE_LABELS[role] || role}</span>
+                )}
+              </div>
             </div>
             {profile?.avatar_url ? (
               <img

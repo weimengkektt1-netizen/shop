@@ -274,6 +274,9 @@ export async function updateMerchantAdmin(merchantId, payload) {
     status: payload.status,
     agent_team_id: payload.agent_team_id || null,
   };
+  if (payload.seller_badge !== undefined) {
+    updateBody.seller_badge = payload.seller_badge === 'verified' ? 'verified' : 'standard';
+  }
   const { error } = await client.from('merchants').update(updateBody).eq('id', merchantId);
   if (error) throw error;
 
@@ -284,6 +287,17 @@ export async function updateMerchantAdmin(merchantId, payload) {
       .eq('id', payload.owner_id);
     if (profErr) throw profErr;
   }
+}
+
+export async function updateMerchantSellerBadgeAdmin(merchantId, sellerBadge) {
+  const client = assertSupabaseConfigured();
+  const normalized = sellerBadge === 'verified' ? 'verified' : 'standard';
+  const { error } = await client
+    .from('merchants')
+    .update({ seller_badge: normalized })
+    .eq('id', merchantId);
+  if (error) throw error;
+  return normalized;
 }
 
 export async function updateProfileBasicAdmin(profileId, { full_name, phone, avatar_url }) {

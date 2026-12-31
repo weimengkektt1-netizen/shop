@@ -7,6 +7,7 @@ import {
   uploadProductMediaFile,
 } from '../../services/merchantService.js';
 import { MALAYSIA_STATES } from '../../lib/constants.js';
+import SellerBadge from '../../components/common/SellerBadge.jsx';
 
 export default function StoreProfilePage() {
   const { user, merchantInfo, refreshProfile } = useAuth();
@@ -88,8 +89,11 @@ export default function StoreProfilePage() {
             )}
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900">店铺档案设置</h2>
-            <p className="text-xs text-slate-500">管理您的店铺名称、简介、Logo、横幅与马来西亚发货地区</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-slate-900">店铺档案设置</h2>
+              <SellerBadge value={merchantInfo?.seller_badge} />
+            </div>
+            <p className="text-xs text-slate-500">管理您的店铺名称、简介、Logo、横幅与马来西亚发货地区（卖家认证标签由平台管理员审核评定）</p>
           </div>
         </div>
         {merchantInfo?.slug && (

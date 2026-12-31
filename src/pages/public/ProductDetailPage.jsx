@@ -26,6 +26,7 @@ import {
 import { fetchProductBySlugOrId, fetchProducts } from '../../services/catalogService.js';
 import { fetchActivePromoPricesMap } from '../../services/promotionLoyaltyService.js';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
+import SellerBadge from '../../components/common/SellerBadge.jsx';
 import {
   checkIsFollowingStore,
   fetchProductVariants,
@@ -785,7 +786,10 @@ export default function ProductDetailPage() {
               )}
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">{merchant.store_name}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">{merchant.store_name}</h2>
+                <SellerBadge value={merchant.seller_badge} size="xs" />
+              </div>
               <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
                 <MapPin className="w-3.5 h-3.5" />
                 <span>

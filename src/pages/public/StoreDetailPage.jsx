@@ -21,6 +21,7 @@ import { fetchActiveVouchers } from '../../services/voucherService.js';
 import { formatMYR } from '../../lib/formatters.js';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import SellerBadge from '../../components/common/SellerBadge.jsx';
 
 export default function StoreDetailPage() {
   const { slug } = useParams();
@@ -207,9 +208,7 @@ export default function StoreDetailPage() {
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
                   {merchant.store_name}
                 </h1>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium">
-                  <ShieldCheck className="w-3.5 h-3.5" /> 认证商家
-                </span>
+                <SellerBadge value={merchant.seller_badge} />
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1">
                 <span className="inline-flex items-center gap-1">

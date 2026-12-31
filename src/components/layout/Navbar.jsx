@@ -22,6 +22,7 @@ import { DEFAULT_PLATFORM_SETTINGS, ROLE_DASHBOARD_HOME, ROLE_LABELS, ROLES } fr
 import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
 import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
+import SellerBadge from '../common/SellerBadge.jsx';
 
 export default function Navbar() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -37,7 +38,7 @@ export default function Navbar() {
     }
   });
   const [suggestions, setSuggestions] = useState([]);
-  const { isAuthenticated, user, profile, role, signOut } = useAuth();
+  const { isAuthenticated, user, profile, merchantInfo, role, signOut } = useAuth();
   const { totalCount } = useCart();
   const { lang, setLang, t } = useLanguage();
   const navigate = useNavigate();
@@ -385,7 +386,13 @@ export default function Navbar() {
                   <div className="text-xs font-semibold text-slate-900 max-w-[90px] truncate">
                     {profile?.full_name || 'Member'}
                   </div>
-                  <div className="text-[10px] text-slate-500">{ROLE_LABELS[role]}</div>
+                  {role === ROLES.MERCHANT && merchantInfo ? (
+                    <div className="mt-0.5">
+                      <SellerBadge value={merchantInfo.seller_badge} size="xs" />
+                    </div>
+                  ) : (
+                    <div className="text-[10px] text-slate-500">{ROLE_LABELS[role]}</div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -503,7 +510,10 @@ export default function Navbar() {
                 className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-brand-600 bg-brand-50"
               >
                 <User className="w-4 h-4" />
-                进入{role === 'buyer' ? '买家中心' : '管理后台'} ({ROLE_LABELS[role]})
+                <span>进入{role === 'buyer' ? '买家中心' : '管理后台'} ({ROLE_LABELS[role]})</span>
+                {role === ROLES.MERCHANT && merchantInfo && (
+                  <SellerBadge value={merchantInfo.seller_badge} size="xs" className="ml-auto" />
+                )}
               </Link>
               <button
                 type="button"

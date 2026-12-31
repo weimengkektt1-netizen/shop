@@ -91,7 +91,7 @@ export async function fetchProducts({
     .select(
       `
       *,
-      merchants!inner ( id, store_name, slug, logo_url, state, city, status ),
+      merchants!inner ( id, store_name, slug, logo_url, state, city, status, seller_badge ),
       categories ( id, name, slug ),
       product_images ( id, image_url, alt_text, is_primary, sort_order ),
       product_sales_counters ( * )
@@ -155,7 +155,7 @@ export async function fetchProductBySlugOrId(slugOrId) {
     .select(
       `
       *,
-      merchants ( id, store_name, slug, description, logo_url, banner_url, state, city, status ),
+      merchants ( id, store_name, slug, description, logo_url, banner_url, state, city, status, seller_badge ),
       categories ( id, name, slug ),
       product_images ( id, image_url, alt_text, is_primary, sort_order ),
       product_sales_counters ( * )
@@ -203,7 +203,7 @@ export async function fetchFeaturedMerchants(limit = 8) {
     await Promise.all([
       supabase
         .from('merchants')
-        .select('id, store_name, slug, description, logo_url, banner_url, state, city, status, created_at')
+        .select('id, store_name, slug, description, logo_url, banner_url, state, city, status, seller_badge, created_at')
         .eq('status', 'active')
         .order('created_at', { ascending: false })
         .limit(100),
@@ -234,7 +234,7 @@ export async function searchMerchants(searchQuery = '', limit = 6) {
   const safeQ = q.replace(/[,%()]/g, ' ');
   const { data, error } = await supabase
     .from('merchants')
-    .select('id, store_name, slug, description, logo_url, state, city, status')
+    .select('id, store_name, slug, description, logo_url, state, city, status, seller_badge')
     .eq('status', 'active')
     .or(`store_name.ilike.%${safeQ}%,description.ilike.%${safeQ}%`)
     .limit(limit);
@@ -265,7 +265,7 @@ export async function fetchStoreBySlug(slug) {
     .select(
       `
       *,
-      merchants ( id, store_name, slug, state, city, status ),
+      merchants ( id, store_name, slug, state, city, status, seller_badge ),
       categories ( id, name, slug ),
       product_images ( id, image_url, alt_text, is_primary, sort_order ),
       product_sales_counters ( * )

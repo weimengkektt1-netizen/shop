@@ -12,6 +12,16 @@ export const ROLE_LABELS = {
   [ROLES.BUYER]: '认证买家',
 };
 
+export const SELLER_BADGES = {
+  STANDARD: 'standard',
+  VERIFIED: 'verified',
+};
+
+export const SELLER_BADGE_LABELS = {
+  [SELLER_BADGES.STANDARD]: '普通卖家',
+  [SELLER_BADGES.VERIFIED]: '认证卖家',
+};
+
 export const ROLE_DASHBOARD_HOME = {
   [ROLES.SUPER_ADMIN]: '/admin',
   [ROLES.AGENT_ADMIN]: '/agent',

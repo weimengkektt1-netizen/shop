@@ -6,12 +6,14 @@ import {
   fetchAllAgentTeams,
   fetchAllMerchants,
   updateMerchantAdmin,
+  updateMerchantSellerBadgeAdmin,
   updateProfileBasicAdmin,
 } from '../../services/adminService.js';
 import { toggleScopedAccountStatus } from '../../services/agentService.js';
-import { MALAYSIA_STATES } from '../../lib/constants.js';
+import { MALAYSIA_STATES, SELLER_BADGES, SELLER_BADGE_LABELS } from '../../lib/constants.js';
 import { formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
+import SellerBadge, { normalizeSellerBadge } from '../../components/common/SellerBadge.jsx';
 import AdminWalletAdjustModal from '../../components/admin/AdminWalletAdjustModal.jsx';
 
 export default function AdminMerchantsPage() {
@@ -26,6 +28,7 @@ export default function AdminMerchantsPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [badgeFilter, setBadgeFilter] = useState('all');
   const [teamFilter, setTeamFilter] = useState(initialTeam);
 
   const [editingMerchant, setEditingMerchant] = useState(null);
@@ -36,12 +39,14 @@ export default function AdminMerchantsPage() {
     city: '',
     description: '',
     status: 'active',
+    seller_badge: SELLER_BADGES.STANDARD,
     agent_team_id: '',
     owner_name: '',
     owner_phone: '',
   });
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
+  const [updatingBadgeId, setUpdatingBadgeId] = useState(null);
   const [modalError, setModalError] = useState('');
   const [walletTarget, setWalletTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -76,6 +81,9 @@ export default function AdminMerchantsPage() {
     const q = search.trim().toLowerCase();
     return merchants.filter((m) => {
       if (statusFilter !== 'all' && m.status !== statusFilter) return false;
+      if (badgeFilter !== 'all' && normalizeSellerBadge(m.seller_badge) !== badgeFilter) {
+        return false;
+      }
       if (teamFilter === 'direct' && m.agent_team_id) return false;
       if (teamFilter !== 'all' && teamFilter !== 'direct' && m.agent_team_id !== teamFilter) {
         return false;
@@ -97,7 +105,26 @@ export default function AdminMerchantsPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [merchants, statusFilter, teamFilter, search]);
+  }, [merchants, statusFilter, badgeFilter, teamFilter, search]);
+
+  const handleQuickBadgeChange = async (merchant, nextBadge) => {
+    const normalized = normalizeSellerBadge(nextBadge);
+    if (normalizeSellerBadge(merchant.seller_badge) === normalized) return;
+    setError('');
+    setNotice('');
+    setUpdatingBadgeId(merchant.id);
+    try {
+      await updateMerchantSellerBadgeAdmin(merchant.id, normalized);
+      setMerchants((prev) =>
+        prev.map((row) => (row.id === merchant.id ? { ...row, seller_badge: normalized } : row))
+      );
+      setNotice(`已将商家“${merchant.store_name}”标签更新为「${SELLER_BADGE_LABELS[normalized]}」。`);
+    } catch (err) {
+      setError(err.message || '更新卖家标签失败');
+    } finally {
+      setUpdatingBadgeId(null);
+    }
+  };
 
   const handleToggle = async (merchant) => {
     const nextStatus = merchant.status === 'active' ? 'suspended' : 'active';
@@ -130,6 +157,7 @@ export default function AdminMerchantsPage() {
       city: m.city || '',
       description: m.description || '',
       status: m.status || 'active',
+      seller_badge: normalizeSellerBadge(m.seller_badge),
       agent_team_id: m.agent_team_id || '',
       owner_name: m.profiles?.full_name || '',
       owner_phone: m.profiles?.phone || '',
@@ -218,7 +246,7 @@ export default function AdminMerchantsPage() {
 
       {/* Search & Filters */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-card grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
-        <div className="md:col-span-6 relative">
+        <div className="md:col-span-5 relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -228,16 +256,27 @@ export default function AdminMerchantsPage() {
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
           />
         </div>
-        <div className="md:col-span-3">
+        <div className="md:col-span-2">
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
           >
-            <option value="all">全部商家状态 ({merchants.length})</option>
+            <option value="all">全部状态 ({merchants.length})</option>
             <option value="active">正常运营</option>
             <option value="pending">待审核</option>
             <option value="suspended">已停用</option>
+          </select>
+        </div>
+        <div className="md:col-span-2">
+          <select
+            value={badgeFilter}
+            onChange={(e) => setBadgeFilter(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+          >
+            <option value="all">全部卖家标签</option>
+            <option value={SELLER_BADGES.VERIFIED}>认证卖家</option>
+            <option value={SELLER_BADGES.STANDARD}>普通卖家</option>
           </select>
         </div>
         <div className="md:col-span-3">
@@ -281,6 +320,7 @@ export default function AdminMerchantsPage() {
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
                 <tr>
                   <th className="px-4 py-3">店铺名称 / SSM</th>
+                  <th className="px-4 py-3">卖家标签</th>
                   <th className="px-4 py-3">负责人</th>
                   <th className="px-4 py-3">归属团队</th>
                   <th className="px-4 py-3">地区</th>
@@ -307,6 +347,21 @@ export default function AdminMerchantsPage() {
                       </div>
                       <div className="text-[11px] text-slate-400">
                         SSM: {m.ssm_registration_no || '未填写'}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-col items-start gap-1.5">
+                        <SellerBadge value={m.seller_badge} size="xs" />
+                        <select
+                          aria-label={`编辑 ${m.store_name} 卖家标签`}
+                          disabled={updatingBadgeId === m.id}
+                          value={normalizeSellerBadge(m.seller_badge)}
+                          onChange={(e) => handleQuickBadgeChange(m, e.target.value)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] text-slate-700 font-medium focus:outline-none focus:border-brand-500 disabled:opacity-50"
+                        >
+                          <option value={SELLER_BADGES.STANDARD}>普通卖家</option>
+                          <option value={SELLER_BADGES.VERIFIED}>认证卖家</option>
+                        </select>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-slate-600">
@@ -505,6 +560,17 @@ export default function AdminMerchantsPage() {
                   <option value="active">正常运营</option>
                   <option value="pending">待审核</option>
                   <option value="suspended">已停用</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">卖家标签（同步显示在卖家账号）</label>
+                <select
+                  value={editForm.seller_badge}
+                  onChange={(e) => setEditForm({ ...editForm, seller_badge: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                >
+                  <option value={SELLER_BADGES.STANDARD}>普通卖家</option>
+                  <option value={SELLER_BADGES.VERIFIED}>认证卖家</option>
                 </select>
               </div>
               <div>

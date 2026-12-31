@@ -6,6 +6,7 @@ import { fetchMerchantDashboardStats } from '../../services/merchantService.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatCard from '../../components/common/StatCard.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
+import SellerBadge from '../../components/common/SellerBadge.jsx';
 
 export default function MerchantOverviewPage() {
   const { merchantInfo } = useAuth();
@@ -37,8 +38,11 @@ export default function MerchantOverviewPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">{merchantInfo.store_name}</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-bold text-slate-900">{merchantInfo.store_name}</h2>
+            <SellerBadge value={merchantInfo.seller_badge} />
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
             店铺状态：<StatusBadge value={merchantInfo.status} type="account" /> · 仅展示本店数据
           </p>
         </div>
