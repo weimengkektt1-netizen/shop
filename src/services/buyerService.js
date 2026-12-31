@@ -45,7 +45,7 @@ export async function saveBuyerAddress(buyerId, payload) {
         address_line_2: payload.address_line_2 || '',
         postcode: payload.postcode,
         city: payload.city,
-        state: payload.state,
+        state: payload.state?.trim() || '',
         is_default: Boolean(payload.is_default),
       })
       .eq('id', payload.id)
@@ -66,7 +66,7 @@ export async function saveBuyerAddress(buyerId, payload) {
       address_line_2: payload.address_line_2 || '',
       postcode: payload.postcode,
       city: payload.city,
-      state: payload.state,
+      state: payload.state?.trim() || '',
       is_default: Boolean(payload.is_default),
     })
     .select()

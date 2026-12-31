@@ -381,9 +381,14 @@ export default function BuyerOrderDetailPage() {
             {ship.recipient_name} · {ship.phone}
           </div>
           <div className="text-slate-600">
-            {ship.address_line_1}
-            {ship.address_line_2 ? `, ${ship.address_line_2}` : ''}, {ship.postcode} {ship.city},{' '}
-            {ship.state}, Malaysia
+            {[
+              ship.address_line_1,
+              ship.address_line_2,
+              [ship.postcode, ship.city].filter(Boolean).join(' '),
+              ship.state,
+            ]
+              .filter(Boolean)
+              .join(', ')}
           </div>
           {order.notes && (
             <div className="text-slate-500 pt-1 border-t border-slate-200/70">

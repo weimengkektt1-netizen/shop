@@ -654,7 +654,9 @@ export default function AdminOrdersPage() {
                           {ship.recipient_name || o.buyerProfile?.full_name || '-'}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          {ship.state} · {ship.phone || o.buyerProfile?.phone || '-'}
+                          {[ship.state || ship.city, ship.phone || o.buyerProfile?.phone || '-']
+                            .filter(Boolean)
+                            .join(' · ')}
                         </div>
                       </td>
                       <td className="px-4 py-3">
@@ -782,9 +784,15 @@ export default function AdminOrdersPage() {
                   {selectedOrder.shipping_snapshot?.address_line_2}
                 </div>
                 <div className="text-slate-600">
-                  {selectedOrder.shipping_snapshot?.postcode}{' '}
-                  {selectedOrder.shipping_snapshot?.city},{' '}
-                  {selectedOrder.shipping_snapshot?.state}
+                  {[
+                    selectedOrder.shipping_snapshot?.postcode,
+                    selectedOrder.shipping_snapshot?.city,
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  {selectedOrder.shipping_snapshot?.state
+                    ? `, ${selectedOrder.shipping_snapshot.state}`
+                    : ''}
                 </div>
                 <div className="pt-1 border-t border-slate-200 text-slate-500">
                   买家账号：{selectedOrder.buyerProfile?.full_name} ({selectedOrder.buyerProfile?.email})

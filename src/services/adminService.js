@@ -383,7 +383,7 @@ export async function saveBuyerAddressAdmin(buyerId, address) {
     address_line_2: address.address_line_2?.trim() || '',
     postcode: address.postcode.trim(),
     city: address.city.trim(),
-    state: address.state,
+    state: address.state?.trim() || '',
     is_default: Boolean(address.is_default),
   };
 

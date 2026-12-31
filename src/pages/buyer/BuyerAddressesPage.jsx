@@ -7,7 +7,6 @@ import {
   fetchBuyerAddresses,
   saveBuyerAddress,
 } from '../../services/buyerService.js';
-import { MALAYSIA_STATES } from '../../lib/constants.js';
 import { isValidMalaysiaPostcode } from '../../lib/formatters.js';
 import EmptyState from '../../components/common/EmptyState.jsx';
 
@@ -19,7 +18,7 @@ const EMPTY_FORM = {
   address_line_2: '',
   postcode: '',
   city: '',
-  state: 'W.P. Kuala Lumpur',
+  state: '',
   is_default: false,
 };
 
@@ -81,7 +80,7 @@ export default function BuyerAddressesPage() {
       address_line_2: addr.address_line_2 || '',
       postcode: addr.postcode || '',
       city: addr.city || '',
-      state: addr.state || 'W.P. Kuala Lumpur',
+      state: '',
       is_default: Boolean(addr.is_default),
     });
     setShowForm(true);
@@ -203,17 +202,6 @@ export default function BuyerAddressesPage() {
               onChange={(e) => setForm({ ...form, city: e.target.value })}
               className="px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
-            <select
-              value={form.state}
-              onChange={(e) => setForm({ ...form, state: e.target.value })}
-              className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"
-            >
-              {MALAYSIA_STATES.map((s) => (
-                <option key={s.name} value={s.name}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
           </div>
           <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
             <input
@@ -278,7 +266,8 @@ export default function BuyerAddressesPage() {
                   {addr.address_line_2 ? `, ${addr.address_line_2}` : ''}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {addr.postcode} {addr.city}, {addr.state}, Malaysia
+                  {[addr.postcode, addr.city].filter(Boolean).join(' ')}
+                  {addr.state ? `, ${addr.state}` : ''}
                 </p>
               </div>
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 text-xs">

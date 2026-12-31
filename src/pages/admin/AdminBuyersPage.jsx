@@ -18,7 +18,6 @@ import {
   generateChineseName,
   generateMalaysianPhone,
 } from '../../lib/chineseNames.js';
-import { MALAYSIA_STATES } from '../../lib/constants.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import AdminWalletAdjustModal from '../../components/admin/AdminWalletAdjustModal.jsx';
@@ -31,7 +30,7 @@ const EMPTY_ADDRESS_FORM = {
   address_line_2: '',
   postcode: '',
   city: '',
-  state: 'W.P. Kuala Lumpur',
+  state: '',
   is_default: false,
 };
 
@@ -621,20 +620,7 @@ export default function AdminBuyersPage() {
                         }
                         className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
                       />
-                      <select
-                        value={addressForm.state}
-                        onChange={(e) =>
-                          setAddressForm({ ...addressForm, state: e.target.value })
-                        }
-                        className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                      >
-                        {MALAYSIA_STATES.map((s) => (
-                          <option key={s.name} value={s.name}>
-                            {s.label}
-                          </option>
-                        ))}
-                      </select>
-                      <label className="inline-flex items-center gap-2 px-2 text-slate-700 font-medium cursor-pointer">
+                      <label className="sm:col-span-2 inline-flex items-center gap-2 px-2 text-slate-700 font-medium cursor-pointer">
                         <input
                           type="checkbox"
                           checked={addressForm.is_default}
@@ -695,7 +681,8 @@ export default function AdminBuyersPage() {
                               {addr.address_line_1} {addr.address_line_2}
                             </div>
                             <div className="text-slate-500">
-                              {addr.postcode} {addr.city}, {addr.state}
+                              {[addr.postcode, addr.city].filter(Boolean).join(' ')}
+                              {addr.state ? `, ${addr.state}` : ''}
                             </div>
                           </div>
                           <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-200/70">
@@ -710,7 +697,7 @@ export default function AdminBuyersPage() {
                                   address_line_2: addr.address_line_2 || '',
                                   postcode: addr.postcode || '',
                                   city: addr.city || '',
-                                  state: addr.state || 'W.P. Kuala Lumpur',
+                                  state: '',
                                   is_default: Boolean(addr.is_default),
                                 });
                                 setAddressFormOpen(true);

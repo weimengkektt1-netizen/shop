@@ -18,7 +18,6 @@ import { fetchPaymentGatewayConfigs } from '../../services/financeService.js';
 import { fetchEnabledShippingCarriers } from '../../services/logisticsService.js';
 import {
   DEFAULT_PLATFORM_SETTINGS,
-  MALAYSIA_STATES,
   PAYMENT_METHODS,
   ROLES,
 } from '../../lib/constants.js';
@@ -138,7 +137,7 @@ export default function CheckoutPage() {
     address_line_2: '',
     postcode: '',
     city: '',
-    state: 'W.P. Kuala Lumpur',
+    state: '',
     is_default: true,
   });
 
@@ -564,7 +563,8 @@ export default function CheckoutPage() {
                           {addr.address_line_2 ? `, ${addr.address_line_2}` : ''}
                         </div>
                         <div className="text-slate-500">
-                          {addr.postcode} {addr.city}, {addr.state}, Malaysia
+                          {[addr.postcode, addr.city].filter(Boolean).join(' ')}
+                          {addr.state ? `, ${addr.state}` : ''}
                         </div>
                       </div>
                     </div>
@@ -654,22 +654,6 @@ export default function CheckoutPage() {
                     placeholder="例如：Kuala Lumpur"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
                   />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    州属 (State / Federal Territory) *
-                  </label>
-                  <select
-                    value={newAddress.state}
-                    onChange={(e) => setNewAddress({ ...newAddress, state: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500"
-                  >
-                    {MALAYSIA_STATES.map((s) => (
-                      <option key={s.name} value={s.name}>
-                        {s.label} ({s.region === 'east' ? '东马' : '西马'})
-                      </option>
-                    ))}
-                  </select>
                 </div>
                 <label className="sm:col-span-2 inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer pt-1">
                   <input
