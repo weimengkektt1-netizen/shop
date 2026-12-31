@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Package,
@@ -7,15 +7,18 @@ import {
   Search,
   RotateCcw,
   ShieldAlert,
+  Clock,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { fetchBuyerOrders } from '../../services/orderService.js';
+import { AFTER_SALES_STATUS_LABELS, fetchBuyerAfterSales } from '../../services/afterSalesService.js';
 import { supabase } from '../../lib/supabase.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import BuyerRefundRequestModal from '../../components/buyer/BuyerRefundRequestModal.jsx';
 
 export default function BuyerOrdersPage() {
   const { user } = useAuth();
@@ -33,15 +36,19 @@ export default function BuyerOrdersPage() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [paymentRefByOrderId, setPaymentRefByOrderId] = useState({});
+  const [afterSalesByOrderId, setAfterSalesByOrderId] = useState({});
   const [loading, setLoading] = useState(true);
   const [statusTab, setStatusTab] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [reorderingId, setReorderingId] = useState(null);
+  const [refundTargetOrder, setRefundTargetOrder] = useState(null);
+  const [notice, setNotice] = useState('');
 
-  useEffect(() => {
+  const loadOrders = useCallback(() => {
     if (!user?.id) return;
     Promise.all([
       fetchBuyerOrders(user.id),
+      fetchBuyerAfterSales(user.id).catch(() => []),
       supabase
         ? supabase
             .from('payment_transactions')
@@ -50,8 +57,16 @@ export default function BuyerOrdersPage() {
             .order('created_at', { ascending: true })
         : Promise.resolve({ data: [] }),
     ])
-      .then(([orderList, txRes]) => {
+      .then(([orderList, rmaList, txRes]) => {
         setOrders(orderList);
+        const rmaMap = {};
+        (rmaList || []).forEach((r) => {
+          if (r.order_id && !rmaMap[r.order_id]) {
+            rmaMap[r.order_id] = r;
+          }
+        });
+        setAfterSalesByOrderId(rmaMap);
+
         const map = {};
         (txRes.data || []).forEach((tx) => {
           if (tx.status === 'expired' || tx.status === 'refunded') return;
@@ -64,6 +79,10 @@ export default function BuyerOrdersPage() {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [user?.id]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
 
   const filteredOrders = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -172,6 +191,12 @@ export default function BuyerOrdersPage() {
         </div>
       </div>
 
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+          {notice}
+        </div>
+      )}
+
       {loading ? (
         <div className="h-48 rounded-2xl bg-white border border-slate-200 animate-pulse" />
       ) : filteredOrders.length === 0 ? (
@@ -190,7 +215,15 @@ export default function BuyerOrdersPage() {
         />
       ) : (
         <div className="space-y-4">
-          {filteredOrders.map((order) => (
+          {filteredOrders.map((order) => {
+            const latestRma = afterSalesByOrderId[order.id] || null;
+            const hasActiveRefund =
+              latestRma &&
+              ['pending_merchant', 'approved_return', 'disputed_admin'].includes(latestRma.status);
+            const canApplyRefund =
+              ['paid', 'processing', 'shipped', 'delivered'].includes(order.order_status) &&
+              !hasActiveRefund;
+            return (
             <div
               key={order.id}
               className="bg-white border border-slate-200 rounded-2xl p-5 shadow-card space-y-3"
@@ -238,6 +271,27 @@ export default function BuyerOrdersPage() {
                         <CreditCard className="w-3.5 h-3.5" /> 前往付款
                       </Link>
                     )}
+                  {hasActiveRefund && (
+                    <Link
+                      to="/buyer/after-sales"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100 text-xs font-semibold"
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      {AFTER_SALES_STATUS_LABELS[latestRma.status] || '退款审核中'}
+                    </Link>
+                  )}
+                  {canApplyRefund && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotice('');
+                        setRefundTargetOrder(order);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50/60 hover:bg-amber-100 text-xs font-semibold text-amber-800 transition"
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5" /> 申请退款
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={reorderingId === order.id}
@@ -256,8 +310,24 @@ export default function BuyerOrdersPage() {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
+      )}
+
+      {refundTargetOrder && (
+        <BuyerRefundRequestModal
+          order={refundTargetOrder}
+          userId={user?.id}
+          onClose={() => setRefundTargetOrder(null)}
+          onSubmitted={(res) => {
+            setRefundTargetOrder(null);
+            setNotice(
+              `退款申请（单号 ${res?.rma_number || ''}）已提交给平台管理员审核，您可随时在「售后维权」查看进度。`
+            );
+            loadOrders();
+          }}
+        />
       )}
     </div>
   );

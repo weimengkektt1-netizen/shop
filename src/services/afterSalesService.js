@@ -10,7 +10,7 @@ export const AFTER_SALES_TYPE_LABELS = {
 export const AFTER_SALES_STATUS_LABELS = {
   pending_merchant: '待商家审核',
   approved_return: '商家同意退货（等待退款）',
-  disputed_admin: '平台仲裁处理中',
+  disputed_admin: '待管理员审核',
   resolved_refunded: '已退款至钱包',
   resolved_exchanged: '已同意换货完成',
   resolved_rejected: '申请已驳回',
@@ -18,12 +18,13 @@ export const AFTER_SALES_STATUS_LABELS = {
 };
 
 export const AFTER_SALES_REASONS = [
+  '拍错了 / 计划有变不想买了',
+  '逾期未发货 / 物流停滞',
   '商品破损 / 运输损坏',
   '商品与描述/规格不符',
   '漏发 / 少发件数',
-  '逾期未发货 / 物流停滞',
   '功能故障 / 质量瑕疵',
-  '与商家协商一致退换',
+  '其他退款原因',
 ];
 
 export async function uploadAfterSalesEvidence(userId, file) {
@@ -46,6 +47,7 @@ export async function submitAfterSalesRequest({
   description = '',
   requestedAmountMYR,
   evidenceUrls = [],
+  directToAdmin = true,
 }) {
   const client = assertSupabaseConfigured();
   const { data, error } = await client.rpc('submit_after_sales_request', {
@@ -56,6 +58,7 @@ export async function submitAfterSalesRequest({
     p_requested_amount_myr:
       requestedAmountMYR != null ? Number(requestedAmountMYR) : null,
     p_evidence_urls: evidenceUrls,
+    p_direct_to_admin: directToAdmin,
   });
   if (error) throw error;
   return data;

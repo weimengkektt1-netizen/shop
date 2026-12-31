@@ -207,19 +207,24 @@ export default function BuyerOrderDetailPage() {
   const handleSubmitRma = async (e) => {
     e.preventDefault();
     setError('');
+    if (rmaDesc.trim().length < 2) {
+      setError('请填写具体的申请退款 / 售后理由，以便管理员审核。');
+      return;
+    }
     setActionLoading(true);
     try {
       await submitAfterSalesRequest({
         orderId: order.id,
         requestType: rmaType,
         reason: rmaReason,
-        description: rmaDesc,
+        description: rmaDesc.trim(),
         requestedAmountMYR: rmaType === 'exchange' ? 0 : Number(rmaAmount || order.total_myr),
         evidenceUrls: rmaEvidence,
+        directToAdmin: true,
       });
       navigate('/buyer/after-sales');
     } catch (err) {
-      setError(err.message || '提交售后申请失败');
+      setError(err.message || '提交退款/售后申请失败');
     } finally {
       setActionLoading(false);
     }
@@ -469,9 +474,9 @@ export default function BuyerOrderDetailPage() {
               <button
                 type="button"
                 onClick={() => setShowRma((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-amber-300 text-amber-700 hover:bg-amber-50 text-xs font-semibold transition"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-100 text-xs font-semibold transition"
               >
-                <ShieldAlert className="w-4 h-4" /> {showRma ? '收起售后表单' : '申请售后 / 退换货'}
+                <ShieldAlert className="w-4 h-4" /> {showRma ? '收起退款表单' : '申请退款 / 售后'}
               </button>
             )}
           </div>
@@ -495,7 +500,9 @@ export default function BuyerOrderDetailPage() {
             onSubmit={handleSubmitRma}
             className="p-5 rounded-2xl bg-amber-50/50 border border-amber-200 space-y-3 text-xs"
           >
-            <div className="font-bold text-slate-900 text-sm">提交售后 / 退换货申请</div>
+            <div className="font-bold text-slate-900 text-sm">
+              申请退款 / 售后（提交后由平台管理员审核）
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-slate-600 font-semibold mb-1">售后类型</label>
@@ -544,10 +551,11 @@ export default function BuyerOrderDetailPage() {
               )}
             </div>
             <textarea
-              rows={2}
+              rows={3}
+              required
               value={rmaDesc}
               onChange={(e) => setRmaDesc(e.target.value)}
-              placeholder="请详细描述商品问题或退换说明..."
+              placeholder="请填写具体的退款/售后理由（必填，供管理员审核）..."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -572,7 +580,7 @@ export default function BuyerOrderDetailPage() {
                 disabled={actionLoading || uploadingRma}
                 className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold"
               >
-                {actionLoading ? '提交中...' : '确认提交售后申请'}
+                {actionLoading ? '提交中...' : '提交给管理员审核'}
               </button>
             </div>
           </form>

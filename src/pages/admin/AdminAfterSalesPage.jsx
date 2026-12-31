@@ -119,10 +119,10 @@ export default function AdminAfterSalesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <Gavel className="w-5 h-5 text-brand-500" /> 售后维权与平台仲裁中心
+            <Gavel className="w-5 h-5 text-brand-500" /> 退款审核与售后仲裁中心
           </h2>
           <p className="text-xs text-slate-500">
-            处理买家申诉争议及已结算订单的强制退款冲销；所有仲裁均有审计日志留存
+            审核买家提交的订单退款申请与争议仲裁，核准后将自动退回买家钱包并同步冲销分账
           </p>
         </div>
 
@@ -142,7 +142,7 @@ export default function AdminAfterSalesPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
           >
-            <option value="disputed_admin">仅看平台仲裁中</option>
+            <option value="disputed_admin">待管理员审核（退款/仲裁）</option>
             <option value="all">全部售后记录</option>
             <option value="pending_merchant">待商家处理</option>
             <option value="approved_return">商家同意退货</option>
@@ -250,7 +250,7 @@ export default function AdminAfterSalesPage() {
                         type="text"
                         value={noteById[r.id] || ''}
                         onChange={(e) => setNoteById((p) => ({ ...p, [r.id]: e.target.value }))}
-                        placeholder="平台仲裁结论说明..."
+                        placeholder="管理员审核备注 / 退款结论说明..."
                         className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200"
                       />
                       <input
@@ -271,7 +271,7 @@ export default function AdminAfterSalesPage() {
                           onClick={() => handleResolve(r, 'approve_refund')}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" /> 裁定退款并入买家钱包
+                          <CheckCircle2 className="w-3.5 h-3.5" /> 审核通过并退款入买家钱包
                         </button>
                       )}
                       {r.request_type === 'exchange' && (
@@ -290,7 +290,7 @@ export default function AdminAfterSalesPage() {
                         onClick={() => handleResolve(r, 'reject')}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold disabled:opacity-50"
                       >
-                        <XCircle className="w-3.5 h-3.5" /> 裁定维持原判/驳回
+                        <XCircle className="w-3.5 h-3.5" /> 驳回退款 / 售后申请
                       </button>
                     </div>
                   </div>
