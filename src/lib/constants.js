@@ -143,3 +143,22 @@ export const DEFAULT_PLATFORM_SETTINGS = {
   support_email: 'cs@myyoupin.com',
   maintenance_mode: false,
 };
+
+export const MIN_WITHDRAWAL_MYR = 100;
+export const MAX_WITHDRAWAL_MYR = 50000;
+
+export function validateWithdrawalAmount(amount) {
+  const numericAmount = Number(amount);
+  if (
+    !Number.isFinite(numericAmount) ||
+    numericAmount < MIN_WITHDRAWAL_MYR ||
+    numericAmount > MAX_WITHDRAWAL_MYR
+  ) {
+    return {
+      valid: false,
+      amount: numericAmount,
+      error: `单笔提现金额须在 RM ${MIN_WITHDRAWAL_MYR}.00 至 RM ${MAX_WITHDRAWAL_MYR.toLocaleString('en-US')}.00 之间`,
+    };
+  }
+  return { valid: true, amount: Math.round(numericAmount * 100) / 100, error: '' };
+}

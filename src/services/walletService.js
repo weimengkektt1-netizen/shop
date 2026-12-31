@@ -1,4 +1,11 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
+import {
+  MIN_WITHDRAWAL_MYR,
+  MAX_WITHDRAWAL_MYR,
+  validateWithdrawalAmount,
+} from '../lib/constants.js';
+
+export { MIN_WITHDRAWAL_MYR, MAX_WITHDRAWAL_MYR, validateWithdrawalAmount };
 
 export const WALLET_TX_LABELS = {
   topup: '进货钱包充值入账',
@@ -156,9 +163,13 @@ export async function submitWithdrawalRequest({
   bank_holder_name,
   user_note = '',
 }) {
+  const check = validateWithdrawalAmount(amount_myr);
+  if (!check.valid) {
+    throw new Error(check.error);
+  }
   const client = assertSupabaseConfigured();
   const { data, error } = await client.rpc('submit_wallet_withdrawal', {
-    p_amount_myr: Number(amount_myr),
+    p_amount_myr: check.amount,
     p_bank_name: bank_name,
     p_bank_account_no: bank_account_no,
     p_bank_holder_name: bank_holder_name,

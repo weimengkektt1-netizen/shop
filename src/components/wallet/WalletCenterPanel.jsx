@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
+  MAX_WITHDRAWAL_MYR,
+  MIN_WITHDRAWAL_MYR,
   TOPUP_STATUS_LABELS,
   WALLET_BUCKET_LABELS,
   WALLET_TX_LABELS,
@@ -272,6 +274,11 @@ export default function WalletCenterPanel({
     e.preventDefault();
     setError('');
     setNotice('');
+    const amt = Number(withdrawForm.amount_myr);
+    if (!Number.isFinite(amt) || amt < MIN_WITHDRAWAL_MYR || amt > MAX_WITHDRAWAL_MYR) {
+      setError(`单笔提现金额须在 RM ${MIN_WITHDRAWAL_MYR}.00 至 RM ${MAX_WITHDRAWAL_MYR.toLocaleString('en-US')}.00 之间`);
+      return;
+    }
     setSubmitting(true);
     try {
       await submitWithdrawalRequest(withdrawForm);
@@ -843,15 +850,15 @@ export default function WalletCenterPanel({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block font-semibold text-slate-700">
-                    提现金额 (RM，最低 RM 10) *
+                    提现金额 (RM，最低 RM {MIN_WITHDRAWAL_MYR}) *
                   </label>
-                  {earningsBalance >= 10 && (
+                  {earningsBalance >= MIN_WITHDRAWAL_MYR && (
                     <button
                       type="button"
                       onClick={() =>
                         setWithdrawForm({
                           ...withdrawForm,
-                          amount_myr: Math.min(50000, earningsBalance).toFixed(2),
+                          amount_myr: Math.min(MAX_WITHDRAWAL_MYR, earningsBalance).toFixed(2),
                         })
                       }
                       className="text-[11px] font-semibold text-emerald-700 hover:underline"
@@ -863,14 +870,18 @@ export default function WalletCenterPanel({
                 <input
                   type="number"
                   step="0.01"
-                  min="10"
-                  max={Math.min(50000, Math.max(10, earningsBalance))}
+                  min={MIN_WITHDRAWAL_MYR}
+                  max={Math.min(MAX_WITHDRAWAL_MYR, Math.max(MIN_WITHDRAWAL_MYR, earningsBalance))}
                   required
                   value={withdrawForm.amount_myr}
                   onChange={(e) =>
                     setWithdrawForm({ ...withdrawForm, amount_myr: e.target.value })
                   }
-                  placeholder={`最多可提 ${earningsBalance.toFixed(2)}`}
+                  placeholder={
+                    earningsBalance >= MIN_WITHDRAWAL_MYR
+                      ? `最多可提 ${earningsBalance.toFixed(2)}`
+                      : `满 RM ${MIN_WITHDRAWAL_MYR} 才可提现`
+                  }
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
                 />
               </div>
@@ -925,13 +936,20 @@ export default function WalletCenterPanel({
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting || earningsBalance < 10}
-              className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition disabled:opacity-50"
-            >
-              {submitting ? '处理中...' : '提交收益提现申请'}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={submitting || earningsBalance < MIN_WITHDRAWAL_MYR}
+                className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition disabled:opacity-50"
+              >
+                {submitting ? '处理中...' : '提交收益提现申请'}
+              </button>
+              {earningsBalance < MIN_WITHDRAWAL_MYR && (
+                <span className="text-[11px] text-amber-700">
+                  当前可提现收益未满 RM {MIN_WITHDRAWAL_MYR}.00，暂不可发起提现。
+                </span>
+              )}
+            </div>
           </form>
         )}
       </div>
