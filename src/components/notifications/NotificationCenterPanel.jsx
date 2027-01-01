@@ -10,6 +10,7 @@ import {
   adminBroadcastNotification,
   agentBroadcastTeamNotification,
   fetchMyNotifications,
+  fetchUnreadNotificationCount,
   markAllNotificationsRead,
   markNotificationRead,
 } from '../../services/notificationService.js';
@@ -33,7 +34,10 @@ function formatNotificationBody(raw) {
 export default function NotificationCenterPanel() {
   const { user, profile, isAuthenticated } = useAuth();
   const [items, setItems] = useState([]);
+  const [totalUnreadCount, setTotalUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [markingAll, setMarkingAll] = useState(false);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all');
   const [targetRole, setTargetRole] = useState('all');
@@ -59,8 +63,13 @@ export default function NotificationCenterPanel() {
     setLoading(true);
     setError('');
     try {
-      const list = await fetchMyNotifications(user.id, 80);
+      const [list, dbUnread] = await Promise.all([
+        fetchMyNotifications(user.id, 100),
+        fetchUnreadNotificationCount(user.id).catch(() => null),
+      ]);
       setItems(list);
+      const localUnread = list.filter((n) => !n.is_read).length;
+      setTotalUnreadCount(typeof dbUnread === 'number' ? Math.max(dbUnread, localUnread) : localUnread);
     } catch (err) {
       setError(err.message || '加载消息通知失败');
     } finally {
@@ -74,8 +83,12 @@ export default function NotificationCenterPanel() {
 
   const handleMarkRead = async (id) => {
     try {
+      const target = items.find((n) => n.id === id);
       await markNotificationRead(id);
       setItems((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+      if (target && !target.is_read) {
+        setTotalUnreadCount((prev) => Math.max(0, prev - 1));
+      }
       notifyBadgeUpdate();
     } catch (err) {
       setError(err.message || '标记已读失败');
@@ -83,18 +96,27 @@ export default function NotificationCenterPanel() {
   };
 
   const handleMarkAll = async () => {
+    if (!user?.id || markingAll) return;
+    setMarkingAll(true);
+    setError('');
+    setNotice('');
     try {
       await markAllNotificationsRead(user.id);
       setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      setTotalUnreadCount(0);
+      setNotice('已将全部未读消息标记为已读。');
       notifyBadgeUpdate();
     } catch (err) {
       setError(err.message || '全部标记已读失败');
+    } finally {
+      setMarkingAll(false);
     }
   };
 
   const handleDelete = async (id) => {
     if (!supabase) return;
     try {
+      const target = items.find((n) => n.id === id);
       const { error: delErr } = await supabase
         .from('notifications')
         .delete()
@@ -102,6 +124,9 @@ export default function NotificationCenterPanel() {
         .eq('recipient_id', user.id);
       if (delErr) throw delErr;
       setItems((prev) => prev.filter((n) => n.id !== id));
+      if (target && !target.is_read) {
+        setTotalUnreadCount((prev) => Math.max(0, prev - 1));
+      }
       notifyBadgeUpdate();
     } catch (err) {
       setError(err.message || '删除消息失败');
@@ -167,7 +192,8 @@ export default function NotificationCenterPanel() {
     return true;
   });
 
-  const unreadCount = items.filter((n) => !n.is_read).length;
+  const localUnreadCount = items.filter((n) => !n.is_read).length;
+  const unreadCount = Math.max(totalUnreadCount, localUnreadCount);
 
   return (
     <div className="space-y-6">
@@ -188,21 +214,34 @@ export default function NotificationCenterPanel() {
           >
             <RefreshCw className="w-3.5 h-3.5" /> 刷新
           </button>
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={handleMarkAll}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
-            >
-              <CheckCheck className="w-4 h-4 text-emerald-600" /> 全部标为已读 ({unreadCount})
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleMarkAll}
+            disabled={markingAll || unreadCount === 0}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+              unreadCount > 0
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                : 'border border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
+            } disabled:opacity-60`}
+          >
+            <CheckCheck className="w-4 h-4" />
+            {markingAll
+              ? '处理中...'
+              : unreadCount > 0
+                ? `全部已读 (${unreadCount})`
+                : '已全部已读'}
+          </button>
         </div>
       </div>
 
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+          {notice}
         </div>
       )}
 
@@ -274,31 +313,50 @@ export default function NotificationCenterPanel() {
         </form>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        {[
-          { key: 'all', label: '全部消息' },
-          { key: 'unread', label: `未读 (${unreadCount})` },
-          { key: 'order', label: '订单物流' },
-          { key: 'payment', label: '支付结算' },
-          { key: 'after_sales', label: '售后维权' },
-          { key: 'wallet', label: '资金钱包' },
-          { key: 'support', label: '客服消息' },
-          { key: 'announcement', label: '系统公告' },
-          { key: 'system', label: '系统通知' },
-        ].map((tabItem) => (
-          <button
-            key={tabItem.key}
-            type="button"
-            onClick={() => setFilter(tabItem.key)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-              filter === tabItem.key
-                ? 'bg-slate-900 text-white'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            {tabItem.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {[
+            { key: 'all', label: '全部消息' },
+            { key: 'unread', label: `未读 (${unreadCount})` },
+            { key: 'order', label: '订单物流' },
+            { key: 'payment', label: '支付结算' },
+            { key: 'after_sales', label: '售后维权' },
+            { key: 'wallet', label: '资金钱包' },
+            { key: 'support', label: '客服消息' },
+            { key: 'announcement', label: '系统公告' },
+            { key: 'system', label: '系统通知' },
+          ].map((tabItem) => (
+            <button
+              key={tabItem.key}
+              type="button"
+              onClick={() => setFilter(tabItem.key)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                filter === tabItem.key
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {tabItem.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={handleMarkAll}
+          disabled={markingAll || unreadCount === 0}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition shrink-0 ${
+            unreadCount > 0
+              ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
+              : 'bg-slate-50 text-slate-400 border border-slate-200 cursor-not-allowed'
+          } disabled:opacity-60`}
+        >
+          <CheckCheck className="w-3.5 h-3.5" />
+          {markingAll
+            ? '标记中...'
+            : unreadCount > 0
+              ? `一键全部已读 (${unreadCount})`
+              : '全部已读'}
+        </button>
       </div>
 
       {loading ? (
