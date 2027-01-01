@@ -67,21 +67,27 @@ jobs:
           retention-days: 90
 
       - name: Build Signed Release APK (when keystore secrets are configured)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        id: release_apk
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "No release keystore configured; skipping signed release APK."
+            echo "has_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/release-keystore.jks
           ANDROID_KEYSTORE_PATH="$(pwd)/android/release-keystore.jks" \
             ./android/gradlew -p android assembleRelease
           cp android/app/build/outputs/apk/release/app-release.apk MYYouPin-Android-Release.apk
           rm -f android/release-keystore.jks
+          echo "has_release=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload Signed Release APK artifact
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: steps.release_apk.outputs.has_release == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: MYYouPin-Android-Release-APK
