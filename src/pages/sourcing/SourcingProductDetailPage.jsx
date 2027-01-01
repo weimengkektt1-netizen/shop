@@ -17,6 +17,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { supabase } from '../../lib/supabase.js';
 import {
   deleteSourcingProduct,
   fetchActiveMerchantsForSourcingProxy,
@@ -26,10 +27,16 @@ import {
   readSelectedProxyMerchantId,
   writeSelectedProxyMerchantId,
 } from '../../services/sourcingService.js';
+import {
+  loadAndSyncSourcingCart,
+  upsertCloudSourcingCartItem,
+} from '../../services/sourcingCartService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
 import {
   getSourcingCartCount,
+  getSourcingCartScopeKey,
   getVariantCartKey,
+  notifySourcingCartUpdated,
   readSourcingCart,
   writeSourcingCart,
 } from '../../lib/sourcingCart.js';
@@ -70,6 +77,7 @@ export default function SourcingProductDetailPage() {
   const [targetMerchantId, setTargetMerchantId] = useState(
     () => searchParams.get('merchantId') || readSelectedProxyMerchantId() || ''
   );
+  const cartScopeKey = getSourcingCartScopeKey(isSuperAdmin, targetMerchantId);
   const cartStorageKeyId = isSuperAdmin
     ? user?.id && targetMerchantId
       ? `${user.id}__merchant_${targetMerchantId}`
@@ -160,8 +168,25 @@ export default function SourcingProductDetailPage() {
   }, [id, loadData]);
 
   useEffect(() => {
+    if (!canPurchase || !user?.id || !cartStorageKeyId) {
+      setCartCount(0);
+      return;
+    }
+    let cancelled = false;
     setCartCount(getSourcingCartCount(readSourcingCart(cartStorageKeyId)));
-  }, [cartStorageKeyId]);
+    loadAndSyncSourcingCart({
+      userId: user.id,
+      scopeKey: cartScopeKey,
+      storageKeyId: cartStorageKeyId,
+    })
+      .then((synced) => {
+        if (!cancelled) setCartCount(getSourcingCartCount(synced));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [canPurchase, user?.id, cartScopeKey, cartStorageKeyId]);
 
   const selectedProxyMerchant = useMemo(
     () => (isSuperAdmin ? proxyMerchants.find((m) => m.id === targetMerchantId) || null : null),
@@ -269,7 +294,16 @@ export default function SourcingProductDetailPage() {
     const nextQty = Math.min(99999, existingQty + qty);
     const nextCart = { ...currentCart, [cartKey]: nextQty };
     writeSourcingCart(cartStorageKeyId, nextCart);
-    setCartCount(getSourcingCartCount(nextCart));
+    const nextCount = getSourcingCartCount(nextCart);
+    setCartCount(nextCount);
+    notifySourcingCartUpdated({ count: nextCount, scopeKey: cartScopeKey });
+    upsertCloudSourcingCartItem(
+      user.id,
+      cartScopeKey,
+      product.id,
+      selectedVariant.id,
+      nextQty
+    ).catch(() => {});
     setAddedFeedback(true);
     setNotice(
       isSuperAdmin
@@ -374,8 +408,8 @@ export default function SourcingProductDetailPage() {
             <Link
               to={
                 isSuperAdmin && targetMerchantId
-                  ? `/sourcing?merchantId=${encodeURIComponent(targetMerchantId)}`
-                  : '/sourcing'
+                  ? `/sourcing?merchantId=${encodeURIComponent(targetMerchantId)}&cart=1#sourcing-cart`
+                  : '/sourcing?cart=1#sourcing-cart'
               }
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
             >
@@ -435,8 +469,8 @@ export default function SourcingProductDetailPage() {
               <Link
                 to={
                   isSuperAdmin && targetMerchantId
-                    ? `/sourcing?merchantId=${encodeURIComponent(targetMerchantId)}`
-                    : '/sourcing'
+                    ? `/sourcing?merchantId=${encodeURIComponent(targetMerchantId)}&cart=1#sourcing-cart`
+                    : '/sourcing?cart=1#sourcing-cart'
                 }
                 className="underline hover:text-emerald-900"
               >

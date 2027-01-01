@@ -21,6 +21,9 @@ import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { DEFAULT_PLATFORM_SETTINGS, ROLE_DASHBOARD_HOME, ROLE_LABELS, ROLES } from '../../lib/constants.js';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
+import { fetchSourcingCartCountForUser } from '../../services/sourcingCartService.js';
+import { SOURCING_CART_UPDATED_EVENT } from '../../lib/sourcingCart.js';
+import { supabase } from '../../lib/supabase.js';
 import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
 import SellerBadge from '../common/SellerBadge.jsx';
 
@@ -29,6 +32,7 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
   const [unreadNotif, setUnreadNotif] = useState(0);
+  const [sourcingCartCount, setSourcingCartCount] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchHistory, setSearchHistory] = useState(() => {
     try {
@@ -86,6 +90,60 @@ export default function Navbar() {
     window.addEventListener('myyoupin:notifications-updated', refreshNotif);
     return () => window.removeEventListener('myyoupin:notifications-updated', refreshNotif);
   }, [isAuthenticated, user?.id]);
+
+  useEffect(() => {
+    if (!isAuthenticated || role !== ROLES.MERCHANT || !user?.id) {
+      setSourcingCartCount(0);
+      return;
+    }
+    let cancelled = false;
+    const refreshSourcingCart = () => {
+      fetchSourcingCartCountForUser(user.id, 'self')
+        .then((count) => {
+          if (!cancelled) setSourcingCartCount(count);
+        })
+        .catch(() => {});
+    };
+    refreshSourcingCart();
+
+    const handleCustomUpdate = (e) => {
+      if (e?.detail && typeof e.detail.count === 'number' && (!e.detail.scopeKey || e.detail.scopeKey === 'self')) {
+        setSourcingCartCount(e.detail.count);
+      } else {
+        refreshSourcingCart();
+      }
+    };
+    window.addEventListener(SOURCING_CART_UPDATED_EVENT, handleCustomUpdate);
+    window.addEventListener('storage', refreshSourcingCart);
+
+    let channel = null;
+    if (supabase) {
+      channel = supabase
+        .channel(`navbar-sourcing-cart-${user.id}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'sourcing_cart_items',
+            filter: `user_id=eq.${user.id}`,
+          },
+          () => {
+            refreshSourcingCart();
+          }
+        )
+        .subscribe();
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(SOURCING_CART_UPDATED_EVENT, handleCustomUpdate);
+      window.removeEventListener('storage', refreshSourcingCart);
+      if (channel && supabase) {
+        supabase.removeChannel(channel);
+      }
+    };
+  }, [isAuthenticated, role, user?.id]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -346,7 +404,7 @@ export default function Navbar() {
               <span className="hidden sm:inline">选品库</span>
             </Link>
           )}
-          {!isMerchantAccount && (
+          {!isMerchantAccount ? (
             <Link
               to="/cart"
               aria-label={t('cart')}
@@ -356,6 +414,20 @@ export default function Navbar() {
               {totalCount > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-brand-500 text-white text-[11px] font-bold flex items-center justify-center shadow">
                   {totalCount > 99 ? '99+' : totalCount}
+                </span>
+              )}
+            </Link>
+          ) : (
+            <Link
+              to="/sourcing?cart=1#sourcing-cart"
+              aria-label="选品库进货车"
+              title="选品库进货车"
+              className="relative p-2.5 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-600 transition"
+            >
+              <ShoppingCart className="w-5 h-5" />
+              {sourcingCartCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-brand-500 text-white text-[11px] font-bold flex items-center justify-center shadow">
+                  {sourcingCartCount > 99 ? '99+' : sourcingCartCount}
                 </span>
               )}
             </Link>

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowUpDown, Copy, Edit3, Eye, FileSpreadsheet, Layers, Package, Plus, Search, ShoppingCart, Shuffle, Store, Trash2, Upload, Wallet, X } from 'lucide-react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { ArrowUpDown, Check, Copy, Edit3, Eye, FileSpreadsheet, Layers, Package, Plus, Search, ShoppingCart, Shuffle, Store, Trash2, Upload, Wallet, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { supabase } from '../../lib/supabase.js';
 import { fetchActiveCategories } from '../../services/catalogService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
 import { uploadProductMediaFile } from '../../services/merchantService.js';
@@ -17,8 +18,19 @@ import {
   writeSelectedProxyMerchantId,
 } from '../../services/sourcingService.js';
 import {
+  clearCloudSourcingCart,
+  loadAndSyncSourcingCart,
+  removeCloudSourcingCartItem,
+  upsertCloudSourcingCartItem,
+} from '../../services/sourcingCartService.js';
+import {
   CART_VARIANT_SEPARATOR,
+  SOURCING_CART_UPDATED_EVENT,
+  getSourcingCartCount,
+  getSourcingCartScopeKey,
   getVariantCartKey,
+  notifySourcingCartUpdated,
+  parseSourcingCartKey,
   readSourcingCart,
   writeSourcingCart,
 } from '../../lib/sourcingCart.js';
@@ -74,6 +86,7 @@ function getImage(product) {
 export default function SourcingCatalogPage() {
   const { user, role } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const isSuperAdmin = role === ROLES.SUPER_ADMIN;
   const isStaff = isSuperAdmin || role === ROLES.AGENT_ADMIN;
   const isMerchant = role === ROLES.MERCHANT;
@@ -85,13 +98,17 @@ export default function SourcingCatalogPage() {
   const [targetMerchantId, setTargetMerchantId] = useState(
     () => searchParams.get('merchantId') || readSelectedProxyMerchantId() || ''
   );
+  const cartScopeKey = getSourcingCartScopeKey(isSuperAdmin, targetMerchantId);
   const cartStorageKeyId = isSuperAdmin
     ? user?.id && targetMerchantId
       ? `${user.id}__merchant_${targetMerchantId}`
       : ''
     : user?.id || '';
   const [cart, setCart] = useState(() => readSourcingCart(cartStorageKeyId));
-  const [cartOwnerId, setCartOwnerId] = useState(cartStorageKeyId);
+  const [recentlyAddedKey, setRecentlyAddedKey] = useState('');
+  const [cartHighlighted, setCartHighlighted] = useState(false);
+  const cartSectionRef = useRef(null);
+  const recentTimerRef = useRef(null);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [sortBy, setSortBy] = useState('price_asc');
@@ -170,21 +187,86 @@ export default function SourcingCatalogPage() {
 
   const effectiveWallet = isSuperAdmin ? selectedProxyMerchant?.wallet || null : wallet;
 
+  // Sync sourcing cart from cloud DB (with legacy localStorage migration & multi-device realtime)
   useEffect(() => {
-    if (!cartStorageKeyId) {
+    if (!canPurchase || !user?.id || !cartStorageKeyId) {
       setCart({});
-      setCartOwnerId('');
       return;
     }
-    const savedCart = readSourcingCart(cartStorageKeyId);
-    setCart(savedCart);
-    setCartOwnerId(cartStorageKeyId);
-  }, [cartStorageKeyId]);
+    let cancelled = false;
+    const syncCart = () => {
+      loadAndSyncSourcingCart({
+        userId: user.id,
+        scopeKey: cartScopeKey,
+        storageKeyId: cartStorageKeyId,
+      })
+        .then((synced) => {
+          if (!cancelled) setCart(synced);
+        })
+        .catch(() => {});
+    };
+
+    setCart(readSourcingCart(cartStorageKeyId));
+    syncCart();
+
+    const handleStorage = () => {
+      if (!cancelled) {
+        setCart(readSourcingCart(cartStorageKeyId));
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+
+    let channel = null;
+    if (supabase) {
+      channel = supabase
+        .channel(`sourcing-cart-catalog-${user.id}-${cartScopeKey}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'sourcing_cart_items',
+            filter: `user_id=eq.${user.id}`,
+          },
+          () => {
+            syncCart();
+          }
+        )
+        .subscribe();
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('storage', handleStorage);
+      if (channel && supabase) {
+        supabase.removeChannel(channel);
+      }
+    };
+  }, [canPurchase, user?.id, cartScopeKey, cartStorageKeyId]);
+
+  const scrollToCartSection = () => {
+    if (cartSectionRef.current) {
+      cartSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setCartHighlighted(true);
+      setTimeout(() => setCartHighlighted(false), 1800);
+    }
+  };
 
   useEffect(() => {
-    if (!cartStorageKeyId || cartOwnerId !== cartStorageKeyId) return;
-    writeSourcingCart(cartStorageKeyId, cart);
-  }, [cart, cartOwnerId, cartStorageKeyId]);
+    if (!canPurchase) return;
+    if (searchParams.get('cart') === '1' || location.hash === '#sourcing-cart') {
+      const timer = setTimeout(() => {
+        scrollToCartSection();
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [canPurchase, searchParams, location.hash]);
+
+  useEffect(() => {
+    return () => {
+      if (recentTimerRef.current) clearTimeout(recentTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (loading) return;
@@ -205,10 +287,23 @@ export default function SourcingCatalogPage() {
         const variantKey = getVariantCartKey(product.id, variant.id);
         next[variantKey] = (next[variantKey] || 0) + quantity;
         changed = true;
+        if (user?.id) {
+          upsertCloudSourcingCartItem(
+            user.id,
+            cartScopeKey,
+            product.id,
+            variant.id,
+            next[variantKey]
+          ).catch(() => {});
+        }
       });
+      if (changed && cartStorageKeyId) {
+        writeSourcingCart(cartStorageKeyId, next);
+        notifySourcingCartUpdated({ count: getSourcingCartCount(next), scopeKey: cartScopeKey });
+      }
       return changed ? next : current;
     });
-  }, [loading, products]);
+  }, [loading, products, user?.id, cartScopeKey, cartStorageKeyId]);
 
   useEffect(() => {
     setSelectedVariants((current) =>
@@ -501,25 +596,63 @@ export default function SourcingCatalogPage() {
       return;
     }
     const cartKey = getVariantCartKey(product.id, variant.id);
-    const currentQty = cart[cartKey] || 0;
-    setCart((current) => ({ ...current, [cartKey]: Math.min(99999, currentQty + 1) }));
+    setCart((current) => {
+      const nextQty = Math.min(99999, Number(current[cartKey] || 0) + 1);
+      const next = { ...current, [cartKey]: nextQty };
+      if (cartStorageKeyId) {
+        writeSourcingCart(cartStorageKeyId, next);
+      }
+      notifySourcingCartUpdated({ count: getSourcingCartCount(next), scopeKey: cartScopeKey });
+      if (user?.id) {
+        upsertCloudSourcingCartItem(user.id, cartScopeKey, product.id, variant.id, nextQty).catch(
+          () => {}
+        );
+      }
+      return next;
+    });
+    setRecentlyAddedKey(cartKey);
+    if (recentTimerRef.current) clearTimeout(recentTimerRef.current);
+    recentTimerRef.current = setTimeout(() => setRecentlyAddedKey(''), 1500);
   };
 
   const changeCartQuantity = (cartKey, quantity) => {
+    const { productId, variantId } = parseSourcingCartKey(cartKey);
     setCart((current) => {
+      const next = { ...current };
       if (!Number.isInteger(quantity) || quantity <= 0) {
-        const next = { ...current };
         delete next[cartKey];
-        return next;
+        if (user?.id && productId && variantId) {
+          removeCloudSourcingCartItem(user.id, cartScopeKey, productId, variantId).catch(() => {});
+        }
+      } else {
+        const clamped = Math.min(quantity, 99999);
+        next[cartKey] = clamped;
+        if (user?.id && productId && variantId) {
+          upsertCloudSourcingCartItem(user.id, cartScopeKey, productId, variantId, clamped).catch(
+            () => {}
+          );
+        }
       }
-      return { ...current, [cartKey]: Math.min(quantity, 99999) };
+      if (cartStorageKeyId) {
+        writeSourcingCart(cartStorageKeyId, next);
+      }
+      notifySourcingCartUpdated({ count: getSourcingCartCount(next), scopeKey: cartScopeKey });
+      return next;
     });
   };
 
   const removeFromCart = (cartKey) => {
+    const { productId, variantId } = parseSourcingCartKey(cartKey);
     setCart((current) => {
       const next = { ...current };
       delete next[cartKey];
+      if (cartStorageKeyId) {
+        writeSourcingCart(cartStorageKeyId, next);
+      }
+      notifySourcingCartUpdated({ count: getSourcingCartCount(next), scopeKey: cartScopeKey });
+      if (user?.id && productId && variantId) {
+        removeCloudSourcingCartItem(user.id, cartScopeKey, productId, variantId).catch(() => {});
+      }
       return next;
     });
   };
@@ -553,6 +686,13 @@ export default function SourcingCatalogPage() {
       );
       purchaseRequestId.current = null;
       setCart({});
+      if (cartStorageKeyId) {
+        writeSourcingCart(cartStorageKeyId, {});
+      }
+      notifySourcingCartUpdated({ count: 0, scopeKey: cartScopeKey });
+      if (user?.id) {
+        clearCloudSourcingCart(user.id, cartScopeKey).catch(() => {});
+      }
       setNotice(
         isSuperAdmin
           ? `已代商家「${result.store_name || selectedProxyMerchant.store_name}」进货成功！单号 ${result.order_number}，扣除商家进货钱包 ${formatMYR(result.total_myr)}，剩余余额 ${formatMYR(result.balance_myr)}，商品与库存已自动上架到该店铺。`
@@ -1169,7 +1309,15 @@ export default function SourcingCatalogPage() {
       )}
 
       {canPurchase && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <section
+          id="sourcing-cart"
+          ref={cartSectionRef}
+          className={`scroll-mt-24 rounded-2xl border bg-white p-4 shadow-sm transition ${
+            cartHighlighted
+              ? 'border-brand-500 ring-2 ring-brand-500/30'
+              : 'border-slate-200'
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="flex items-center gap-2 font-bold text-slate-900">
@@ -1545,20 +1693,51 @@ export default function SourcingCatalogPage() {
                       <span className="sm:hidden">详情</span>
                       <span className="hidden sm:inline">查看详情</span>
                     </Link>
-                    {canPurchase && (
-                      <button
-                        type="button"
-                        onClick={() => addToCart(product, selectedVariant)}
-                        disabled={noVariant || (isSuperAdmin && !selectedProxyMerchant)}
-                        className="inline-flex flex-1 items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl bg-brand-500 px-2 py-1.5 sm:px-3 sm:py-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
-                      >
-                        <ShoppingCart className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
-                        <span className="sm:hidden">{noVariant ? '无规格' : '加车'}</span>
-                        <span className="hidden sm:inline">
-                          {noVariant ? '暂无规格' : isSuperAdmin ? '代加入进货车' : '加入进货车'}
-                        </span>
-                      </button>
-                    )}
+                    {canPurchase && (() => {
+                      const activeCartKey = selectedVariant
+                        ? getVariantCartKey(product.id, selectedVariant.id)
+                        : '';
+                      const inCartQty = activeCartKey ? Number(cart[activeCartKey] || 0) : 0;
+                      const justAdded = activeCartKey && recentlyAddedKey === activeCartKey;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => addToCart(product, selectedVariant)}
+                          disabled={noVariant || (isSuperAdmin && !selectedProxyMerchant)}
+                          className={`inline-flex flex-1 items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl px-2 py-1.5 sm:px-3 sm:py-2.5 text-[11px] sm:text-xs font-semibold transition disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 ${
+                            justAdded
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-brand-500 text-white hover:bg-brand-600'
+                          }`}
+                        >
+                          {justAdded ? (
+                            <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                          ) : (
+                            <ShoppingCart className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                          )}
+                          <span className="sm:hidden">
+                            {noVariant
+                              ? '无规格'
+                              : justAdded
+                                ? `已加(${inCartQty})`
+                                : inCartQty > 0
+                                  ? `加车(${inCartQty})`
+                                  : '加车'}
+                          </span>
+                          <span className="hidden sm:inline">
+                            {noVariant
+                              ? '暂无规格'
+                              : justAdded
+                                ? `已加入进货车 (${inCartQty})`
+                                : inCartQty > 0
+                                  ? `已加进货车 (${inCartQty}) +1`
+                                  : isSuperAdmin
+                                    ? '代加入进货车'
+                                    : '加入进货车'}
+                          </span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
               </article>
@@ -1629,6 +1808,36 @@ export default function SourcingCatalogPage() {
           {isStaff && (
             <p className="mt-1 text-xs text-slate-500">点击“发布选品商品”创建供商家采购的商品。</p>
           )}
+        </div>
+      )}
+      {/* Floating Sourcing Cart Quick Bar (visible while browsing products on PC & Mobile) */}
+      {canPurchase && cartCount > 0 && (
+        <div className="fixed bottom-16 md:bottom-5 inset-x-3 md:inset-x-auto md:right-6 z-40">
+          <div className="mx-auto max-w-md rounded-2xl bg-slate-900/95 text-white px-4 py-3 shadow-xl border border-white/10 backdrop-blur flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-white shrink-0">
+                <ShoppingCart className="h-4 w-4" />
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold flex items-center justify-center">
+                  {cartCount > 99 ? '99+' : cartCount}
+                </span>
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-bold truncate">
+                  {isSuperAdmin ? '代进货车' : '我的进货车'}（{cartCount} 件）
+                </div>
+                <div className="text-[11px] text-amber-300 font-semibold">
+                  合计 {formatMYR(cartTotal)}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={scrollToCartSection}
+              className="px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shrink-0 transition"
+            >
+              查看进货车
+            </button>
+          </div>
         </div>
       )}
     </div>
