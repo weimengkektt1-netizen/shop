@@ -7,13 +7,17 @@ import {
   fetchAllAfterSalesAdmin,
 } from '../../services/afterSalesService.js';
 import { downloadCSVFile } from '../../services/csvProductService.js';
-import { filterAdminAfterSalesRequests } from '../../lib/afterSalesFilters.js';
+import {
+  filterAdminAfterSalesRequests,
+  isAdminAfterSalesRefunded,
+} from '../../lib/afterSalesFilters.js';
 import { PAYMENT_STATUS_LABELS } from '../../lib/constants.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
 
 export default function AdminAfterSalesPage() {
   const [requests, setRequests] = useState([]);
   const [statusFilter, setStatusFilter] = useState('disputed_admin');
+  const [showRefunded, setShowRefunded] = useState(false);
   const [search, setSearch] = useState('');
   const [noteById, setNoteById] = useState({});
   const [amountById, setAmountById] = useState({});
@@ -43,10 +47,32 @@ export default function AdminAfterSalesPage() {
     load();
   }, [load]);
 
-  const filteredRequests = useMemo(
-    () => filterAdminAfterSalesRequests(requests, search),
-    [requests, search]
+  const hiddenRefundedCount = useMemo(
+    () => requests.filter((r) => isAdminAfterSalesRefunded(r)).length,
+    [requests]
   );
+
+  const filteredRequests = useMemo(
+    () => filterAdminAfterSalesRequests(requests, search, { showRefunded }),
+    [requests, search, showRefunded]
+  );
+
+  const handleToggleShowRefunded = () => {
+    setShowRefunded((prev) => {
+      const next = !prev;
+      if (!next && statusFilter === 'resolved_refunded') {
+        setStatusFilter('disputed_admin');
+      }
+      return next;
+    });
+  };
+
+  const handleStatusFilterChange = (nextStatus) => {
+    setStatusFilter(nextStatus);
+    if (nextStatus === 'resolved_refunded' && !showRefunded) {
+      setShowRefunded(true);
+    }
+  };
 
   const handleResolve = async (r, decision) => {
     const labelMap = {
@@ -109,7 +135,7 @@ export default function AdminAfterSalesPage() {
             <Gavel className="w-5 h-5 text-brand-500" /> 退款审核与售后仲裁中心
           </h2>
           <p className="text-xs text-slate-500">
-            专用于审核买家提交的退款申请与争议仲裁（已退款订单自动隐藏），核准后自动退回买家钱包并同步冲销分账
+            专用于审核买家提交的退款申请与争议仲裁（默认隐藏已退款订单，可通过右侧开关切换显示），核准后自动退回买家钱包并同步冲销分账
           </p>
         </div>
 
@@ -126,17 +152,43 @@ export default function AdminAfterSalesPage() {
           </div>
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => handleStatusFilterChange(e.target.value)}
             className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
           >
             <option value="disputed_admin">待管理员审核（退款/仲裁）</option>
-            <option value="all">全部未退款售后记录</option>
+            <option value="all">{showRefunded ? '全部售后记录' : '全部未退款售后记录'}</option>
             <option value="pending_merchant">待商家处理</option>
             <option value="approved_return">商家同意退货</option>
+            <option value="resolved_refunded">已退款完成</option>
             <option value="resolved_exchanged">已同意换货</option>
             <option value="resolved_rejected">已驳回</option>
             <option value="cancelled">买家已撤销</option>
           </select>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showRefunded}
+            onClick={handleToggleShowRefunded}
+            className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl border font-semibold transition ${
+              showRefunded
+                ? 'bg-brand-50 border-brand-200 text-brand-700'
+                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <span
+              className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                showRefunded ? 'bg-brand-500 justify-end' : 'bg-slate-300 justify-start'
+              }`}
+            >
+              <span className="w-3 h-3 rounded-full bg-white shadow-xs" />
+            </span>
+            <span>显示已退款订单</span>
+            {!showRefunded && hiddenRefundedCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px]">
+                已隐藏 {hiddenRefundedCount}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             disabled={filteredRequests.length === 0}
@@ -168,7 +220,8 @@ export default function AdminAfterSalesPage() {
       ) : (
         <div className="space-y-4">
           {filteredRequests.map((r) => {
-            const resolvable = !['resolved_refunded', 'cancelled'].includes(r.status);
+            const alreadyRefunded = isAdminAfterSalesRefunded(r);
+            const resolvable = !['resolved_refunded', 'cancelled'].includes(r.status) && !alreadyRefunded;
             return (
               <div
                 key={r.id}

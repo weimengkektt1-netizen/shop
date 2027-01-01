@@ -47,10 +47,16 @@ test('AdminAfterSalesPage filters out already-refunded orders so the window stay
   assert.equal(isAdminAfterSalesRefunded(sample[2]), true);
   assert.equal(isAdminAfterSalesRefunded(sample[3]), false);
 
-  const visible = filterAdminAfterSalesRequests(sample);
+  const visibleDefault = filterAdminAfterSalesRequests(sample);
   assert.deepEqual(
-    visible.map((r) => r.id),
+    visibleDefault.map((r) => r.id),
     ['1', '4']
+  );
+
+  const visibleWithRefunded = filterAdminAfterSalesRequests(sample, '', { showRefunded: true });
+  assert.deepEqual(
+    visibleWithRefunded.map((r) => r.id),
+    ['1', '2', '3', '4']
   );
 
   const searched = filterAdminAfterSalesRequests(sample, 'MY-004');
@@ -59,9 +65,20 @@ test('AdminAfterSalesPage filters out already-refunded orders so the window stay
     ['4']
   );
 
+  const searchedRefundedShown = filterAdminAfterSalesRequests(sample, 'MY-002', {
+    showRefunded: true,
+  });
+  assert.deepEqual(
+    searchedRefundedShown.map((r) => r.id),
+    ['2']
+  );
+
   const adminPage = read('src/pages/admin/AdminAfterSalesPage.jsx');
   assert.match(adminPage, /filterAdminAfterSalesRequests/);
-  assert.equal(adminPage.includes('value="resolved_refunded"'), false);
+  assert.match(adminPage, /useState\(false\)/);
+  assert.match(adminPage, /role="switch"/);
+  assert.match(adminPage, /显示已退款订单/);
+  assert.match(adminPage, /!alreadyRefunded/);
 });
 
 test('Migration 047 routes buyer refund requests directly to admin review and notifies admins', () => {

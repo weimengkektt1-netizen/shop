@@ -6,13 +6,18 @@ export function isAdminAfterSalesRefunded(request) {
   return false;
 }
 
-export function filterAdminAfterSalesRequests(requests, search = '') {
-  const activeOnly = (Array.isArray(requests) ? requests : []).filter(
-    (r) => !isAdminAfterSalesRefunded(r)
-  );
+export function filterAdminAfterSalesRequests(
+  requests,
+  search = '',
+  { showRefunded = false } = {}
+) {
+  const list = Array.isArray(requests) ? requests : [];
+  const scoped = showRefunded
+    ? list
+    : list.filter((r) => !isAdminAfterSalesRefunded(r));
   const q = String(search || '').trim().toLowerCase();
-  if (!q) return activeOnly;
-  return activeOnly.filter((r) => {
+  if (!q) return scoped;
+  return scoped.filter((r) => {
     const hay = [
       r.rma_number,
       r.orders?.order_number,
