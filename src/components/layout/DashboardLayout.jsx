@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Menu, X, LogOut, Store, ShoppingBag, Bell, Package, Globe, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
-import { ROLE_DASHBOARD_HOME, ROLE_LABELS, ROLES } from '../../lib/constants.js';
+import { DEFAULT_SITE_LOGO_URL, ROLE_DASHBOARD_HOME, ROLE_LABELS, ROLES } from '../../lib/constants.js';
 import {
   isNotificationSoundEnabled,
   playNotificationChime,
@@ -51,9 +51,11 @@ function DashboardSidebarContent({ title, navItems, onClose, onLogout }) {
     <div className="flex flex-col h-full">
       <div className="p-5 border-b border-slate-200">
         <Link to="/" className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-brand-500 text-white flex items-center justify-center">
-            <ShoppingBag className="w-4 h-4" />
-          </div>
+          <img
+            src={DEFAULT_SITE_LOGO_URL}
+            alt="大马优品 MYYouPin"
+            className="w-9 h-9 rounded-xl object-cover shadow-sm shrink-0"
+          />
           <div>
             <div className="text-sm font-extrabold text-slate-900 leading-none">
               大马优品 <span className="text-brand-600">MYYouPin</span>

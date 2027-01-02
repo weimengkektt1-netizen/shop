@@ -132,8 +132,13 @@ export const MALAYSIA_STATES = [
 
 export const EAST_MALAYSIA_STATES = new Set(['Sabah', 'Sarawak', 'W.P. Labuan']);
 
+export const DEFAULT_SITE_LOGO_URL = '/logo.png';
+export const DEFAULT_SITE_SLOGAN = '优选好物，品质生活';
+
 export const DEFAULT_PLATFORM_SETTINGS = {
   platform_name: '大马优品 MYYouPin',
+  logo_url: DEFAULT_SITE_LOGO_URL,
+  seo_title: '大马优品 MYYouPin · 优选好物，品质生活',
   announcement_text: '全马本地直发 · 单店满 RM 69 免运费',
   default_currency: 'MYR',
   free_shipping_threshold_myr: 69,

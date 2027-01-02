@@ -1,7 +1,7 @@
 {
   "name": "大马优品 MYYouPin",
   "short_name": "大马优品",
-  "description": "马来西亚严选多商家商城与商家工作台，支持新订单与买家咨询即时推送提醒。",
+  "description": "大马优品 MYYouPin · 优选好物，品质生活 — 马来西亚严选多商家商城与商家工作台，支持新订单与买家咨询即时推送提醒。",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -213,15 +213,25 @@ export default function SystemSettingsPage() {
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              品牌 Logo URL（选填）
+              品牌 Logo URL（留空默认使用站内新 Logo：/logo.png）
             </label>
-            <input
-              type="url"
-              value={form.logo_url || ''}
-              onChange={(e) => setForm({ ...form, logo_url: e.target.value })}
-              placeholder="https://..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
-            />
+            <div className="flex items-center gap-3">
+              <img
+                src={form.logo_url || '/logo.png'}
+                alt="当前品牌 Logo 预览"
+                className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                onError={(e) => {
+                  e.currentTarget.src = '/logo.png';
+                }}
+              />
+              <input
+                type="text"
+                value={form.logo_url || ''}
+                onChange={(e) => setForm({ ...form, logo_url: e.target.value })}
+                placeholder="/logo.png 或 https://..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
+              />
+            </div>
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -231,7 +241,7 @@ export default function SystemSettingsPage() {
               type="text"
               value={form.seo_title || ''}
               onChange={(e) => setForm({ ...form, seo_title: e.target.value })}
-              placeholder="大马优品 · MYYouPin 马来西亚综合商城"
+              placeholder="大马优品 MYYouPin · 优选好物，品质生活"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
           </div>

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
-import { DEFAULT_PLATFORM_SETTINGS } from '../../lib/constants.js';
+import { DEFAULT_PLATFORM_SETTINGS, DEFAULT_SITE_LOGO_URL } from '../../lib/constants.js';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
 import {
   BadgeTile,
@@ -188,10 +188,21 @@ export default function Footer() {
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
               大马优品商城 · MYYOUPIN
             </h4>
+            <p className="text-xs font-semibold text-brand-600">
+              {t('brandSub')}
+            </p>
             <div className="flex items-start gap-3">
-              <div className="w-20 h-20 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col items-center justify-center p-2 shrink-0">
-                <QrCode className="w-11 h-11 text-slate-800" />
-                <span className="text-[9px] font-bold text-brand-600 mt-0.5">MYYouPin</span>
+              <div className="w-16 h-16 rounded-2xl overflow-hidden border border-orange-200/70 shadow-xs shrink-0 bg-white">
+                <img
+                  src={settings?.logo_url || DEFAULT_SITE_LOGO_URL}
+                  alt={settings?.platform_name || '大马优品 MYYouPin'}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    if (e.currentTarget.dataset.fallbackApplied) return;
+                    e.currentTarget.dataset.fallbackApplied = '1';
+                    e.currentTarget.src = DEFAULT_SITE_LOGO_URL;
+                  }}
+                />
               </div>
               <div className="space-y-1.5 text-[11px] text-slate-500">
                 <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 shadow-2xs flex items-center gap-1.5 text-slate-700 font-medium">

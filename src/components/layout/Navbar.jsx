@@ -18,7 +18,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
-import { DEFAULT_PLATFORM_SETTINGS, ROLE_DASHBOARD_HOME, ROLE_LABELS, ROLES } from '../../lib/constants.js';
+import { DEFAULT_PLATFORM_SETTINGS, DEFAULT_SITE_LOGO_URL, ROLE_DASHBOARD_HOME, ROLE_LABELS, ROLES } from '../../lib/constants.js';
 import { fetchPlatformSettings } from '../../services/catalogService.js';
 import { fetchUnreadNotificationCount } from '../../services/notificationService.js';
 import { fetchSourcingCartCountForUser } from '../../services/sourcingCartService.js';
@@ -277,20 +277,16 @@ export default function Navbar() {
       {/* Main Nav */}
       <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
         <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-          {settings?.logo_url ? (
-            <img
-              src={settings.logo_url}
-              alt={settings.platform_name || 'MYYouPin'}
-              className="w-9 h-9 rounded-xl object-cover border border-slate-200 shadow-sm"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-            />
-          ) : (
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
-              <ShoppingBag className="w-5 h-5" />
-            </div>
-          )}
+          <img
+            src={settings?.logo_url || DEFAULT_SITE_LOGO_URL}
+            alt={settings?.platform_name || '大马优品 MYYouPin'}
+            className="w-9 h-9 rounded-xl object-cover shadow-sm group-hover:scale-105 transition-transform shrink-0"
+            onError={(e) => {
+              if (e.currentTarget.dataset.fallbackApplied) return;
+              e.currentTarget.dataset.fallbackApplied = '1';
+              e.currentTarget.src = DEFAULT_SITE_LOGO_URL;
+            }}
+          />
           <div>
             <div className="text-lg font-extrabold tracking-tight text-slate-900 leading-none">
               {lang === 'zh' ? (
@@ -303,7 +299,7 @@ export default function Navbar() {
                 </>
               )}
             </div>
-            <div className="text-[10px] font-semibold text-slate-500 tracking-wider mt-0.5">
+            <div className="text-[11px] font-semibold text-slate-500 tracking-wide mt-0.5">
               {t('brandSub')}
             </div>
           </div>

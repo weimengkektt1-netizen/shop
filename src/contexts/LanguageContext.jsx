@@ -20,6 +20,8 @@ export const CATEGORY_TRANSLATIONS = {
   'computer-accessories': { zh: '电脑配件', en: 'Computer Accessories', ms: 'Aksesori Komputer' },
   'malay-clothing': { zh: '马来服装', en: 'Malay Clothing', ms: 'Pakaian Melayu' },
   'school-uniforms': { zh: '校服', en: 'School Uniforms', ms: 'Uniform Sekolah' },
+  decorations: { zh: '装饰品', en: 'Decorations', ms: 'Hiasan & Dekorasi' },
+  'outdoor-garden': { zh: '户外与园艺用品', en: 'Outdoor & Garden', ms: 'Luar & Taman' },
 };
 
 export const ORDER_STATUS_I18N = {
@@ -44,7 +46,7 @@ export const PAYMENT_STATUS_I18N = {
 const DICT = {
   zh: {
     brand: '大马优品 · MYYouPin',
-    brandSub: 'MYYouPin · 严选商城',
+    brandSub: '优选好物，品质生活',
     announcementDefault: '全马本地直发 · 单店满 RM 69 免运费',
     maintenanceBanner: '系统当前处于维护模式（Maintenance Mode），部分交易功能可能暂停，感谢理解！',
     allProducts: '全部商品',
@@ -236,7 +238,7 @@ const DICT = {
   },
   en: {
     brand: 'MYYouPin Marketplace',
-    brandSub: 'MYYouPin · Curated Mall',
+    brandSub: 'Curated Goods, Quality Living',
     announcementDefault: 'Malaysia Local Dispatch · Free Shipping Over RM 69 Per Store',
     maintenanceBanner: 'Maintenance Mode is active. Some checkout features may be temporarily paused.',
     allProducts: 'All Products',
@@ -428,7 +430,7 @@ const DICT = {
   },
   ms: {
     brand: 'MYYouPin Malaysia',
-    brandSub: 'MYYouPin · Gedung Pilihan',
+    brandSub: 'Barangan Pilihan, Hidup Berkualiti',
     announcementDefault: 'Penghantaran Seluruh Malaysia · Penghantaran Percuma Atas RM 69 Setiap Kedai',
     maintenanceBanner: 'Mod Penyelenggaraan aktif. Sebahagian fungsi pembayaran mungkin dijeda buat sementara.',
     allProducts: 'Semua Produk',
