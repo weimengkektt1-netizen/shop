@@ -319,7 +319,9 @@ test('v1.2.0 flagship upgrades: QR gallery save, native share, haptics, barcode 
   assert.equal(verMeta.versionName, '1.3.1');
   assert.equal(verMeta.versionCode, 7);
   assert.equal(
-    fs.existsSync(path.join(ROOT, 'android/app/src/main/res/drawable-nodpi/launch_brand_logo.png')),
+    fs.existsSync(
+      path.join(process.cwd(), 'android/app/src/main/res/drawable-nodpi/launch_brand_logo.png')
+    ),
     true
   );
   assert.match(read('android/app/src/main/res/values/strings.xml'), /优选好物，品质生活/);
