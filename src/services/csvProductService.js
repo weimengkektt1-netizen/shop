@@ -1,10 +1,14 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
 import { slugify } from '../lib/formatters.js';
 import { exportMerchantProductsToCSV, parseCsvLine } from '../lib/csvUtils.js';
+import { nativeSaveTextFile } from '../lib/nativeApp.js';
 
 export { exportMerchantProductsToCSV, parseCsvLine };
 
 export function downloadCSVFile(filename, csvText) {
+  if (nativeSaveTextFile(filename, 'text/csv;charset=utf-8', csvText)) {
+    return;
+  }
   const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

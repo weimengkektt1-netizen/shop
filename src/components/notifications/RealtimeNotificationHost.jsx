@@ -12,6 +12,7 @@ import {
   syncExistingPushSubscriptionIfGranted,
 } from '../../services/pushNotificationService.js';
 import { fetchMyNotifications, markNotificationRead } from '../../services/notificationService.js';
+import { isNativeAndroidApp, nativeShowNotification } from '../../lib/nativeApp.js';
 
 const MAX_TOASTS = 3;
 
@@ -51,6 +52,13 @@ export default function RealtimeNotificationHost() {
       }
 
       playNotificationChime(notif.category || 'order');
+      if (isNativeAndroidApp()) {
+        nativeShowNotification(
+          notif.title || '大马优品新提醒',
+          notif.body || '您有一条新的订单或消息提醒，点击查看详情。',
+          notif.link_url || '/notifications'
+        );
+      }
       window.dispatchEvent(new Event('myyoupin:notifications-updated'));
 
       setToasts((prev) => [notif, ...prev].slice(0, MAX_TOASTS));

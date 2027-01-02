@@ -86,7 +86,7 @@
       .status {
         margin-top: 16px;
         font-size: 12px;
-        color: #94a3b8;
+        color: #64748b;
         min-height: 18px;
       }
       .brand-footer {
@@ -131,7 +131,7 @@
       </div>
       <h1 class="title">暂时无法连接到大马优品</h1>
       <p class="desc">
-        请检查您的手机网络（Wi-Fi 或移动数据）是否正常，恢复后点击下方按钮即可重新进入商城。
+        请检查您的手机网络（Wi-Fi 或移动数据）是否正常，恢复后点击下方按钮或下拉页面即可重新进入商城。
       </p>
       <button id="retryBtn" class="btn" type="button">重新连接商城</button>
       <p id="statusText" class="status">https://myyoupin.com</p>
@@ -142,18 +142,30 @@
         var TARGET_URL = 'https://myyoupin.com/';
         var btn = document.getElementById('retryBtn');
         var status = document.getElementById('statusText');
+        var resetTimer = null;
+
+        function resetButton(message) {
+          btn.disabled = false;
+          btn.textContent = '重新连接商城';
+          status.textContent = message || 'https://myyoupin.com';
+        }
 
         function reconnect() {
+          if (btn.disabled) return;
           btn.disabled = true;
           btn.textContent = '正在重新连接...';
           status.textContent = '正在加载大马优品最新页面...';
+          if (resetTimer) clearTimeout(resetTimer);
+          resetTimer = setTimeout(function () {
+            resetButton('仍未检测到可用网络，请检查后重试');
+          }, 6000);
           window.location.replace(TARGET_URL);
         }
 
         btn.addEventListener('click', reconnect);
         window.addEventListener('online', function () {
-          status.textContent = '检测到网络已恢复，正在自动连接...';
-          setTimeout(reconnect, 400);
+          resetButton('检测到网络已恢复，正在自动连接...');
+          setTimeout(reconnect, 350);
         });
       })();
     </script>

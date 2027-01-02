@@ -180,6 +180,16 @@ export default function Navbar() {
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const onAndroidBack = (e) => {
+      e.preventDefault();
+      setMobileMenuOpen(false);
+    };
+    window.addEventListener('myyoupin:android-back', onAndroidBack);
+    return () => window.removeEventListener('myyoupin:android-back', onAndroidBack);
+  }, [mobileMenuOpen]);
+
   const handleLogout = async () => {
     await signOut();
     navigate('/');

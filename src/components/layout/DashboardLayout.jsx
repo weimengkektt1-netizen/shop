@@ -158,6 +158,16 @@ export default function DashboardLayout({ title, subtitle, navItems }) {
     }
   };
 
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const onAndroidBack = (e) => {
+      e.preventDefault();
+      setSidebarOpen(false);
+    };
+    window.addEventListener('myyoupin:android-back', onAndroidBack);
+    return () => window.removeEventListener('myyoupin:android-back', onAndroidBack);
+  }, [sidebarOpen]);
+
   const handleLogout = async () => {
     await signOut();
     navigate('/', { replace: true });

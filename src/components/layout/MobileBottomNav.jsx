@@ -28,7 +28,7 @@ export default function MobileBottomNav() {
   return (
     <nav
       aria-label="移动端底部导航"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+      className="mobile-bottom-nav md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
     >
       <div className="grid grid-cols-5 h-14">
         {items.map((item) => {

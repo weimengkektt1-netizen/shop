@@ -39,6 +39,12 @@
 }
 
 html.native-android-app {
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: auto;
 }
+
+html.android-keyboard-open .mobile-bottom-nav,
+html.android-keyboard-open .support-chat-fab {
+  display: none !important;
+}
+
 

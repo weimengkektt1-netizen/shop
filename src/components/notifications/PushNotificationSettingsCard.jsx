@@ -22,10 +22,22 @@ import {
   getPushEnvironmentInfo,
   sendTestWebPushNotification,
 } from '../../services/pushNotificationService.js';
+import {
+  areNativeNotificationsEnabled,
+  getNativeAppVersion,
+  isNativeAndroidApp,
+  nativeShowNotification,
+  openNativeNotificationSettings,
+  requestNativeNotificationPermission,
+} from '../../lib/nativeApp.js';
 
 export default function PushNotificationSettingsCard({ compact = false, onDismiss }) {
+  const isAndroidNative = isNativeAndroidApp();
   const [env, setEnv] = useState(() => getPushEnvironmentInfo());
   const [subscribed, setSubscribed] = useState(false);
+  const [nativeNotifEnabled, setNativeNotifEnabled] = useState(() =>
+    isAndroidNative ? areNativeNotificationsEnabled() : false
+  );
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -35,15 +47,28 @@ export default function PushNotificationSettingsCard({ compact = false, onDismis
   const [error, setError] = useState('');
 
   const refreshState = useCallback(async () => {
+    if (isAndroidNative) {
+      setNativeNotifEnabled(areNativeNotificationsEnabled());
+      setChecking(false);
+      return;
+    }
     setEnv(getPushEnvironmentInfo());
     const sub = await getActivePushSubscription();
     setSubscribed(Boolean(sub));
     setChecking(false);
-  }, []);
+  }, [isAndroidNative]);
 
   useEffect(() => {
     refreshState();
     const onPushChanged = () => refreshState();
+    const onNativePermChanged = (e) => {
+      const granted = Boolean(e?.detail?.granted ?? areNativeNotificationsEnabled());
+      setNativeNotifEnabled(granted);
+      if (granted) {
+        setFeedback('已开启 Android 系统通知权限！新订单与买家咨询将实时弹到手机通知栏。');
+        setError('');
+      }
+    };
     const onSoundChanged = (e) => {
       setSoundEnabled(Boolean(e?.detail?.enabled ?? isNotificationSoundEnabled()));
     };
@@ -51,16 +76,25 @@ export default function PushNotificationSettingsCard({ compact = false, onDismis
       e.preventDefault();
       setInstallPrompt(e);
     };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && isAndroidNative) {
+        setNativeNotifEnabled(areNativeNotificationsEnabled());
+      }
+    };
 
     window.addEventListener('myyoupin:push-status-changed', onPushChanged);
+    window.addEventListener('myyoupin:native-notification-permission', onNativePermChanged);
     window.addEventListener('myyoupin:sound-setting-changed', onSoundChanged);
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('myyoupin:push-status-changed', onPushChanged);
+      window.removeEventListener('myyoupin:native-notification-permission', onNativePermChanged);
       window.removeEventListener('myyoupin:sound-setting-changed', onSoundChanged);
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [refreshState]);
+  }, [refreshState, isAndroidNative]);
 
   const handleEnablePush = async () => {
     setBusy(true);
@@ -130,6 +164,199 @@ export default function PushNotificationSettingsCard({ compact = false, onDismis
       // ignore cancelled prompt
     }
   };
+
+  const handleRequestAndroidNotif = () => {
+    setError('');
+    setFeedback('');
+    const ok = requestNativeNotificationPermission();
+    if (!ok) {
+      openNativeNotificationSettings();
+    }
+  };
+
+  const handleSendAndroidTestNotif = () => {
+    setError('');
+    setFeedback('');
+    playNotificationChime('order', { force: true });
+    const sent = nativeShowNotification(
+      '大马优品 · 通知测试成功',
+      '您的 Android App 系统通知与提示音已正常工作，新订单与消息将实时送达！',
+      '/notifications'
+    );
+    if (sent) {
+      setFeedback('已向手机通知栏发送测试提醒，请下拉顶部通知栏查看！');
+    } else {
+      setError('尚未获得系统通知权限，请先点击「开启系统通知」。');
+    }
+  };
+
+  // Dedicated native Android App UI (never tells Android App users to switch to Chrome/PWA)
+  if (isAndroidNative) {
+    const appVer = getNativeAppVersion();
+    if (compact) {
+      if (checking || nativeNotifEnabled) return null;
+      return (
+        <div className="mb-4 rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 via-amber-50/70 to-white px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0 mt-0.5">
+              <BellRing className="w-4 h-4" />
+            </div>
+            <div className="text-xs leading-relaxed">
+              <div className="font-bold text-slate-900">
+                开启 Android 系统通知，新订单与买家消息不错过
+              </div>
+              <div className="text-slate-600">
+                允许大马优品 App 发送系统通知后，新订单、钱包审核与聊天消息会实时弹到手机顶部通知栏。
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleRequestAndroidNotif}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition"
+            >
+              <BellRing className="w-3.5 h-3.5" />
+              开启系统通知
+            </button>
+            {onDismiss && (
+              <button
+                type="button"
+                onClick={onDismiss}
+                className="px-2 py-1.5 text-xs text-slate-400 hover:text-slate-700"
+              >
+                稍后
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-card space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div
+              className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                nativeNotifEnabled ? 'bg-emerald-100 text-emerald-600' : 'bg-brand-100 text-brand-600'
+              }`}
+            >
+              <Smartphone className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm font-bold text-slate-900">
+                  大马优品 Android App 系统通知与实时提示音
+                </h2>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                    nativeNotifEnabled
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}
+                >
+                  {nativeNotifEnabled ? (
+                    <>
+                      <CheckCircle2 className="w-3 h-3" /> 已开启系统通知
+                    </>
+                  ) : (
+                    '未开启系统通知'
+                  )}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                当前运行于大马优品 Android 客户端{appVer ? ` v${appVer}` : ''}，实时订单与客服提醒将直接推送至手机通知栏。
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {nativeNotifEnabled ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSendAndroidTestNotif}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  发送测试通知
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openNativeNotificationSettings()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-600 transition"
+                >
+                  系统通知设置
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRequestAndroidNotif}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition"
+              >
+                <BellRing className="w-3.5 h-3.5" />
+                开启系统通知
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Sound controls */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+          <div className="flex items-center gap-2 text-xs text-slate-700">
+            {soundEnabled ? (
+              <Volume2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <VolumeX className="w-4 h-4 text-slate-400 shrink-0" />
+            )}
+            <span className="font-semibold">
+              后台实时提示音：{soundEnabled ? '已开启' : '已静音'}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => playNotificationChime('order', { force: true })}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
+            >
+              试听新订单音
+            </button>
+            <button
+              type="button"
+              onClick={() => playNotificationChime('support', { force: true })}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
+            >
+              试听客服咨询音
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                soundEnabled
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                  : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200'
+              }`}
+            >
+              {soundEnabled ? '静音' : '开启提示音'}
+            </button>
+          </div>
+        </div>
+
+        {feedback && (
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-700 font-medium">
+            {feedback}
+          </div>
+        )}
+        {error && (
+          <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 font-medium">
+            {error}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // Compact banner in DashboardLayout: hide once push is already active
   if (compact) {

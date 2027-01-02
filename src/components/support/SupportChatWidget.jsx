@@ -16,10 +16,25 @@ export default function SupportChatWidget() {
     return () => window.removeEventListener('open-support-chat', handler);
   }, []);
 
+  useEffect(() => {
+    if (!open) return undefined;
+    const onAndroidBack = (e) => {
+      e.preventDefault();
+      setOpen(false);
+    };
+    window.addEventListener('myyoupin:android-back', onAndroidBack);
+    return () => window.removeEventListener('myyoupin:android-back', onAndroidBack);
+  }, [open]);
+
   return (
     <div className="fixed bottom-20 md:bottom-5 right-4 md:right-5 z-50 flex flex-col items-end gap-3">
       {open && (
-        <div className="w-[92vw] sm:w-[370px] bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2">
+        <div
+          data-no-pull-refresh="true"
+          role="dialog"
+          aria-label="大马优品在线客服"
+          className="w-[92vw] sm:w-[370px] bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2"
+        >
           <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-brand-500 flex items-center justify-center">
@@ -46,7 +61,7 @@ export default function SupportChatWidget() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="relative inline-flex items-center gap-2 px-4 py-3 rounded-full bg-slate-900 hover:bg-brand-600 text-white text-xs font-semibold shadow-lg transition-all"
+        className="support-chat-fab relative inline-flex items-center gap-2 px-4 py-3 rounded-full bg-slate-900 hover:bg-brand-600 text-white text-xs font-semibold shadow-lg transition-all"
       >
         <Headphones className="w-4 h-4" />
         <span>联系客服</span>

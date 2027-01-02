@@ -8,8 +8,7 @@
     "errorPath": "offline.html",
     "allowNavigation": [
       "myyoupin.com",
-      "*.myyoupin.com",
-      "*.supabase.co"
+      "*.myyoupin.com"
     ]
   },
   "android": {
@@ -19,7 +18,7 @@
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 1200,
+      "launchShowDuration": 2500,
       "launchAutoHide": true,
       "backgroundColor": "#ee4d2d",
       "androidSplashResourceName": "splash",
