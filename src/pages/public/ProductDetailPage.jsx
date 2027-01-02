@@ -34,6 +34,7 @@ import {
   trackProductView,
 } from '../../services/catalogExtrasService.js';
 import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
+import { nativeHaptic, nativeShareContent } from '../../lib/nativeApp.js';
 import {
   fetchBuyerReviewableOrdersForProduct,
   fetchProductReviews,
@@ -327,6 +328,7 @@ export default function ProductDetailPage() {
   };
 
   const handleToggleWishlist = async () => {
+    nativeHaptic('light');
     try {
       const res = await toggleWishlist(product.id);
       if (res?.requiresAuth) {
@@ -338,6 +340,7 @@ export default function ProductDetailPage() {
   };
 
   const handleToggleFollow = async () => {
+    nativeHaptic('light');
     if (!isAuthenticated || !user?.id) {
       navigate('/login', { state: { from: `${location.pathname}${location.search}` } });
       return;
@@ -351,12 +354,16 @@ export default function ProductDetailPage() {
   };
 
   const handleShare = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
+    nativeHaptic('light');
+    const priceLabel = product?.price_myr != null ? ` · RM ${Number(product.price_myr).toFixed(2)}` : '';
+    const mode = await nativeShareContent({
+      title: product?.name || '大马优品好物推荐',
+      text: `【大马优品 MYYouPin】${product?.name || ''}${priceLabel}`,
+      url: window.location.href,
+    });
+    if (mode === 'clipboard') {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 1600);
-    } catch {
-      // ignore clipboard errors
     }
   };
 

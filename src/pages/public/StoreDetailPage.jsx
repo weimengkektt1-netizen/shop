@@ -19,6 +19,7 @@ import { fetchStoreBySlug } from '../../services/catalogService.js';
 import { checkIsFollowingStore, toggleStoreFollow } from '../../services/catalogExtrasService.js';
 import { fetchActiveVouchers } from '../../services/voucherService.js';
 import { formatMYR } from '../../lib/formatters.js';
+import { nativeHaptic, nativeShareContent } from '../../lib/nativeApp.js';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import SellerBadge from '../../components/common/SellerBadge.jsx';
@@ -89,12 +90,16 @@ export default function StoreDetailPage() {
   };
 
   const handleShare = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
+    nativeHaptic('light');
+    const storeName = storeData?.merchant?.store_name || '大马优品精选店铺';
+    const mode = await nativeShareContent({
+      title: storeName,
+      text: `【大马优品 MYYouPin 精选好店】${storeName}`,
+      url: window.location.href,
+    });
+    if (mode === 'clipboard') {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // ignore clipboard errors
     }
   };
 

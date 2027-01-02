@@ -3,6 +3,7 @@ import { Home, LayoutGrid, Package, ShoppingBag, ShoppingCart, User, Wallet } fr
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { ROLE_DASHBOARD_HOME, ROLES } from '../../lib/constants.js';
+import { nativeHaptic } from '../../lib/nativeApp.js';
 
 export default function MobileBottomNav() {
   const { isAuthenticated, role } = useAuth();
@@ -38,6 +39,7 @@ export default function MobileBottomNav() {
               key={item.to}
               to={item.to}
               end={item.end}
+              onClick={() => nativeHaptic('light')}
               className={({ isActive }) =>
                 `relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition ${
                   isActive ? 'text-brand-600 font-semibold' : 'text-slate-500 active:text-slate-800'

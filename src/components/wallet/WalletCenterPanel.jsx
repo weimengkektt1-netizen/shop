@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   ExternalLink,
   Headphones,
   History,
@@ -40,6 +41,7 @@ import {
 } from '../../services/financeService.js';
 import { PAYMENT_METHODS } from '../../lib/constants.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
+import { nativeHaptic, nativeSaveImageToGallery } from '../../lib/nativeApp.js';
 import {
   BadgeTile,
   PAYMENT_BADGE_MAP,
@@ -712,6 +714,20 @@ export default function WalletCenterPanel({
                             className="w-36 h-36 object-contain rounded-xl"
                           />
                         </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            nativeHaptic('medium');
+                            nativeSaveImageToGallery(
+                              selectedGateway.qr_code_url,
+                              `MYYouPin-Topup-QR-${selectedGateway.code || 'pay'}.png`
+                            );
+                          }}
+                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-xs font-semibold transition"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          保存二维码到相册
+                        </button>
                         <span className="text-[11px] text-slate-500 text-center">
                           扫码支付后在下方上传转账截图
                         </span>

@@ -17,18 +17,24 @@ import android.graphics.Color;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -57,22 +63,35 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import com.getcapacitor.WebViewListener;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
 
+    private static final String TAG = "MYYouPinApp";
     private static final String LIVE_URL = "https://myyoupin.com/";
     private static final String NOTIFICATION_CHANNEL_ID = "myyoupin_alerts";
     private static final String EXTRA_NOTIFICATION_ROUTE = "myyoupin_route";
     private static final int REQ_POST_NOTIFICATIONS = 4102;
     private static final long REFRESH_SAFETY_TIMEOUT_MS = 6500L;
+    private static final int MAX_IMAGE_DOWNLOAD_BYTES = 12 * 1024 * 1024;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final AtomicInteger notificationIdSeed = new AtomicInteger(1000);
 
     private SwipeRefreshLayout swipeRefreshLayout;
@@ -81,6 +100,7 @@ public class MainActivity extends BridgeActivity {
     private volatile boolean trustedOriginActive = true;
     private volatile String pendingNotificationRoute = null;
     private boolean lastKeyboardOpen = false;
+    private boolean firstPaintFadedIn = false;
 
     private final Runnable stopRefreshSafetyTask = () -> {
         if (swipeRefreshLayout != null && swipeRefreshLayout.isRefreshing()) {
@@ -109,6 +129,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
+        ioExecutor.shutdownNow();
         super.onDestroy();
     }
 
@@ -185,7 +206,10 @@ public class MainActivity extends BridgeActivity {
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, true);
 
-        // Expose hardened native bridge for clipboard, CSV downloads, printing, and notifications
+        // Smooth cold-start fade-in once the live site renders
+        webView.setAlpha(0f);
+
+        // Expose hardened native bridge (clipboard, CSV, gallery QR save, share, haptics, scanner, notifications)
         webView.addJavascriptInterface(new MyYouPinNativeBridge(), "MyYouPinNative");
 
         // Handle direct HTTP file downloads cleanly via Android DownloadManager
@@ -228,7 +252,7 @@ public class MainActivity extends BridgeActivity {
         // Override WebViewClient ONLY to:
         // 1) Allow GitHub Pages SPA 404.html routes on myyoupin.com without falsely showing offline.html
         // 2) Safely handle tel:/mailto:/sms:/whatsapp: external schemes
-        // 3) Keep trustedOriginActive accurately updated
+        // 3) Keep trustedOriginActive accurately updated & smoothly fade WebView in
         getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -250,6 +274,7 @@ public class MainActivity extends BridgeActivity {
             public void onPageFinished(WebView view, String url) {
                 trustedOriginActive = isTrustedAppUrl(url);
                 super.onPageFinished(view, url);
+                revealWebViewSmoothly(view);
                 finishLoadingIndicators();
                 dispatchPendingNotificationRoute();
             }
@@ -261,6 +286,7 @@ public class MainActivity extends BridgeActivity {
                 WebResourceError error
             ) {
                 if (request != null && request.isForMainFrame()) {
+                    revealWebViewSmoothly(view);
                     finishLoadingIndicators();
                 }
                 super.onReceivedError(view, request, error);
@@ -285,11 +311,11 @@ public class MainActivity extends BridgeActivity {
                     if (statusCode == 404 && isMyYouPinHost) {
                         return;
                     }
-                    // Only fall back to offline.html on real 5xx server failures
                     if (statusCode < 500) {
                         return;
                     }
                 }
+                revealWebViewSmoothly(view);
                 finishLoadingIndicators();
                 super.onReceivedHttpError(view, request, errorResponse);
             }
@@ -303,14 +329,27 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onPageLoaded(WebView webView) {
+                revealWebViewSmoothly(webView);
                 finishLoadingIndicators();
             }
 
             @Override
             public void onReceivedError(WebView webView) {
+                revealWebViewSmoothly(webView);
                 finishLoadingIndicators();
             }
         });
+
+        // Safety fallback so WebView always becomes visible even on unusual slow redirects
+        mainHandler.postDelayed(() -> revealWebViewSmoothly(webView), 2400L);
+    }
+
+    private void revealWebViewSmoothly(WebView webView) {
+        if (firstPaintFadedIn || webView == null) return;
+        firstPaintFadedIn = true;
+        mainHandler.post(() ->
+            webView.animate().alpha(1f).setDuration(220L).start()
+        );
     }
 
     private void installRefreshAndProgressOverlay(WebView webView) {
@@ -525,6 +564,23 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    private void resolveScanCallback(String callbackId, String code, String errorMessage) {
+        if (getBridge() == null || getBridge().getWebView() == null) return;
+        String js =
+            "if (typeof window.__myyoupinResolveScan === 'function') { window.__myyoupinResolveScan(" +
+            JSONObject.quote(callbackId == null ? "" : callbackId) +
+            "," +
+            (code == null ? "null" : JSONObject.quote(code)) +
+            "," +
+            (errorMessage == null ? "null" : JSONObject.quote(errorMessage)) +
+            "); }";
+        mainHandler.post(() -> {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().evaluateJavascript(js, null);
+            }
+        });
+    }
+
     private boolean hasNotificationPermission() {
         if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
             return false;
@@ -538,13 +594,56 @@ public class MainActivity extends BridgeActivity {
         return true;
     }
 
-    private String sanitizeFilename(String rawName) {
+    private String sanitizeFilename(String rawName, String fallback) {
         String base = rawName == null ? "" : rawName.trim();
         base = base.replaceAll("[\\\\/:*?\"<>|]+", "_");
         if (base.isEmpty() || base.equals(".") || base.equals("..")) {
-            return "myyoupin-export.csv";
+            return fallback;
         }
         return base;
+    }
+
+    private void triggerVibration(String style) {
+        String mode = style == null ? "light" : style.trim().toLowerCase();
+        try {
+            Vibrator vibrator;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager vm =
+                    (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                vibrator = vm != null ? vm.getDefaultVibrator() : null;
+            } else {
+                @SuppressWarnings("deprecation")
+                Vibrator legacy = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                vibrator = legacy;
+            }
+            if (vibrator == null || !vibrator.hasVibrator()) {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().performHapticFeedback(
+                        HapticFeedbackConstants.KEYBOARD_TAP
+                    );
+                }
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                int effectId = VibrationEffect.EFFECT_TICK;
+                if ("medium".equals(mode)) effectId = VibrationEffect.EFFECT_CLICK;
+                else if ("success".equals(mode)) effectId = VibrationEffect.EFFECT_DOUBLE_CLICK;
+                else if ("warning".equals(mode)) effectId = VibrationEffect.EFFECT_HEAVY_CLICK;
+                vibrator.vibrate(VibrationEffect.createPredefined(effectId));
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                long ms = "success".equals(mode) ? 28L : "medium".equals(mode) ? 18L : 10L;
+                vibrator.vibrate(
+                    VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)
+                );
+            } else {
+                @SuppressWarnings("deprecation")
+                long ms = "success".equals(mode) ? 28L : 12L;
+                //noinspection deprecation
+                vibrator.vibrate(ms);
+            }
+        } catch (Exception ignored) {
+            // Haptics are optional enhancement
+        }
     }
 
     private class MyYouPinNativeBridge {
@@ -556,7 +655,17 @@ public class MainActivity extends BridgeActivity {
                 long code = PackageInfoCompat.getLongVersionCode(info);
                 return info.versionName + " (" + code + ")";
             } catch (Exception e) {
-                return "1.1.0";
+                return "1.2.0";
+            }
+        }
+
+        @JavascriptInterface
+        public long getAppVersionCode() {
+            try {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return PackageInfoCompat.getLongVersionCode(info);
+            } catch (Exception e) {
+                return 4L;
             }
         }
 
@@ -573,6 +682,219 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void hapticFeedback(String style) {
+            if (!trustedOriginActive) return;
+            mainHandler.post(() -> triggerVibration(style));
+        }
+
+        @JavascriptInterface
+        public boolean shareContent(String title, String text, String url) {
+            if (!trustedOriginActive) return false;
+            String safeTitle = title == null ? "大马优品 MYYouPin" : title.trim();
+            StringBuilder body = new StringBuilder();
+            if (text != null && !text.trim().isEmpty()) {
+                body.append(text.trim());
+            }
+            if (url != null && !url.trim().isEmpty()) {
+                if (body.length() > 0) body.append("\n");
+                body.append(url.trim());
+            }
+            if (body.length() == 0) {
+                body.append(LIVE_URL);
+            }
+            String shareText = body.toString();
+            mainHandler.post(() -> {
+                try {
+                    Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                    sendIntent.setType("text/plain");
+                    sendIntent.putExtra(Intent.EXTRA_SUBJECT, safeTitle);
+                    sendIntent.putExtra(Intent.EXTRA_TEXT, shareText);
+                    Intent chooser = Intent.createChooser(sendIntent, "分享到 WhatsApp / 微信 / 好友");
+                    startActivity(chooser);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "无法打开系统分享面板", Toast.LENGTH_SHORT).show();
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean saveImageUrlToGallery(String imageUrl, String filename) {
+            if (!trustedOriginActive || imageUrl == null || !imageUrl.startsWith("https://")) {
+                return false;
+            }
+            String safeName = sanitizeFilename(filename, "MYYouPin-QR-" + System.currentTimeMillis() + ".png");
+            if (!safeName.toLowerCase().endsWith(".png") && !safeName.toLowerCase().endsWith(".jpg") && !safeName.toLowerCase().endsWith(".jpeg") && !safeName.toLowerCase().endsWith(".webp")) {
+                safeName = safeName + ".png";
+            }
+            final String finalName = safeName;
+            final String finalUrl = imageUrl.trim();
+
+            ioExecutor.execute(() -> {
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(finalUrl).openConnection();
+                    conn.setConnectTimeout(10000);
+                    conn.setReadTimeout(15000);
+                    conn.setInstanceFollowRedirects(true);
+                    conn.connect();
+                    if (conn.getResponseCode() < 200 || conn.getResponseCode() >= 300) {
+                        throw new RuntimeException("HTTP " + conn.getResponseCode());
+                    }
+                    String contentType = conn.getContentType();
+                    String mime = (contentType != null && contentType.startsWith("image/"))
+                        ? contentType.split(";")[0].trim()
+                        : (finalName.toLowerCase().endsWith(".jpg") || finalName.toLowerCase().endsWith(".jpeg")
+                            ? "image/jpeg"
+                            : "image/png");
+
+                    ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                    try (InputStream is = conn.getInputStream()) {
+                        byte[] chunk = new byte[8192];
+                        int total = 0;
+                        int n;
+                        while ((n = is.read(chunk)) != -1) {
+                            total += n;
+                            if (total > MAX_IMAGE_DOWNLOAD_BYTES) {
+                                throw new RuntimeException("Image too large");
+                            }
+                            buffer.write(chunk, 0, n);
+                        }
+                    }
+                    byte[] imageBytes = buffer.toByteArray();
+                    if (imageBytes.length == 0) {
+                        throw new RuntimeException("Empty image");
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ContentValues values = new ContentValues();
+                        values.put(MediaStore.Images.Media.DISPLAY_NAME, finalName);
+                        values.put(MediaStore.Images.Media.MIME_TYPE, mime);
+                        values.put(
+                            MediaStore.Images.Media.RELATIVE_PATH,
+                            Environment.DIRECTORY_PICTURES + "/MYYouPin"
+                        );
+                        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                        Uri uri = getContentResolver().insert(
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                            values
+                        );
+                        if (uri == null) throw new RuntimeException("MediaStore insert failed");
+                        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                            if (out == null) throw new RuntimeException("OutputStream null");
+                            out.write(imageBytes);
+                            out.flush();
+                        }
+                        values.clear();
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0);
+                        getContentResolver().update(uri, values, null, null);
+                    } else {
+                        File dir = new File(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                            "MYYouPin"
+                        );
+                        if (!dir.exists()) {
+                            //noinspection ResultOfMethodCallIgnored
+                            dir.mkdirs();
+                        }
+                        File target = new File(dir, finalName);
+                        try (FileOutputStream fos = new FileOutputStream(target)) {
+                            fos.write(imageBytes);
+                            fos.flush();
+                        }
+                        MediaScannerConnection.scanFile(
+                            MainActivity.this,
+                            new String[] { target.getAbsolutePath() },
+                            new String[] { mime },
+                            null
+                        );
+                    }
+
+                    mainHandler.post(() -> {
+                        triggerVibration("success");
+                        Toast.makeText(
+                            MainActivity.this,
+                            "收款码已保存到手机相册，可直接打开 TNG / 银行 App 扫码",
+                            Toast.LENGTH_LONG
+                        ).show();
+                    });
+                } catch (Exception e) {
+                    Log.w(TAG, "saveImageUrlToGallery failed", e);
+                    mainHandler.post(() ->
+                        Toast.makeText(
+                            MainActivity.this,
+                            "保存图片失败，请长按图片或截图保存",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    );
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public void scanBarcode(String callbackId) {
+            if (!trustedOriginActive) {
+                resolveScanCallback(callbackId, null, "UNTRUSTED_ORIGIN");
+                return;
+            }
+            mainHandler.post(() -> {
+                try {
+                    GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(
+                            Barcode.FORMAT_CODE_128,
+                            Barcode.FORMAT_CODE_39,
+                            Barcode.FORMAT_CODE_93,
+                            Barcode.FORMAT_EAN_13,
+                            Barcode.FORMAT_EAN_8,
+                            Barcode.FORMAT_ITF,
+                            Barcode.FORMAT_CODABAR,
+                            Barcode.FORMAT_QR_CODE
+                        )
+                        .enableAutoZoom()
+                        .build();
+                    GmsBarcodeScanner scanner = GmsBarcodeScanning.getClient(MainActivity.this, options);
+                    scanner
+                        .startScan()
+                        .addOnSuccessListener(barcode -> {
+                            String value = barcode != null ? barcode.getRawValue() : null;
+                            if (value != null && !value.trim().isEmpty()) {
+                                triggerVibration("success");
+                                resolveScanCallback(callbackId, value.trim(), null);
+                            } else {
+                                resolveScanCallback(callbackId, null, "EMPTY_RESULT");
+                            }
+                        })
+                        .addOnCanceledListener(() ->
+                            resolveScanCallback(callbackId, null, "CANCELLED")
+                        )
+                        .addOnFailureListener(e -> {
+                            Log.w(TAG, "GMS Barcode scan failed", e);
+                            resolveScanCallback(
+                                callbackId,
+                                null,
+                                e.getMessage() != null ? e.getMessage() : "SCANNER_UNAVAILABLE"
+                            );
+                        });
+                } catch (Exception e) {
+                    Log.w(TAG, "GMS Barcode scanner init error", e);
+                    resolveScanCallback(callbackId, null, "SCANNER_UNAVAILABLE");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void reportJsError(String jsonPayload) {
+            if (!trustedOriginActive || jsonPayload == null) return;
+            String trimmed = jsonPayload.length() > 1500
+                ? jsonPayload.substring(0, 1500)
+                : jsonPayload;
+            Log.e(TAG + "JS", trimmed);
+        }
+
+        @JavascriptInterface
         public boolean copyToClipboard(String text) {
             if (!trustedOriginActive || text == null) return false;
             try {
@@ -580,6 +902,7 @@ public class MainActivity extends BridgeActivity {
                     (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm == null) return false;
                 cm.setPrimaryClip(ClipData.newPlainText("MYYouPin", text));
+                mainHandler.post(() -> triggerVibration("light"));
                 return true;
             } catch (Exception e) {
                 return false;
@@ -589,7 +912,7 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean saveTextFile(String filename, String mimeType, String content) {
             if (!trustedOriginActive || content == null) return false;
-            String safeName = sanitizeFilename(filename);
+            String safeName = sanitizeFilename(filename, "myyoupin-export.csv");
             String safeMime =
                 (mimeType == null || mimeType.trim().isEmpty()) ? "text/csv" : mimeType.trim();
             byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
@@ -627,13 +950,14 @@ public class MainActivity extends BridgeActivity {
                         fos.flush();
                     }
                 }
-                mainHandler.post(() ->
+                mainHandler.post(() -> {
+                    triggerVibration("success");
                     Toast.makeText(
                         MainActivity.this,
                         "已保存到下载目录：" + safeName,
                         Toast.LENGTH_LONG
-                    ).show()
-                );
+                    ).show();
+                });
                 return true;
             } catch (Exception e) {
                 mainHandler.post(() ->

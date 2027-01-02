@@ -8,12 +8,13 @@ on:
       - 'capacitor.config.json'
       - 'android/**'
       - 'public/offline.html'
+      - 'public/android-version.json'
       - 'src/lib/nativeApp.js'
       - 'src/components/common/NativeAppBridge.jsx'
       - '.github/workflows/build-android-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android:
@@ -43,6 +44,17 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Inject optional Firebase google-services.json (for FCM offline push)
+        env:
+          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "Firebase google-services.json configured."
+          else
+            echo "No ANDROID_GOOGLE_SERVICES_JSON secret set; skipping FCM bundling."
+          fi
+
       - name: Build web fallback assets and sync Capacitor Android
         env:
           VITE_BASE_PATH: /
@@ -56,17 +68,17 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleDebug
 
-      - name: Rename Debug APK artifact
+      - name: Prepare Debug APK artifact
         run: cp android/app/build/outputs/apk/debug/app-debug.apk MYYouPin-Android.apk
 
-      - name: Upload Android APK artifact
+      - name: Upload Android Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: MYYouPin-Android-APK
           path: MYYouPin-Android.apk
           retention-days: 90
 
-      - name: Build Signed Release APK (when keystore secrets are configured)
+      - name: Build Signed Release APK and AAB (when keystore secrets are configured)
         id: release_apk
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -75,21 +87,46 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "No release keystore configured; skipping signed release APK."
+            echo "No release keystore configured; skipping signed release APK/AAB."
             echo "has_release=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/release-keystore.jks
           ANDROID_KEYSTORE_PATH="$(pwd)/android/release-keystore.jks" \
-            ./android/gradlew -p android assembleRelease
+            ./android/gradlew -p android assembleRelease bundleRelease
           cp android/app/build/outputs/apk/release/app-release.apk MYYouPin-Android-Release.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab MYYouPin-Android-Release.aab
+          # Promote signed release APK as primary direct download asset
+          cp MYYouPin-Android-Release.apk MYYouPin-Android.apk
           rm -f android/release-keystore.jks
           echo "has_release=true" >> "$GITHUB_OUTPUT"
 
-      - name: Upload Signed Release APK artifact
+      - name: Upload Signed Release APK and AAB artifacts
         if: steps.release_apk.outputs.has_release == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: MYYouPin-Android-Release-APK
-          path: MYYouPin-Android-Release.apk
+          name: MYYouPin-Android-Release-Bundle
+          path: |
+            MYYouPin-Android-Release.apk
+            MYYouPin-Android-Release.aab
           retention-days: 90
+
+      - name: Publish permanent direct download to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_RELEASE: ${{ steps.release_apk.outputs.has_release }}
+        run: |
+          VERSION_NAME="$(node -p "JSON.parse(require('fs').readFileSync('public/android-version.json','utf8')).versionName")"
+          RELEASE_NOTES="$(node -p "JSON.parse(require('fs').readFileSync('public/android-version.json','utf8')).releaseNotes")"
+          TAG="android-v${VERSION_NAME}"
+          TITLE="大马优品 Android App v${VERSION_NAME}"
+          ASSETS="MYYouPin-Android.apk"
+          if [ "$HAS_RELEASE" = "true" ]; then
+            ASSETS="$ASSETS MYYouPin-Android-Release.aab"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $ASSETS --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$RELEASE_NOTES" --latest
+          else
+            gh release create "$TAG" $ASSETS --title "$TITLE" --notes "$RELEASE_NOTES" --latest
+          fi

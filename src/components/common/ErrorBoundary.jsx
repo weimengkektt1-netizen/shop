@@ -1,5 +1,6 @@
 import { Component } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
+import { captureAppError } from '../../lib/errorMonitor.js';
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -13,6 +14,10 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('页面渲染异常:', error, info);
+    captureAppError(error, {
+      source: 'ErrorBoundary',
+      componentStack: String(info?.componentStack || '').slice(0, 600),
+    });
   }
 
   render() {

@@ -245,3 +245,85 @@ test('Chinese search inputs and all shipping address forms are hardened against 
   }
 });
 
+test('v1.2.0 flagship upgrades: QR gallery save, native share, haptics, barcode scanner, mobile autocomplete, SW cache, FCM, App Links, banner, and crash telemetry', async () => {
+  const {
+    isAndroidMobileBrowser,
+    nativeHaptic,
+    nativeSaveImageToGallery,
+    nativeScanBarcode,
+    nativeShareContent,
+    resolveNativeScanCallback,
+  } = await import('../src/lib/nativeApp.js');
+  const { parseSentryDsn } = await import('../src/lib/errorMonitor.js');
+
+  // Mock Android native bridge round-trip for new v1.2.0 APIs
+  const calls = [];
+  const fakeWin = {
+    MyYouPinNative: {
+      saveImageUrlToGallery: (u, f) => {
+        calls.push(['saveImg', u, f]);
+        return true;
+      },
+      shareContent: (t, txt, u) => {
+        calls.push(['share', t, txt, u]);
+        return true;
+      },
+      hapticFeedback: (s) => calls.push(['haptic', s]),
+      scanBarcode: (cbId) => {
+        calls.push(['scan', cbId]);
+        setTimeout(() => resolveNativeScanCallback(cbId, 'JT601234567890', null), 5);
+      },
+    },
+  };
+
+  assert.equal(await nativeSaveImageToGallery('https://myyoupin.com/qr.png', 'qr.png', fakeWin), true);
+  assert.equal(
+    await nativeShareContent({ title: '白咖啡', text: 'RM 28.90', url: 'https://myyoupin.com/products/coffee' }, fakeWin),
+    'native'
+  );
+  assert.equal(nativeHaptic('success', fakeWin), true);
+  const scanned = await nativeScanBarcode(fakeWin);
+  assert.equal(scanned, 'JT601234567890');
+  assert.equal(calls.length, 4);
+
+  // Android mobile browser detection (banner shows on Android Chrome, hidden inside native app)
+  assert.equal(
+    isAndroidMobileBrowser({}, { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/130' }),
+    true
+  );
+  assert.equal(
+    isAndroidMobileBrowser(
+      { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android' } },
+      { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8)' }
+    ),
+    false
+  );
+
+  // Sentry DSN parser
+  const parsed = parseSentryDsn('https://abc123@o12345.ingest.sentry.io/98765');
+  assert.ok(parsed?.envelopeUrl.includes('/api/98765/envelope/?sentry_key=abc123'));
+
+  // File wiring checks
+  assert.match(read('src/pages/public/PaymentPage.jsx'), /保存二维码到相册/);
+  assert.match(read('src/components/wallet/WalletCenterPanel.jsx'), /保存二维码到相册/);
+  assert.match(read('src/pages/public/ProductDetailPage.jsx'), /nativeShareContent/);
+  assert.match(read('src/pages/public/StoreDetailPage.jsx'), /nativeShareContent/);
+  assert.match(read('src/pages/admin/AdminOrdersPage.jsx'), /nativeScanBarcode/);
+  assert.match(read('src/pages/agent/AgentOrdersPage.jsx'), /nativeScanBarcode/);
+  assert.match(read('src/components/layout/Navbar.jsx'), /热门搜索/);
+  assert.match(read('src/components/layout/StorefrontLayout.jsx'), /AppDownloadBanner/);
+  assert.match(read('public/sw.js'), /myyoupin-static-v2/);
+  assert.match(read('public/sw.js'), /addEventListener\('fetch'/);
+  assert.match(read('public/.well-known/assetlinks.json'), /com\.myyoupin\.app/);
+  const verMeta = JSON.parse(read('public/android-version.json'));
+  assert.equal(verMeta.versionName, '1.2.0');
+  assert.equal(verMeta.versionCode, 4);
+  assert.match(read('supabase/migrations/053_android_fcm_push_tokens.sql'), /android_push_tokens/);
+  assert.match(read('supabase/functions/send-web-push/index.ts'), /fcm\.googleapis\.com/);
+  assert.match(read('android/app/src/main/AndroidManifest.xml'), /android:autoVerify="true"/);
+  assert.match(read('android/app/src/main/java/com/myyoupin/app/MainActivity.java'), /saveImageUrlToGallery/);
+  assert.match(read('android/app/src/main/java/com/myyoupin/app/MainActivity.java'), /GmsBarcodeScanning/);
+  assert.match(read('.github/workflows/build-android-apk.yml'), /gh release/);
+});
+
+

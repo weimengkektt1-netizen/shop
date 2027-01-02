@@ -531,7 +531,7 @@ export default function Navbar() {
       </div>
 
       {/* Mobile Search + Drawer */}
-      <div className="md:hidden px-4 pb-3">
+      <div className="md:hidden px-4 pb-3 relative">
         <form onSubmit={handleSearch} className="relative">
           <input
             type="search"
@@ -539,17 +539,113 @@ export default function Navbar() {
             enterKeyHint="search"
             autoComplete="off"
             value={searchTerm}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setTimeout(() => setSearchFocused(false), 200)}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="搜索大马好物、商家..."
             className="w-full pl-4 pr-11 py-2 rounded-xl bg-slate-100 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
           <button
             type="submit"
+            aria-label="搜索商品"
             className="absolute right-1.5 top-1.5 bottom-1.5 px-3 rounded-lg bg-brand-500 text-white flex items-center"
           >
             <Search className="w-4 h-4" />
           </button>
         </form>
+
+        {searchFocused && (
+          <div
+            data-no-pull-refresh="true"
+            className="absolute left-4 right-4 top-full mt-1 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-3 space-y-2.5 text-xs max-h-[60vh] overflow-y-auto"
+          >
+            {suggestions.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[10px] font-bold text-slate-400 uppercase px-1">推荐商品</div>
+                {suggestions.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setSearchFocused(false);
+                      navigate(`/products/${p.slug || p.id}`);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 text-left px-2.5 py-2 rounded-xl hover:bg-brand-50 active:bg-brand-50 text-slate-700 font-medium"
+                  >
+                    <span className="truncate">{p.name}</span>
+                    {p.price_myr != null && (
+                      <span className="shrink-0 text-brand-600 font-bold">
+                        RM {Number(p.price_myr).toFixed(2)}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {searchHistory.length > 0 && (
+              <div className="pt-1 border-t border-slate-100 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 px-1">
+                  <span>最近搜索</span>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setSearchHistory([]);
+                      try {
+                        localStorage.removeItem('myyoupin_search_history_v1');
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="text-slate-400 hover:text-rose-500"
+                  >
+                    清空
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {searchHistory.map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setSearchTerm(h);
+                        setSearchFocused(false);
+                        navigate(`/search?q=${encodeURIComponent(h)}`);
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-slate-100 active:bg-brand-50 text-slate-700 font-medium"
+                    >
+                      {h}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="pt-1 border-t border-slate-100 space-y-1.5">
+              <div className="text-[10px] font-bold text-slate-400 px-1">热门搜索</div>
+              <div className="flex flex-wrap gap-1.5">
+                {['白咖啡', '榴莲', '零食', '家居', '校服', '数码'].map((kw) => (
+                  <button
+                    key={kw}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setSearchTerm(kw);
+                      setSearchFocused(false);
+                      navigate(`/search?q=${encodeURIComponent(kw)}`);
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-brand-50/70 text-brand-700 font-medium active:bg-brand-100"
+                  >
+                    {kw}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {mobileMenuOpen && (

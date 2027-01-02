@@ -1,4 +1,6 @@
 export const LIVE_APP_URL = 'https://myyoupin.com';
+export const ANDROID_APK_DIRECT_URL =
+  'https://github.com/weimengkektt1-netizen/shop/releases/latest/download/MYYouPin-Android.apk';
 
 const INTERNAL_SPA_HOSTS = new Set([
   'myyoupin.com',
@@ -37,6 +39,16 @@ export function getNativePlatform(win = typeof window !== 'undefined' ? window :
 
 export function isNativeAndroidApp(win = typeof window !== 'undefined' ? window : undefined) {
   return getNativePlatform(win) === 'android';
+}
+
+export function isAndroidMobileBrowser(
+  win = typeof window !== 'undefined' ? window : undefined,
+  nav = typeof navigator !== 'undefined' ? navigator : undefined
+) {
+  if (!win || !nav) return false;
+  if (isNativeApp(win)) return false;
+  const ua = nav.userAgent || '';
+  return /Android/i.test(ua);
 }
 
 export function getNativeAndroidBridge(win = typeof window !== 'undefined' ? window : undefined) {
@@ -186,6 +198,149 @@ export function nativeSaveTextFile(
   return false;
 }
 
+/**
+ * Saves an HTTPS image (such as a DuitNow / TNG / bank payment QR code) directly into
+ * the phone's Pictures/MYYouPin gallery on Android, or triggers a clean browser download on web.
+ */
+export async function nativeSaveImageToGallery(
+  imageUrl,
+  filename = 'MYYouPin-QR.png',
+  win = typeof window !== 'undefined' ? window : undefined
+) {
+  if (!imageUrl) return false;
+  const bridge = getNativeAndroidBridge(win);
+  if (bridge && typeof bridge.saveImageUrlToGallery === 'function') {
+    try {
+      return Boolean(bridge.saveImageUrlToGallery(String(imageUrl), String(filename || 'MYYouPin-QR.png')));
+    } catch {
+      return false;
+    }
+  }
+  if (!win || typeof document === 'undefined') return false;
+  try {
+    const res = await fetch(imageUrl);
+    if (!res.ok) throw new Error('Image fetch failed');
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename || 'MYYouPin-QR.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+    return true;
+  } catch {
+    win.open?.(imageUrl, '_blank', 'noopener,noreferrer');
+    return true;
+  }
+}
+
+/**
+ * Shares a product or store using Android's native share sheet (WhatsApp / WeChat / Telegram),
+ * falling back to Web Share API and then clipboard copy.
+ * Returns 'native' | 'web_share' | 'clipboard' | 'failed'.
+ */
+export async function nativeShareContent(
+  { title = '大马优品 MYYouPin', text = '', url = '' } = {},
+  win = typeof window !== 'undefined' ? window : undefined,
+  nav = typeof navigator !== 'undefined' ? navigator : undefined
+) {
+  const shareUrl = url || (win?.location?.href ?? LIVE_APP_URL);
+  const bridge = getNativeAndroidBridge(win);
+  if (bridge && typeof bridge.shareContent === 'function') {
+    try {
+      const ok = Boolean(bridge.shareContent(String(title || ''), String(text || ''), String(shareUrl)));
+      if (ok) return 'native';
+    } catch {
+      // fall through
+    }
+  }
+  if (nav && typeof nav.share === 'function') {
+    try {
+      await nav.share({ title, text, url: shareUrl });
+      return 'web_share';
+    } catch (err) {
+      if (err?.name === 'AbortError') return 'web_share';
+    }
+  }
+  try {
+    const copyText = text ? `${text}\n${shareUrl}` : shareUrl;
+    if (nativeCopyToClipboard(copyText, win)) return 'clipboard';
+    if (nav?.clipboard?.writeText) {
+      await nav.clipboard.writeText(copyText);
+      return 'clipboard';
+    }
+  } catch {
+    // ignore
+  }
+  return 'failed';
+}
+
+export function nativeHaptic(
+  style = 'light',
+  win = typeof window !== 'undefined' ? window : undefined
+) {
+  const bridge = getNativeAndroidBridge(win);
+  if (bridge && typeof bridge.hapticFeedback === 'function') {
+    try {
+      bridge.hapticFeedback(String(style || 'light'));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export function hasNativeBarcodeScanner(win = typeof window !== 'undefined' ? window : undefined) {
+  const bridge = getNativeAndroidBridge(win);
+  return Boolean(bridge && typeof bridge.scanBarcode === 'function');
+}
+
+const pendingScanResolvers = new Map();
+
+export function resolveNativeScanCallback(callbackId, code, errorMessage) {
+  const entry = pendingScanResolvers.get(callbackId);
+  if (!entry) return false;
+  pendingScanResolvers.delete(callbackId);
+  clearTimeout(entry.timer);
+  if (code) {
+    entry.resolve(String(code));
+  } else {
+    entry.reject(new Error(errorMessage || 'CANCELLED'));
+  }
+  return true;
+}
+
+/**
+ * Launches Android's native Google ML Kit Barcode/QR scanner for courier waybills & SKUs.
+ * Resolves to the scanned string, or rejects with Error('CANCELLED' | 'SCANNER_UNAVAILABLE').
+ */
+export function nativeScanBarcode(win = typeof window !== 'undefined' ? window : undefined) {
+  const bridge = getNativeAndroidBridge(win);
+  if (!bridge || typeof bridge.scanBarcode !== 'function') {
+    return Promise.reject(new Error('SCANNER_UNAVAILABLE'));
+  }
+  return new Promise((resolve, reject) => {
+    const callbackId = `scan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const timer = setTimeout(() => {
+      if (pendingScanResolvers.has(callbackId)) {
+        pendingScanResolvers.delete(callbackId);
+        reject(new Error('SCAN_TIMEOUT'));
+      }
+    }, 60000);
+    pendingScanResolvers.set(callbackId, { resolve, reject, timer });
+    try {
+      bridge.scanBarcode(callbackId);
+    } catch (err) {
+      pendingScanResolvers.delete(callbackId);
+      clearTimeout(timer);
+      reject(err);
+    }
+  });
+}
+
 export function nativePrintPage(
   jobName,
   win = typeof window !== 'undefined' ? window : undefined
@@ -292,4 +447,33 @@ export function getNativeAppVersion(win = typeof window !== 'undefined' ? window
     }
   }
   return '';
+}
+
+export function getNativeAppVersionCode(win = typeof window !== 'undefined' ? window : undefined) {
+  const bridge = getNativeAndroidBridge(win);
+  if (bridge && typeof bridge.getAppVersionCode === 'function') {
+    try {
+      const code = Number(bridge.getAppVersionCode());
+      return Number.isFinite(code) ? code : 0;
+    } catch {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+export function reportNativeJsError(
+  payload,
+  win = typeof window !== 'undefined' ? window : undefined
+) {
+  const bridge = getNativeAndroidBridge(win);
+  if (bridge && typeof bridge.reportJsError === 'function') {
+    try {
+      bridge.reportJsError(typeof payload === 'string' ? payload : JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }

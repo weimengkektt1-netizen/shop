@@ -12,12 +12,14 @@ import {
   MapPin,
   Package,
   RefreshCw,
+  ScanBarcode,
   Search,
   Truck,
   X,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { hasNativeBarcodeScanner, nativeHaptic, nativeScanBarcode } from '../../lib/nativeApp.js';
 import { fetchTeamOrders } from '../../services/agentService.js';
 import {
   completeAndSettleOrderAdmin,
@@ -903,13 +905,34 @@ export default function AgentOrdersPage() {
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">物流运单号</label>
-                  <input
-                    type="text"
-                    value={draftTracking}
-                    onChange={(e) => setDraftTracking(e.target.value)}
-                    placeholder="填写或更新运单号..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={draftTracking}
+                      onChange={(e) => setDraftTracking(e.target.value)}
+                      placeholder="填写或扫码填入运单号..."
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    />
+                    {hasNativeBarcodeScanner() && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          nativeHaptic('light');
+                          try {
+                            const scanned = await nativeScanBarcode();
+                            if (scanned) setDraftTracking(scanned);
+                          } catch {
+                            // user cancelled scan
+                          }
+                        }}
+                        title="扫码填入运单号"
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold transition"
+                      >
+                        <ScanBarcode className="w-4 h-4" />
+                        <span>扫码</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 

@@ -23,6 +23,75 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+function base64UrlEncode(input: Uint8Array | string): string {
+  const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function getFcmAccessToken(serviceAccountJson: string): Promise<{
+  projectId: string;
+  accessToken: string;
+} | null> {
+  if (!serviceAccountJson.trim()) return null;
+  const sa = JSON.parse(serviceAccountJson) as {
+    project_id?: string;
+    client_email?: string;
+    private_key?: string;
+  };
+  if (!sa.project_id || !sa.client_email || !sa.private_key) return null;
+
+  const pemBody = sa.private_key
+    .replace(/-----BEGIN PRIVATE KEY-----/g, '')
+    .replace(/-----END PRIVATE KEY-----/g, '')
+    .replace(/\s+/g, '');
+  const keyDer = Uint8Array.from(atob(pemBody), (c) => c.charCodeAt(0));
+  const cryptoKey = await crypto.subtle.importKey(
+    'pkcs8',
+    keyDer,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+
+  const now = Math.floor(Date.now() / 1000);
+  const jwtHeader = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const jwtClaim = base64UrlEncode(
+    JSON.stringify({
+      iss: sa.client_email,
+      scope: 'https://www.googleapis.com/auth/firebase.messaging',
+      aud: 'https://oauth2.googleapis.com/token',
+      iat: now,
+      exp: now + 3600,
+    })
+  );
+  const signingInput = `${jwtHeader}.${jwtClaim}`;
+  const sigBuf = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    cryptoKey,
+    new TextEncoder().encode(signingInput)
+  );
+  const assertion = `${signingInput}.${base64UrlEncode(new Uint8Array(sigBuf))}`;
+
+  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+  });
+  if (!tokenRes.ok) {
+    throw new Error(`FCM OAuth token exchange failed (${tokenRes.status})`);
+  }
+  const tokenJson = (await tokenRes.json()) as { access_token?: string };
+  if (!tokenJson.access_token) return null;
+  return { projectId: sa.project_id, accessToken: tokenJson.access_token };
+}
+
 async function authenticateCaller(
   req: Request,
   supabaseUrl: string,
@@ -74,6 +143,7 @@ Deno.serve(async (req) => {
     const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
     const vapidSubject = Deno.env.get('VAPID_SUBJECT') ?? 'mailto:cs@myyoupin.com';
     const webhookSecret = Deno.env.get('PUSH_WEBHOOK_SECRET') ?? '';
+    const fcmServiceAccountJson = Deno.env.get('FCM_SERVICE_ACCOUNT_JSON') ?? '';
 
     if (!supabaseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey) {
       return jsonResponse({ error: 'Web Push 服务端密钥尚未配置完成' }, 500);
@@ -130,17 +200,29 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: '未授权的推送请求' }, 401);
     }
 
-    const { data: subs, error: subsErr } = await adminClient
-      .from('push_subscriptions')
-      .select('id, endpoint, p256dh, auth')
-      .eq('user_id', recipientId)
-      .eq('is_active', true);
+    const [{ data: subs, error: subsErr }, { data: androidTokens }] = await Promise.all([
+      adminClient
+        .from('push_subscriptions')
+        .select('id, endpoint, p256dh, auth')
+        .eq('user_id', recipientId)
+        .eq('is_active', true),
+      adminClient
+        .from('android_push_tokens')
+        .select('id, fcm_token')
+        .eq('user_id', recipientId)
+        .eq('is_active', true)
+        .then((res) => res)
+        .catch(() => ({ data: [] })),
+    ]);
 
     if (subsErr) {
       throw subsErr;
     }
 
-    if (!subs || subs.length === 0) {
+    const webSubs = subs || [];
+    const fcmRows = androidTokens || [];
+
+    if (webSubs.length === 0 && fcmRows.length === 0) {
       return jsonResponse({
         success: true,
         sent: 0,
@@ -164,8 +246,9 @@ Deno.serve(async (req) => {
     let failed = 0;
     let deactivated = 0;
 
+    // 1. Dispatch Web Push subscriptions
     await Promise.all(
-      subs.map(async (sub) => {
+      webSubs.map(async (sub) => {
         try {
           await webpush.sendNotification(
             {
@@ -203,12 +286,84 @@ Deno.serve(async (req) => {
       })
     );
 
+    // 2. Dispatch Android FCM offline/lock-screen push tokens (when FCM_SERVICE_ACCOUNT_JSON is set)
+    if (fcmRows.length > 0 && fcmServiceAccountJson) {
+      try {
+        const fcmAuth = await getFcmAccessToken(fcmServiceAccountJson);
+        if (fcmAuth) {
+          const fcmEndpoint = `https://fcm.googleapis.com/v1/projects/${fcmAuth.projectId}/messages:send`;
+          await Promise.all(
+            fcmRows.map(async (row: { id: string; fcm_token: string }) => {
+              try {
+                const res = await fetch(fcmEndpoint, {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${fcmAuth.accessToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                    message: {
+                      token: row.fcm_token,
+                      notification: { title, body },
+                      android: {
+                        priority: 'HIGH',
+                        notification: {
+                          channel_id: 'myyoupin_alerts',
+                          color: '#EE4D2D',
+                          default_sound: true,
+                        },
+                      },
+                      data: {
+                        notification_id: notificationId,
+                        category,
+                        link_url: linkUrl,
+                      },
+                    },
+                  }),
+                });
+                if (res.ok) {
+                  sent += 1;
+                  await adminClient
+                    .from('android_push_tokens')
+                    .update({ last_success_at: new Date().toISOString(), last_error: '' })
+                    .eq('id', row.id);
+                } else {
+                  failed += 1;
+                  const errText = (await res.text().catch(() => '')).slice(0, 240);
+                  if (res.status === 404 || errText.includes('UNREGISTERED')) {
+                    deactivated += 1;
+                    await adminClient
+                      .from('android_push_tokens')
+                      .update({ is_active: false, last_error: 'UNREGISTERED' })
+                      .eq('id', row.id);
+                  } else {
+                    await adminClient
+                      .from('android_push_tokens')
+                      .update({ last_error: errText || `HTTP ${res.status}` })
+                      .eq('id', row.id);
+                  }
+                }
+              } catch (err) {
+                failed += 1;
+                await adminClient
+                  .from('android_push_tokens')
+                  .update({ last_error: String((err as Error)?.message || err).slice(0, 240) })
+                  .eq('id', row.id);
+              }
+            })
+          );
+        }
+      } catch {
+        // Non-blocking if FCM service account secret is invalid or temporarily unreachable
+      }
+    }
+
     return jsonResponse({
       success: true,
       sent,
       failed,
       deactivated,
-      total: subs.length,
+      total: webSubs.length + fcmRows.length,
     });
   } catch (err) {
     return jsonResponse(

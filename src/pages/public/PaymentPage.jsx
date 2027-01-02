@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Download,
   Image as ImageIcon,
   Package,
   RefreshCw,
@@ -32,6 +33,7 @@ import {
 } from '../../services/financeService.js';
 import { fetchMyWallet } from '../../services/walletService.js';
 import { formatDateTimeMY, formatMYR } from '../../lib/formatters.js';
+import { nativeHaptic, nativeSaveImageToGallery } from '../../lib/nativeApp.js';
 
 export default function PaymentPage() {
   const { paymentRef } = useParams();
@@ -446,6 +448,20 @@ export default function PaymentPage() {
                           className="w-40 h-40 object-contain rounded-xl"
                         />
                       </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          nativeHaptic('medium');
+                          nativeSaveImageToGallery(
+                            gateway.qr_code_url,
+                            `MYYouPin-QR-${gateway.code || 'pay'}.png`
+                          );
+                        }}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-xs font-semibold transition"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        保存二维码到相册
+                      </button>
                       <span className="text-[11px] text-slate-500 text-center">
                         {t('qrScanHint')}
                       </span>
