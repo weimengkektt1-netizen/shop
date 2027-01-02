@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  BATCH_AUDIT_ACTIONS,
   BATCH_ORDER_STATUS_OPTIONS,
   isOrderBatchStatusSelectable,
   toggleOrderSelection,
@@ -48,15 +49,23 @@ test('order batch selection helpers toggle individual and visible selectable ord
   assert.deepEqual(selected, []);
 });
 
-test('adminService and AdminOrdersPage wire up checkbox selection and 5-status batch order update', () => {
+test('adminService and AdminOrdersPage wire up checkbox selection, 5-status batch update, and one-click batch platform audit', () => {
+  assert.deepEqual(BATCH_AUDIT_ACTIONS, ['approve', 'complete_and_settle', 'flag']);
+
   const svc = read('src/services/adminService.js');
   assert.match(svc, /export async function batchUpdateOrderStatusAdmin/);
+  assert.match(svc, /export async function batchAuditOrdersAdmin/);
   assert.match(svc, /action:\s*'update_status_logistics'/);
   assert.match(svc, /ALLOWED_BATCH_ORDER_STATUSES/);
+  assert.match(svc, /ALLOWED_BATCH_AUDIT_ACTIONS/);
 
   const page = read('src/pages/admin/AdminOrdersPage.jsx');
   assert.match(page, /BATCH_ORDER_STATUS_OPTIONS/);
   assert.match(page, /batchUpdateOrderStatusAdmin/);
+  assert.match(page, /batchAuditOrdersAdmin/);
   assert.match(page, /全选当前列表订单/);
+  assert.match(page, /一键审核通过/);
+  assert.match(page, /一键审核完成并下发款项/);
+  assert.match(page, /一键标记异常挂起/);
   assert.match(page, /确认批量改为「/);
 });

@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  batchAuditOrdersAdmin,
   batchUpdateOrderStatusAdmin,
   completeAndSettleOrderAdmin,
   fetchAllOrdersAdmin,
@@ -286,6 +287,60 @@ export default function AdminOrdersPage() {
       await load();
     } catch (err) {
       setError(err.message || '批量修改订单状态失败');
+    } finally {
+      setBatchUpdating(false);
+      setBatchProgress({ done: 0, total: 0 });
+    }
+  };
+
+  const handleBatchAuditOrders = async (auditAction) => {
+    const ids = selectedOrdersList.map((o) => o.id);
+    if (ids.length === 0 || batchUpdating) return;
+
+    const actionMeta = {
+      approve: {
+        label: '平台审核通过',
+        confirm: `确认将已勾选的 ${ids.length} 笔订单一键设为「平台审核通过」吗？\n\n（各订单当前物流状态保持不变）`,
+      },
+      complete_and_settle: {
+        label: '审核完成并下发款项',
+        confirm: `确认将已勾选的 ${ids.length} 笔订单一键「审核完成并下发款项给卖家」吗？\n\n• 订单状态将统一更新为「已送达」且审核状态设为「审核通过」\n• 未结算订单的卖家净货款将自动入账至卖家「可提现卖货收益钱包」\n• 系统自动防重，已下发过的订单不会重复打款`,
+      },
+      flag: {
+        label: '标记异常挂起',
+        confirm: `确认将已勾选的 ${ids.length} 笔订单一键标记为「异常挂起」吗？`,
+      },
+    }[auditAction];
+    if (!actionMeta || !window.confirm(actionMeta.confirm)) return;
+
+    setBatchUpdating(true);
+    setBatchProgress({ done: 0, total: ids.length });
+    setError('');
+    setNotice('');
+    try {
+      const res = await batchAuditOrdersAdmin(ids, auditAction, {
+        auditNote: batchNote.trim() || `管理员一键批量${actionMeta.label}`,
+        onProgress: (done, total) => setBatchProgress({ done, total }),
+      });
+
+      if (res.failed === 0) {
+        setNotice(`已成功对 ${res.succeeded} 笔订单执行一键「${actionMeta.label}」。`);
+        setSelectedOrderIds([]);
+        setBatchNote('');
+      } else {
+        const failedIds = new Set(res.failedOrders.map((f) => f.orderId));
+        setSelectedOrderIds(Array.from(failedIds));
+        const sampleErr = res.failedOrders[0]?.message || '部分订单处理失败';
+        setNotice(
+          res.succeeded > 0
+            ? `已成功对 ${res.succeeded} 笔订单执行「${actionMeta.label}」，另有 ${res.failed} 笔失败。`
+            : ''
+        );
+        setError(`有 ${res.failed} 笔订单批量审核失败（例如：${sampleErr}），已为你保留勾选。`);
+      }
+      await load();
+    } catch (err) {
+      setError(err.message || '批量平台审核失败');
     } finally {
       setBatchUpdating(false);
       setBatchProgress({ done: 0, total: 0 });
@@ -691,13 +746,13 @@ export default function AdminOrdersPage() {
         </div>
       )}
 
-      {/* Batch Order Status Toolbar */}
+      {/* Batch Order Audit & Status Toolbar */}
       {selectedOrdersList.length > 0 && (
         <div className="bg-brand-50/70 border border-brand-200 rounded-2xl p-4 shadow-xs space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-bold text-slate-900">
               <CheckCircle2 className="w-4 h-4 text-brand-600 shrink-0" />
-              <span>已勾选 {selectedOrdersList.length} 笔订单 · 批量修改状态</span>
+              <span>已勾选 {selectedOrdersList.length} 笔订单 · 一键平台审核 / 批量修改状态</span>
             </div>
             <button
               type="button"
@@ -709,8 +764,42 @@ export default function AdminOrdersPage() {
             </button>
           </div>
 
+          {/* One-Click Batch Platform Audit Row */}
+          <div className="flex flex-wrap items-center gap-2 pb-2.5 border-b border-brand-200/70">
+            <span className="text-[11px] font-semibold text-slate-600 mr-1">一键平台审核：</span>
+            <button
+              type="button"
+              disabled={batchUpdating}
+              onClick={() => handleBatchAuditOrders('approve')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-xs transition disabled:opacity-50"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              {batchUpdating
+                ? `处理中 (${batchProgress.done}/${batchProgress.total})...`
+                : `一键审核通过 (${selectedOrdersList.length} 笔)`}
+            </button>
+            <button
+              type="button"
+              disabled={batchUpdating}
+              onClick={() => handleBatchAuditOrders('complete_and_settle')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs transition disabled:opacity-50"
+            >
+              <Banknote className="w-3.5 h-3.5" />
+              一键审核完成并下发款项 ({selectedOrdersList.length} 笔)
+            </button>
+            <button
+              type="button"
+              disabled={batchUpdating}
+              onClick={() => handleBatchAuditOrders('flag')}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold transition disabled:opacity-50"
+            >
+              <Flag className="w-3.5 h-3.5" />
+              一键标记异常挂起
+            </button>
+          </div>
+
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-600 mr-1">选择目标状态：</span>
+            <span className="text-[11px] font-semibold text-slate-600 mr-1">批量修改状态：</span>
             {BATCH_ORDER_STATUS_OPTIONS.map((st, idx) => {
               const active = batchTargetStatus === st;
               return (
@@ -737,7 +826,7 @@ export default function AdminOrdersPage() {
               value={batchNote}
               disabled={batchUpdating}
               onChange={(e) => setBatchNote(e.target.value)}
-              placeholder="批量操作备注（选填，例如：统一核实入库发货）..."
+              placeholder="批量操作备注（选填，审核与改态共用）..."
               className="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500"
             />
             <button

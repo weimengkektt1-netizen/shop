@@ -745,6 +745,63 @@ export async function batchUpdateOrderStatusAdmin(
   };
 }
 
+const ALLOWED_BATCH_AUDIT_ACTIONS = new Set([
+  'approve',
+  'complete_and_settle',
+  'flag',
+]);
+
+export async function batchAuditOrdersAdmin(
+  orderIds,
+  auditAction,
+  { auditNote = '', onProgress = null } = {}
+) {
+  const uniqueIds = [...new Set((Array.isArray(orderIds) ? orderIds : []).filter(Boolean))];
+  if (uniqueIds.length === 0) {
+    throw new Error('请先勾选至少一笔需要审核的订单');
+  }
+  if (!ALLOWED_BATCH_AUDIT_ACTIONS.has(auditAction)) {
+    throw new Error('不支持的批量审核操作类型');
+  }
+
+  let succeeded = 0;
+  const failedOrders = [];
+
+  for (let i = 0; i < uniqueIds.length; i += 1) {
+    const orderId = uniqueIds[i];
+    try {
+      if (auditAction === 'complete_and_settle') {
+        await completeAndSettleOrderAdmin(orderId, {
+          auditNote: auditNote || '管理员批量审核完成订单并下发款项至卖家收益钱包',
+        });
+      } else {
+        await processOrderAdmin(orderId, {
+          action: auditAction,
+          auditNote:
+            auditNote ||
+            (auditAction === 'approve' ? '管理员批量平台审核通过' : '管理员批量标记异常挂起'),
+        });
+      }
+      succeeded += 1;
+    } catch (err) {
+      failedOrders.push({
+        orderId,
+        message: err?.message || '审核失败',
+      });
+    }
+    if (typeof onProgress === 'function') {
+      onProgress(i + 1, uniqueIds.length);
+    }
+  }
+
+  return {
+    total: uniqueIds.length,
+    succeeded,
+    failed: failedOrders.length,
+    failedOrders,
+  };
+}
+
 export async function completeAndSettleOrderAdmin(
   orderId,
   { auditNote = '', courierName = null, trackingNumber = null } = {}

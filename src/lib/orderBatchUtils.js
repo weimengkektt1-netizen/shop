@@ -6,6 +6,8 @@ export const BATCH_ORDER_STATUS_OPTIONS = [
   'delivered',
 ];
 
+export const BATCH_AUDIT_ACTIONS = ['approve', 'complete_and_settle', 'flag'];
+
 export function isOrderBatchStatusSelectable(order) {
   if (!order || !order.id) return false;
   return !['cancelled', 'refunded'].includes(order.order_status);
