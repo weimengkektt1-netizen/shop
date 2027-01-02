@@ -56,7 +56,7 @@ export async function syncAndroidFcmPush(userId, onNavigate) {
         await supabase.rpc('upsert_android_push_token', {
           p_token: fcmToken,
           p_device_label: 'MYYouPin Android App',
-          p_app_version: getNativeAppVersion() || '1.2.1',
+          p_app_version: getNativeAppVersion() || '1.3.0',
         });
         initializedForUserId = userId;
       } catch {
