@@ -693,6 +693,58 @@ export async function processOrderAdmin(
   return data;
 }
 
+const ALLOWED_BATCH_ORDER_STATUSES = new Set([
+  'pending',
+  'paid',
+  'processing',
+  'shipped',
+  'delivered',
+]);
+
+export async function batchUpdateOrderStatusAdmin(
+  orderIds,
+  nextOrderStatus,
+  { auditNote = '', onProgress = null } = {}
+) {
+  const uniqueIds = [...new Set((Array.isArray(orderIds) ? orderIds : []).filter(Boolean))];
+  if (uniqueIds.length === 0) {
+    throw new Error('请先勾选至少一笔需要修改状态的订单');
+  }
+  if (!ALLOWED_BATCH_ORDER_STATUSES.has(nextOrderStatus)) {
+    throw new Error('批量修改仅支持以下 5 种订单状态：待付款、已付款、备货中、已发货、已送达');
+  }
+
+  let succeeded = 0;
+  const failedOrders = [];
+
+  for (let i = 0; i < uniqueIds.length; i += 1) {
+    const orderId = uniqueIds[i];
+    try {
+      await processOrderAdmin(orderId, {
+        action: 'update_status_logistics',
+        nextOrderStatus,
+        auditNote: auditNote || `管理员批量修改订单状态 (${nextOrderStatus})`,
+      });
+      succeeded += 1;
+    } catch (err) {
+      failedOrders.push({
+        orderId,
+        message: err?.message || '更新失败',
+      });
+    }
+    if (typeof onProgress === 'function') {
+      onProgress(i + 1, uniqueIds.length);
+    }
+  }
+
+  return {
+    total: uniqueIds.length,
+    succeeded,
+    failed: failedOrders.length,
+    failedOrders,
+  };
+}
+
 export async function completeAndSettleOrderAdmin(
   orderId,
   { auditNote = '', courierName = null, trackingNumber = null } = {}

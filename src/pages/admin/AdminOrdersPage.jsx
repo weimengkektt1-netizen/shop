@@ -19,12 +19,19 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  batchUpdateOrderStatusAdmin,
   completeAndSettleOrderAdmin,
   fetchAllOrdersAdmin,
   fetchOrderAutomationSummaryAdmin,
   processOrderAdmin,
   runOrderAutomationAdmin,
 } from '../../services/adminService.js';
+import {
+  BATCH_ORDER_STATUS_OPTIONS,
+  isOrderBatchStatusSelectable,
+  toggleOrderSelection,
+  toggleSelectAllVisibleOrders,
+} from '../../lib/orderBatchUtils.js';
 import {
   SETTLEMENT_STATUS_LABELS,
   verifyPaymentTransactionAdmin,
@@ -84,6 +91,13 @@ export default function AdminOrdersPage() {
   const [autoConfirmDays, setAutoConfirmDays] = useState(7);
   const [autoSummary, setAutoSummary] = useState(null);
   const [runningAuto, setRunningAuto] = useState(false);
+
+  // Batch status update state
+  const [selectedOrderIds, setSelectedOrderIds] = useState([]);
+  const [batchTargetStatus, setBatchTargetStatus] = useState('processing');
+  const [batchNote, setBatchNote] = useState('');
+  const [batchUpdating, setBatchUpdating] = useState(false);
+  const [batchProgress, setBatchProgress] = useState({ done: 0, total: 0 });
 
   const courierOptions = useMemo(() => {
     if (carriers.length > 0) {
@@ -209,6 +223,74 @@ export default function AdminOrdersPage() {
       return haystack.includes(q);
     });
   }, [orders, activeTab, statusFilter, teamFilter, search]);
+
+  const selectableVisibleOrders = useMemo(
+    () => filteredOrders.filter(isOrderBatchStatusSelectable),
+    [filteredOrders]
+  );
+
+  const allVisibleSelected =
+    selectableVisibleOrders.length > 0 &&
+    selectableVisibleOrders.every((o) => selectedOrderIds.includes(o.id));
+
+  const selectedOrdersList = useMemo(
+    () => orders.filter((o) => selectedOrderIds.includes(o.id) && isOrderBatchStatusSelectable(o)),
+    [orders, selectedOrderIds]
+  );
+
+  const handleToggleRowSelect = (orderId) => {
+    setSelectedOrderIds((prev) => toggleOrderSelection(prev, orderId));
+  };
+
+  const handleToggleSelectAllVisible = () => {
+    setSelectedOrderIds((prev) => toggleSelectAllVisibleOrders(prev, filteredOrders));
+  };
+
+  const handleBatchUpdateStatus = async () => {
+    const ids = selectedOrdersList.map((o) => o.id);
+    if (ids.length === 0 || batchUpdating) return;
+    const statusLabel = ORDER_STATUS_LABELS[batchTargetStatus] || batchTargetStatus;
+    if (
+      !window.confirm(
+        `确认将已勾选的 ${ids.length} 笔订单批量修改为「${statusLabel}」状态吗？`
+      )
+    ) {
+      return;
+    }
+
+    setBatchUpdating(true);
+    setBatchProgress({ done: 0, total: ids.length });
+    setError('');
+    setNotice('');
+    try {
+      const res = await batchUpdateOrderStatusAdmin(ids, batchTargetStatus, {
+        auditNote: batchNote.trim() || `管理员批量修改订单状态为「${statusLabel}」`,
+        onProgress: (done, total) => setBatchProgress({ done, total }),
+      });
+
+      if (res.failed === 0) {
+        setNotice(`已成功将 ${res.succeeded} 笔订单批量修改为「${statusLabel}」。`);
+        setSelectedOrderIds([]);
+        setBatchNote('');
+      } else {
+        const failedIds = new Set(res.failedOrders.map((f) => f.orderId));
+        setSelectedOrderIds(Array.from(failedIds));
+        const sampleErr = res.failedOrders[0]?.message || '部分订单更新失败';
+        setNotice(
+          res.succeeded > 0
+            ? `已成功修改 ${res.succeeded} 笔订单为「${statusLabel}」，另有 ${res.failed} 笔失败。`
+            : ''
+        );
+        setError(`有 ${res.failed} 笔订单批量修改失败（例如：${sampleErr}），已为你保留勾选。`);
+      }
+      await load();
+    } catch (err) {
+      setError(err.message || '批量修改订单状态失败');
+    } finally {
+      setBatchUpdating(false);
+      setBatchProgress({ done: 0, total: 0 });
+    }
+  };
 
   const syncModalState = (order, carrierListOverride = null, { preserveNotice = false } = {}) => {
     const activeCarriers = (carrierListOverride || carriers)
@@ -609,6 +691,70 @@ export default function AdminOrdersPage() {
         </div>
       )}
 
+      {/* Batch Order Status Toolbar */}
+      {selectedOrdersList.length > 0 && (
+        <div className="bg-brand-50/70 border border-brand-200 rounded-2xl p-4 shadow-xs space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-bold text-slate-900">
+              <CheckCircle2 className="w-4 h-4 text-brand-600 shrink-0" />
+              <span>已勾选 {selectedOrdersList.length} 笔订单 · 批量修改状态</span>
+            </div>
+            <button
+              type="button"
+              disabled={batchUpdating}
+              onClick={() => setSelectedOrderIds([])}
+              className="text-slate-500 hover:text-slate-800 underline font-semibold disabled:opacity-50"
+            >
+              取消全选
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-600 mr-1">选择目标状态：</span>
+            {BATCH_ORDER_STATUS_OPTIONS.map((st, idx) => {
+              const active = batchTargetStatus === st;
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  disabled={batchUpdating}
+                  onClick={() => setBatchTargetStatus(st)}
+                  className={`px-3 py-1.5 rounded-xl font-semibold border transition disabled:opacity-50 ${
+                    active
+                      ? 'bg-brand-500 text-white border-brand-500 shadow-xs'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-brand-300'
+                  }`}
+                >
+                  {idx + 1}. {ORDER_STATUS_LABELS[st]}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={batchNote}
+              disabled={batchUpdating}
+              onChange={(e) => setBatchNote(e.target.value)}
+              placeholder="批量操作备注（选填，例如：统一核实入库发货）..."
+              className="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500"
+            />
+            <button
+              type="button"
+              disabled={batchUpdating}
+              onClick={handleBatchUpdateStatus}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-bold shadow-xs transition disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              {batchUpdating
+                ? `批量修改中 (${batchProgress.done}/${batchProgress.total})...`
+                : `确认批量改为「${ORDER_STATUS_LABELS[batchTargetStatus]}」(${selectedOrdersList.length} 笔)`}
+            </button>
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <div className="h-48 rounded-2xl bg-white border border-slate-200 animate-pulse" />
       ) : filteredOrders.length === 0 ? (
@@ -621,6 +767,16 @@ export default function AdminOrdersPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
                 <tr>
+                  <th className="pl-4 pr-2 py-3 w-10">
+                    <input
+                      type="checkbox"
+                      aria-label="全选当前列表订单"
+                      checked={allVisibleSelected}
+                      disabled={selectableVisibleOrders.length === 0 || batchUpdating}
+                      onChange={handleToggleSelectAllVisible}
+                      className="rounded border-slate-300 text-brand-500 focus:ring-brand-500 cursor-pointer disabled:opacity-40"
+                    />
+                  </th>
                   <th className="px-4 py-3">订单号 / 支付</th>
                   <th className="px-4 py-3">买家与收件信息</th>
                   <th className="px-4 py-3">商家 / 团队</th>
@@ -636,8 +792,24 @@ export default function AdminOrdersPage() {
                   const auditStatus = o.admin_audit_status || 'pending_review';
                   const fin = o.financial;
                   const isSettled = fin?.settlement_status === 'settled';
+                  const selectable = isOrderBatchStatusSelectable(o);
+                  const isChecked = selectable && selectedOrderIds.includes(o.id);
                   return (
-                    <tr key={o.id} className="hover:bg-slate-50/70">
+                    <tr
+                      key={o.id}
+                      className={isChecked ? 'bg-brand-50/40 hover:bg-brand-50/60' : 'hover:bg-slate-50/70'}
+                    >
+                      <td className="pl-4 pr-2 py-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`勾选订单 ${o.order_number}`}
+                          checked={isChecked}
+                          disabled={!selectable || batchUpdating}
+                          title={selectable ? '勾选此订单进行批量改态' : '已取消/已退款订单不可批量修改状态'}
+                          onChange={() => handleToggleRowSelect(o.id)}
+                          className="rounded border-slate-300 text-brand-500 focus:ring-brand-500 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                        />
+                      </td>
                       <td className="px-4 py-3">
                         <div className="font-bold text-slate-900">{o.order_number}</div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
