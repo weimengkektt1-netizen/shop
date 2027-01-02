@@ -145,11 +145,16 @@ Deno.serve(async (req) => {
     const webhookSecret = Deno.env.get('PUSH_WEBHOOK_SECRET') ?? '';
     const fcmServiceAccountJson = Deno.env.get('FCM_SERVICE_ACCOUNT_JSON') ?? '';
 
-    if (!supabaseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey) {
-      return jsonResponse({ error: 'Web Push 服务端密钥尚未配置完成' }, 500);
+    const hasWebPushVapid = Boolean(vapidPublicKey && vapidPrivateKey);
+    const hasFcmConfig = Boolean(fcmServiceAccountJson.trim());
+
+    if (!supabaseUrl || !serviceRoleKey || (!hasWebPushVapid && !hasFcmConfig)) {
+      return jsonResponse({ error: '推送服务端密钥尚未配置完成（需至少配置 VAPID 或 FCM_SERVICE_ACCOUNT_JSON）' }, 500);
     }
 
-    webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+    if (hasWebPushVapid) {
+      webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+    }
 
     const payload = await req.json().catch(() => ({}));
     const incomingSecret = req.headers.get('x-push-secret') ?? '';
@@ -200,7 +205,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: '未授权的推送请求' }, 401);
     }
 
-    const [{ data: subs, error: subsErr }, { data: androidTokens }] = await Promise.all([
+    const [subsRes, androidRes] = await Promise.all([
       adminClient
         .from('push_subscriptions')
         .select('id, endpoint, p256dh, auth')
@@ -210,23 +215,24 @@ Deno.serve(async (req) => {
         .from('android_push_tokens')
         .select('id, fcm_token')
         .eq('user_id', recipientId)
-        .eq('is_active', true)
-        .then((res) => res)
-        .catch(() => ({ data: [] })),
+        .eq('is_active', true),
     ]);
 
-    if (subsErr) {
-      throw subsErr;
+    if (subsRes.error && androidRes.error) {
+      throw subsRes.error;
     }
 
-    const webSubs = subs || [];
-    const fcmRows = androidTokens || [];
+    const webSubs = subsRes.error ? [] : subsRes.data || [];
+    const fcmRows = androidRes.error ? [] : androidRes.data || [];
 
     if (webSubs.length === 0 && fcmRows.length === 0) {
       return jsonResponse({
         success: true,
         sent: 0,
         failed: 0,
+        fcm_configured: hasFcmConfig,
+        android_tokens: 0,
+        web_subscriptions: 0,
         message: '当前账号暂无已订阅的推送设备',
       });
     }
@@ -246,48 +252,50 @@ Deno.serve(async (req) => {
     let failed = 0;
     let deactivated = 0;
 
-    // 1. Dispatch Web Push subscriptions
-    await Promise.all(
-      webSubs.map(async (sub) => {
-        try {
-          await webpush.sendNotification(
-            {
-              endpoint: sub.endpoint,
-              keys: {
-                p256dh: sub.p256dh,
-                auth: sub.auth,
+    // 1. Dispatch Web Push subscriptions (only when VAPID keys are configured)
+    if (hasWebPushVapid && webSubs.length > 0) {
+      await Promise.all(
+        webSubs.map(async (sub) => {
+          try {
+            await webpush.sendNotification(
+              {
+                endpoint: sub.endpoint,
+                keys: {
+                  p256dh: sub.p256dh,
+                  auth: sub.auth,
+                },
               },
-            },
-            pushMessage,
-            { TTL: 86400, urgency: 'high' }
-          );
-          sent += 1;
-          await adminClient
-            .from('push_subscriptions')
-            .update({ last_success_at: new Date().toISOString(), last_error: '' })
-            .eq('id', sub.id);
-        } catch (err) {
-          failed += 1;
-          const statusCode = Number((err as { statusCode?: number })?.statusCode || 0);
-          const errMsg = String((err as Error)?.message || err || 'Push failed').slice(0, 240);
-          if (statusCode === 404 || statusCode === 410) {
-            deactivated += 1;
+              pushMessage,
+              { TTL: 86400, urgency: 'high' }
+            );
+            sent += 1;
             await adminClient
               .from('push_subscriptions')
-              .update({ is_active: false, last_error: `Expired (${statusCode})` })
+              .update({ last_success_at: new Date().toISOString(), last_error: '' })
               .eq('id', sub.id);
-          } else {
-            await adminClient
-              .from('push_subscriptions')
-              .update({ last_error: errMsg })
-              .eq('id', sub.id);
+          } catch (err) {
+            failed += 1;
+            const statusCode = Number((err as { statusCode?: number })?.statusCode || 0);
+            const errMsg = String((err as Error)?.message || err || 'Push failed').slice(0, 240);
+            if (statusCode === 404 || statusCode === 410) {
+              deactivated += 1;
+              await adminClient
+                .from('push_subscriptions')
+                .update({ is_active: false, last_error: `Expired (${statusCode})` })
+                .eq('id', sub.id);
+            } else {
+              await adminClient
+                .from('push_subscriptions')
+                .update({ last_error: errMsg })
+                .eq('id', sub.id);
+            }
           }
-        }
-      })
-    );
+        })
+      );
+    }
 
     // 2. Dispatch Android FCM offline/lock-screen push tokens (when FCM_SERVICE_ACCOUNT_JSON is set)
-    if (fcmRows.length > 0 && fcmServiceAccountJson) {
+    if (fcmRows.length > 0 && hasFcmConfig) {
       try {
         const fcmAuth = await getFcmAccessToken(fcmServiceAccountJson);
         if (fcmAuth) {
@@ -364,6 +372,9 @@ Deno.serve(async (req) => {
       failed,
       deactivated,
       total: webSubs.length + fcmRows.length,
+      fcm_configured: hasFcmConfig,
+      android_tokens: fcmRows.length,
+      web_subscriptions: webSubs.length,
     });
   } catch (err) {
     return jsonResponse(

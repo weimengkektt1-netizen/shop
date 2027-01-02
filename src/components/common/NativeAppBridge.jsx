@@ -89,16 +89,31 @@ export default function NativeAppBridge() {
   }, []);
 
   // Register Android FCM offline push token whenever an authenticated user is active
+  // (and immediately retry if notification permission is granted later in the session)
   useEffect(() => {
     if (!isNativeAndroidApp()) return undefined;
-    if (isAuthenticated && user?.id) {
+    if (!isAuthenticated || !user?.id) {
+      teardownAndroidFcmPush();
+      return undefined;
+    }
+
+    const triggerSync = () => {
       syncAndroidFcmPush(user.id, (route) => {
         if (route) navigateRef.current(route);
       });
-    } else {
-      teardownAndroidFcmPush();
-    }
-    return undefined;
+    };
+
+    triggerSync();
+
+    const onPermGranted = (e) => {
+      if (e?.detail?.granted) {
+        triggerSync();
+      }
+    };
+    window.addEventListener('myyoupin:native-notification-permission', onPermGranted);
+    return () => {
+      window.removeEventListener('myyoupin:native-notification-permission', onPermGranted);
+    };
   }, [isAuthenticated, user?.id]);
 
   useEffect(() => {

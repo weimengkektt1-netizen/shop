@@ -111,3 +111,68 @@ end;
 $$;
 
 grant execute on function public.remove_android_push_token(text) to authenticated;
+
+-- Ensure notifications trigger dispatches to send-web-push whenever recipient has
+-- EITHER a browser Web Push subscription OR an Android App FCM device token.
+create or replace function public.dispatch_web_push_on_notification()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_cfg public.private_push_config%rowtype;
+  v_has_sub boolean := false;
+begin
+  select (
+    exists (
+      select 1
+      from public.push_subscriptions
+      where user_id = new.recipient_id
+        and is_active = true
+    )
+    or exists (
+      select 1
+      from public.android_push_tokens
+      where user_id = new.recipient_id
+        and is_active = true
+    )
+  ) into v_has_sub;
+
+  if not v_has_sub then
+    return new;
+  end if;
+
+  select * into v_cfg from public.private_push_config where id = 1;
+  if v_cfg.edge_function_url is null
+     or trim(v_cfg.edge_function_url) = ''
+     or v_cfg.webhook_secret is null
+     or trim(v_cfg.webhook_secret) = '' then
+    return new;
+  end if;
+
+  begin
+    perform net.http_post(
+      url := v_cfg.edge_function_url,
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'x-push-secret', v_cfg.webhook_secret
+      ),
+      body := jsonb_build_object(
+        'notification_id', new.id,
+        'recipient_id', new.recipient_id,
+        'category', coalesce(new.category, 'system'),
+        'title', coalesce(new.title, '大马优品新通知'),
+        'body', coalesce(new.body, ''),
+        'link_url', coalesce(new.link_url, '/')
+      )
+    );
+  exception when others then
+    -- Push network failure must never block order/chat DB transactions
+    null;
+  end;
+
+  return new;
+end;
+$$;
+

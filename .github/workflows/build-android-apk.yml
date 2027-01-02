@@ -45,15 +45,36 @@ jobs:
         run: npm test
 
       - name: Inject optional Firebase google-services.json (for FCM offline push)
+        id: fcm_config
         env:
           ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json
-            echo "Firebase google-services.json configured."
-          else
+          if [ -z "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
             echo "No ANDROID_GOOGLE_SERVICES_JSON secret set; skipping FCM bundling."
+            echo "fcm_enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          node -e '
+            const fs = require("fs");
+            const raw = (process.env.ANDROID_GOOGLE_SERVICES_JSON || "").trim();
+            let text = raw;
+            if (!text.startsWith("{")) {
+              text = Buffer.from(raw, "base64").toString("utf8").trim();
+            }
+            const parsed = JSON.parse(text);
+            const clients = Array.isArray(parsed.client) ? parsed.client : [];
+            const hasPkg = clients.some(
+              (c) => c?.client_info?.android_client_info?.package_name === "com.myyoupin.app"
+            );
+            if (!hasPkg) {
+              throw new Error(
+                "google-services.json does not contain Android package_name com.myyoupin.app"
+              );
+            }
+            fs.writeFileSync("android/app/google-services.json", JSON.stringify(parsed, null, 2));
+            console.log("Firebase google-services.json validated & injected for com.myyoupin.app (project:", parsed?.project_info?.project_id || "unknown", ")");
+          '
+          echo "fcm_enabled=true" >> "$GITHUB_OUTPUT"
 
       - name: Build web fallback assets and sync Capacitor Android
         env:

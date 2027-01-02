@@ -25,6 +25,7 @@ import {
 import {
   areNativeNotificationsEnabled,
   getNativeAppVersion,
+  isAndroidFcmConfigured,
   isNativeAndroidApp,
   nativeShowNotification,
   openNativeNotificationSettings,
@@ -33,6 +34,7 @@ import {
 
 export default function PushNotificationSettingsCard({ compact = false, onDismiss }) {
   const isAndroidNative = isNativeAndroidApp();
+  const androidFcmReady = isAndroidNative ? isAndroidFcmConfigured() : false;
   const [env, setEnv] = useState(() => getPushEnvironmentInfo());
   const [subscribed, setSubscribed] = useState(false);
   const [nativeNotifEnabled, setNativeNotifEnabled] = useState(() =>
@@ -174,10 +176,37 @@ export default function PushNotificationSettingsCard({ compact = false, onDismis
     }
   };
 
-  const handleSendAndroidTestNotif = () => {
+  const handleSendAndroidTestNotif = async () => {
     setError('');
     setFeedback('');
     playNotificationChime('order', { force: true });
+    if (androidFcmReady) {
+      setTesting(true);
+      try {
+        const res = await sendTestWebPushNotification();
+        if ((res?.sent || 0) > 0) {
+          setFeedback(`云端 FCM 离线推送测试已发出（送达 ${res.sent} 台设备），请查看顶部通知栏！`);
+          return;
+        }
+        // Fallback to local notification with helpful diagnostic
+        nativeShowNotification(
+          '大马优品 · 本地通知测试成功',
+          '云端 FCM 尚未检测到本机 Token，请重新登录后再试一次离线推送测试。',
+          '/notifications'
+        );
+        setFeedback(
+          res?.fcm_configured === false
+            ? '本地通知已弹出；Supabase 端尚未配置 FCM_SERVICE_ACCOUNT_JSON，暂未发出云端推送。'
+            : '本地通知已弹出；如刚安装新版 App，请退出重新登录账号以同步 FCM 设备 Token。'
+        );
+        return;
+      } catch (err) {
+        setError(err.message || '云端 FCM 测试推送发送失败，请检查 Supabase Edge Function 配置。');
+        return;
+      } finally {
+        setTesting(false);
+      }
+    }
     const sent = nativeShowNotification(
       '大马优品 · 通知测试成功',
       '您的 Android App 系统通知与提示音已正常工作，新订单与消息将实时送达！',
@@ -264,9 +293,17 @@ export default function PushNotificationSettingsCard({ compact = false, onDismis
                     '未开启系统通知'
                   )}
                 </span>
+                {androidFcmReady && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                    <CheckCircle2 className="w-3 h-3" /> 离线/杀后台推送已就绪（FCM）
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                当前运行于大马优品 Android 客户端{appVer ? ` v${appVer}` : ''}，实时订单与客服提醒将直接推送至手机通知栏。
+                当前运行于大马优品 Android 客户端{appVer ? ` v${appVer}` : ''}，
+                {androidFcmReady
+                  ? '已接入 Firebase 云推送，即使关闭后台也能接收新订单与客服提醒。'
+                  : '实时订单与客服提醒将直接推送至手机通知栏。'}
               </p>
             </div>
           </div>
@@ -276,11 +313,12 @@ export default function PushNotificationSettingsCard({ compact = false, onDismis
               <>
                 <button
                   type="button"
+                  disabled={testing}
                   onClick={handleSendAndroidTestNotif}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white text-xs font-semibold transition"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  发送测试通知
+                  {testing ? '发送中...' : androidFcmReady ? '测试云端离线推送' : '发送测试通知'}
                 </button>
                 <button
                   type="button"
