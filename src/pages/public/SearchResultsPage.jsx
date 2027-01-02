@@ -95,7 +95,12 @@ export default function SearchResultsPage() {
 
   const handleSubmitSearch = (e) => {
     e.preventDefault();
-    const cleaned = draftQ.trim();
+    const domVal = e.currentTarget?.elements?.q?.value;
+    const raw = typeof domVal === 'string' && domVal.length > 0 ? domVal : draftQ;
+    const cleaned = raw.trim();
+    if (cleaned !== draftQ) {
+      setDraftQ(cleaned);
+    }
     if (cleaned) {
       const nextHist = [cleaned, ...history.filter((h) => h !== cleaned)].slice(0, 6);
       setHistory(nextHist);
@@ -124,7 +129,10 @@ export default function SearchResultsPage() {
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
-              type="text"
+              type="search"
+              name="q"
+              enterKeyHint="search"
+              autoComplete="off"
               value={draftQ}
               onChange={(e) => setDraftQ(e.target.value)}
               placeholder={t('searchPlaceholder')}

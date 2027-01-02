@@ -470,56 +470,76 @@ export default function StoreCatalogOfferModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input
               type="text"
+              name="recipient_name"
+              autoComplete="name"
               required
               placeholder="收件人姓名 *"
               value={tempAddress.recipient_name}
               onChange={(e) =>
-                setTempAddress({ ...tempAddress, recipient_name: e.target.value })
+                setTempAddress((prev) => ({ ...prev, recipient_name: e.target.value }))
               }
               className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
             />
             <input
               type="tel"
+              name="phone"
+              autoComplete="tel"
+              inputMode="tel"
               required
               placeholder="联系电话 *"
               value={tempAddress.phone}
-              onChange={(e) => setTempAddress({ ...tempAddress, phone: e.target.value })}
+              onChange={(e) =>
+                setTempAddress((prev) => ({ ...prev, phone: e.target.value }))
+              }
               className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
             />
             <input
               type="text"
+              name="address_line_1"
+              autoComplete="address-line1"
               required
               placeholder="详细地址 1 *"
               value={tempAddress.address_line_1}
               onChange={(e) =>
-                setTempAddress({ ...tempAddress, address_line_1: e.target.value })
+                setTempAddress((prev) => ({ ...prev, address_line_1: e.target.value }))
               }
               className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 bg-white"
             />
             <input
               type="text"
+              name="address_line_2"
+              autoComplete="address-line2"
               placeholder="详细地址 2（选填）"
               value={tempAddress.address_line_2}
               onChange={(e) =>
-                setTempAddress({ ...tempAddress, address_line_2: e.target.value })
+                setTempAddress((prev) => ({ ...prev, address_line_2: e.target.value }))
               }
               className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 bg-white"
             />
             <input
               type="text"
+              name="postcode"
+              autoComplete="postal-code"
+              inputMode="numeric"
               required
               maxLength={5}
               placeholder="邮编 (5位数字) *"
               value={tempAddress.postcode}
-              onChange={(e) => setTempAddress({ ...tempAddress, postcode: e.target.value })}
+              onChange={(e) =>
+                setTempAddress((prev) => ({ ...prev, postcode: e.target.value }))
+              }
               className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
             />
             <input
               type="text"
+              name="city"
+              autoComplete="address-level2"
               required
               placeholder="城市 *"
               value={tempAddress.city}
-              onChange={(e) => setTempAddress({ ...tempAddress, city: e.target.value })}
+              onChange={(e) =>
+                setTempAddress((prev) => ({ ...prev, city: e.target.value }))
+              }
               className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
             />
           </div>

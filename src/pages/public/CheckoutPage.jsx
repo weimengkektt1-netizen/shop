@@ -781,10 +781,12 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     type="text"
+                    name="recipient_name"
+                    autoComplete="name"
                     required
                     value={newAddress.recipient_name}
                     onChange={(e) =>
-                      setNewAddress({ ...newAddress, recipient_name: e.target.value })
+                      setNewAddress((prev) => ({ ...prev, recipient_name: e.target.value }))
                     }
                     placeholder="例如：Tan Wei Ming"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
@@ -796,9 +798,14 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     type="tel"
+                    name="phone"
+                    autoComplete="tel"
+                    inputMode="tel"
                     required
                     value={newAddress.phone}
-                    onChange={(e) => setNewAddress({ ...newAddress, phone: e.target.value })}
+                    onChange={(e) =>
+                      setNewAddress((prev) => ({ ...prev, phone: e.target.value }))
+                    }
                     placeholder="例如：012-3456789"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
                   />
@@ -809,10 +816,12 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     type="text"
+                    name="address_line_1"
+                    autoComplete="address-line1"
                     required
                     value={newAddress.address_line_1}
                     onChange={(e) =>
-                      setNewAddress({ ...newAddress, address_line_1: e.target.value })
+                      setNewAddress((prev) => ({ ...prev, address_line_1: e.target.value }))
                     }
                     placeholder="例如：No. 18, Jalan Bukit Bintang"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
@@ -824,9 +833,11 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     type="text"
+                    name="address_line_2"
+                    autoComplete="address-line2"
                     value={newAddress.address_line_2}
                     onChange={(e) =>
-                      setNewAddress({ ...newAddress, address_line_2: e.target.value })
+                      setNewAddress((prev) => ({ ...prev, address_line_2: e.target.value }))
                     }
                     placeholder="例如：Unit 12-03, Pavilion Residence"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
@@ -838,10 +849,15 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     type="text"
+                    name="postcode"
+                    autoComplete="postal-code"
+                    inputMode="numeric"
                     required
                     maxLength={5}
                     value={newAddress.postcode}
-                    onChange={(e) => setNewAddress({ ...newAddress, postcode: e.target.value })}
+                    onChange={(e) =>
+                      setNewAddress((prev) => ({ ...prev, postcode: e.target.value }))
+                    }
                     placeholder="例如：50200"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
                   />
@@ -850,9 +866,13 @@ export default function CheckoutPage() {
                   <label className="block text-xs font-medium text-slate-700 mb-1">城市 *</label>
                   <input
                     type="text"
+                    name="city"
+                    autoComplete="address-level2"
                     required
                     value={newAddress.city}
-                    onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
+                    onChange={(e) =>
+                      setNewAddress((prev) => ({ ...prev, city: e.target.value }))
+                    }
                     placeholder="例如：Kuala Lumpur"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
                   />

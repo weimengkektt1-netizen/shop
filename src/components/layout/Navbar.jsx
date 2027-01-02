@@ -147,7 +147,12 @@ export default function Navbar() {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    const q = searchTerm.trim();
+    const domVal = e.currentTarget?.elements?.q?.value;
+    const raw = typeof domVal === 'string' && domVal.length > 0 ? domVal : searchTerm;
+    const q = raw.trim();
+    if (q !== searchTerm) {
+      setSearchTerm(q);
+    }
     if (q) {
       const next = [q, ...searchHistory.filter((h) => h !== q)].slice(0, 6);
       setSearchHistory(next);
@@ -301,7 +306,10 @@ export default function Navbar() {
         {/* Desktop Search */}
         <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-xl relative">
           <input
-            type="text"
+            type="search"
+            name="q"
+            enterKeyHint="search"
+            autoComplete="off"
             value={searchTerm}
             onFocus={() => setSearchFocused(true)}
             onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
@@ -526,7 +534,10 @@ export default function Navbar() {
       <div className="md:hidden px-4 pb-3">
         <form onSubmit={handleSearch} className="relative">
           <input
-            type="text"
+            type="search"
+            name="q"
+            enterKeyHint="search"
+            autoComplete="off"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="搜索大马好物、商家..."

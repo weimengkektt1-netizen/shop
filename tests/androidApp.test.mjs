@@ -38,6 +38,7 @@ test('Capacitor config points directly to https://myyoupin.com and keeps Supabas
   assert.equal(cfg.server.errorPath, 'offline.html');
   assert.ok(cfg.server.allowNavigation.includes('myyoupin.com'));
   assert.equal(cfg.server.allowNavigation.includes('*.supabase.co'), false);
+  assert.equal(cfg.android.captureInput, false);
   assert.equal(cfg.plugins.StatusBar.overlaysWebView, false);
 });
 
@@ -211,3 +212,36 @@ test('Android native shell enforces security, SPA 404 handling, SwipeRefresh, Pr
   assert.match(mainActivity, /NotificationCompat/);
   assert.match(mainActivity, /setMediaPlaybackRequiresUserGesture\(false\)/);
 });
+
+test('Chinese search inputs and all shipping address forms are hardened against IME and autofill bugs', () => {
+  const navbar = read('src/components/layout/Navbar.jsx');
+  assert.match(navbar, /type="search"/);
+  assert.match(navbar, /name="q"/);
+  assert.match(navbar, /enterKeyHint="search"/);
+  assert.match(navbar, /e\.currentTarget\?\.elements\?\.q\?\.value/);
+
+  const searchPage = read('src/pages/public/SearchResultsPage.jsx');
+  assert.match(searchPage, /type="search"/);
+  assert.match(searchPage, /name="q"/);
+  assert.match(searchPage, /e\.currentTarget\?\.elements\?\.q\?\.value/);
+
+  const catalogSvc = read('src/services/catalogService.js');
+  assert.match(catalogSvc, /category_id\.in\./);
+
+  const addressFiles = [
+    'src/pages/buyer/BuyerAddressesPage.jsx',
+    'src/pages/public/CheckoutPage.jsx',
+    'src/pages/admin/AdminBuyersPage.jsx',
+    'src/components/support/StoreCatalogOfferModal.jsx',
+  ];
+  for (const rel of addressFiles) {
+    const src = read(rel);
+    assert.match(src, /name="phone"/, `${rel} should declare name="phone"`);
+    assert.match(src, /autoComplete="tel"/, `${rel} should declare autoComplete="tel"`);
+    assert.match(src, /name="city"/, `${rel} should declare name="city"`);
+    assert.match(src, /autoComplete="address-level2"/, `${rel} should declare autoComplete="address-level2"`);
+    assert.match(src, /\(prev\)\s*=>\s*\(\{\s*\.\.\.prev,\s*city:/, `${rel} should use functional updater for city`);
+    assert.match(src, /\(prev\)\s*=>\s*\(\{\s*\.\.\.prev,\s*phone:/, `${rel} should use functional updater for phone`);
+  }
+});
+

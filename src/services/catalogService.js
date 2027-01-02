@@ -102,8 +102,37 @@ export async function fetchProducts({
     .limit(limit);
 
   if (search.trim()) {
-    const safeQ = search.trim().replace(/[,%()]/g, ' ');
-    query = query.or(`name.ilike.%${safeQ}%,description.ilike.%${safeQ}%,sku.ilike.%${safeQ}%`);
+    const safeQ = search.trim().replace(/[,%()*"\\]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (safeQ) {
+      let matchedCatIds = [];
+      try {
+        const { data: matchedCats } = await supabase
+          .from('categories')
+          .select('id')
+          .eq('is_active', true)
+          .ilike('name', `%${safeQ}%`);
+        if (matchedCats?.length) {
+          const parentIds = matchedCats.map((c) => c.id);
+          const { data: childCats } = await supabase
+            .from('categories')
+            .select('id')
+            .in('parent_id', parentIds)
+            .eq('is_active', true);
+          matchedCatIds = [...new Set([...parentIds, ...(childCats || []).map((c) => c.id)])];
+        }
+      } catch {
+        // non-blocking category keyword lookup
+      }
+      const orClauses = [
+        `name.ilike.%${safeQ}%`,
+        `description.ilike.%${safeQ}%`,
+        `sku.ilike.%${safeQ}%`,
+      ];
+      if (matchedCatIds.length > 0) {
+        orClauses.push(`category_id.in.(${matchedCatIds.join(',')})`);
+      }
+      query = query.or(orClauses.join(','));
+    }
   }
   if (minPrice !== '' && !Number.isNaN(Number(minPrice))) {
     query = query.gte('price_myr', Number(minPrice));

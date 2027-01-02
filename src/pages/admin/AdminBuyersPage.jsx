@@ -560,45 +560,57 @@ export default function AdminBuyersPage() {
                     >
                       <input
                         type="text"
+                        name="recipient_name"
+                        autoComplete="name"
                         required
                         placeholder="收件人姓名 *"
                         value={addressForm.recipient_name}
                         onChange={(e) =>
-                          setAddressForm({ ...addressForm, recipient_name: e.target.value })
+                          setAddressForm((prev) => ({ ...prev, recipient_name: e.target.value }))
                         }
                         className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
                       />
                       <input
-                        type="text"
+                        type="tel"
+                        name="phone"
+                        autoComplete="tel"
+                        inputMode="tel"
                         required
                         placeholder="联系电话 *"
                         value={addressForm.phone}
                         onChange={(e) =>
-                          setAddressForm({ ...addressForm, phone: e.target.value })
+                          setAddressForm((prev) => ({ ...prev, phone: e.target.value }))
                         }
                         className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
                       />
                       <input
                         type="text"
+                        name="address_line_1"
+                        autoComplete="address-line1"
                         required
                         placeholder="详细地址 1 *"
                         value={addressForm.address_line_1}
                         onChange={(e) =>
-                          setAddressForm({ ...addressForm, address_line_1: e.target.value })
+                          setAddressForm((prev) => ({ ...prev, address_line_1: e.target.value }))
                         }
                         className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 bg-white"
                       />
                       <input
                         type="text"
+                        name="address_line_2"
+                        autoComplete="address-line2"
                         placeholder="详细地址 2（选填）"
                         value={addressForm.address_line_2}
                         onChange={(e) =>
-                          setAddressForm({ ...addressForm, address_line_2: e.target.value })
+                          setAddressForm((prev) => ({ ...prev, address_line_2: e.target.value }))
                         }
                         className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 bg-white"
                       />
                       <input
                         type="text"
+                        name="postcode"
+                        autoComplete="postal-code"
+                        inputMode="numeric"
                         required
                         pattern="[0-9]{5}"
                         maxLength={5}
@@ -606,17 +618,19 @@ export default function AdminBuyersPage() {
                         placeholder="邮编 Postcode (5位数字) *"
                         value={addressForm.postcode}
                         onChange={(e) =>
-                          setAddressForm({ ...addressForm, postcode: e.target.value })
+                          setAddressForm((prev) => ({ ...prev, postcode: e.target.value }))
                         }
                         className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
                       />
                       <input
                         type="text"
+                        name="city"
+                        autoComplete="address-level2"
                         required
                         placeholder="城市 City *"
                         value={addressForm.city}
                         onChange={(e) =>
-                          setAddressForm({ ...addressForm, city: e.target.value })
+                          setAddressForm((prev) => ({ ...prev, city: e.target.value }))
                         }
                         className="px-3 py-2 rounded-xl border border-slate-200 bg-white"
                       />
@@ -625,7 +639,7 @@ export default function AdminBuyersPage() {
                           type="checkbox"
                           checked={addressForm.is_default}
                           onChange={(e) =>
-                            setAddressForm({ ...addressForm, is_default: e.target.checked })
+                            setAddressForm((prev) => ({ ...prev, is_default: e.target.checked }))
                           }
                           className="rounded text-brand-500"
                         />

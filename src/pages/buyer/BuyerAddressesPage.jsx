@@ -156,50 +156,64 @@ export default function BuyerAddressesPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             <input
               type="text"
+              name="recipient_name"
+              autoComplete="name"
               required
               placeholder="收件人姓名 *"
               value={form.recipient_name}
-              onChange={(e) => setForm({ ...form, recipient_name: e.target.value })}
+              onChange={(e) => setForm((prev) => ({ ...prev, recipient_name: e.target.value }))}
               className="px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
             <input
               type="tel"
+              name="phone"
+              autoComplete="tel"
+              inputMode="tel"
               required
               placeholder="联系电话 *"
               value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))}
               className="px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
             <input
               type="text"
+              name="address_line_1"
+              autoComplete="address-line1"
               required
               placeholder="详细地址 * (No. / Jalan / Taman)"
               value={form.address_line_1}
-              onChange={(e) => setForm({ ...form, address_line_1: e.target.value })}
+              onChange={(e) => setForm((prev) => ({ ...prev, address_line_1: e.target.value }))}
               className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
             <input
               type="text"
+              name="address_line_2"
+              autoComplete="address-line2"
               placeholder={`${t('addressLine2Label')} (Unit / Condo / Floor)`}
               value={form.address_line_2}
-              onChange={(e) => setForm({ ...form, address_line_2: e.target.value })}
+              onChange={(e) => setForm((prev) => ({ ...prev, address_line_2: e.target.value }))}
               className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
             <input
               type="text"
+              name="postcode"
+              autoComplete="postal-code"
+              inputMode="numeric"
               required
               maxLength={5}
               placeholder="5位邮编 (Postcode) *"
               value={form.postcode}
-              onChange={(e) => setForm({ ...form, postcode: e.target.value })}
+              onChange={(e) => setForm((prev) => ({ ...prev, postcode: e.target.value }))}
               className="px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
             <input
               type="text"
+              name="city"
+              autoComplete="address-level2"
               required
               placeholder="城市 (City) *"
               value={form.city}
-              onChange={(e) => setForm({ ...form, city: e.target.value })}
+              onChange={(e) => setForm((prev) => ({ ...prev, city: e.target.value }))}
               className="px-3.5 py-2.5 rounded-xl border border-slate-200"
             />
           </div>
@@ -207,7 +221,7 @@ export default function BuyerAddressesPage() {
             <input
               type="checkbox"
               checked={form.is_default}
-              onChange={(e) => setForm({ ...form, is_default: e.target.checked })}
+              onChange={(e) => setForm((prev) => ({ ...prev, is_default: e.target.checked }))}
               className="rounded text-brand-500"
             />
             设为默认收货地址
