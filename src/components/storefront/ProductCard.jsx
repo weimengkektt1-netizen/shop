@@ -9,6 +9,7 @@ import { useCart } from '../../contexts/CartContext.jsx';
 import { useWishlist } from '../../contexts/WishlistContext.jsx';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { ROLES } from '../../lib/constants.js';
+import { nativeHaptic } from '../../lib/nativeApp.js';
 
 export default function ProductCard({ product }) {
   const { isAuthenticated, role } = useAuth();
@@ -33,6 +34,7 @@ export default function ProductCard({ product }) {
     if (outOfStock) return;
     try {
       await addToCart(product, 1);
+      nativeHaptic('success');
       setAdded(true);
       setTimeout(() => setAdded(false), 1200);
     } catch {
@@ -43,6 +45,7 @@ export default function ProductCard({ product }) {
   const handleToggleWishlist = async (e) => {
     e.preventDefault();
     e.stopPropagation();
+    nativeHaptic('light');
     try {
       const res = await toggleWishlist(product.id);
       if (res?.requiresAuth) {
@@ -56,13 +59,14 @@ export default function ProductCard({ product }) {
   return (
     <Link
       to={`/products/${product.slug || product.id}`}
-      className="group bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover hover:-translate-y-0.5 transition-all duration-200 flex flex-col"
+      className="group bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover hover:-translate-y-0.5 active:scale-[0.985] transition-all duration-200 flex flex-col"
     >
       <div className="relative aspect-square bg-slate-100 overflow-hidden">
         <img
           src={imageUrl}
           alt={product.name}
           loading="lazy"
+          decoding="async"
           onError={(e) => {
             e.currentTarget.onerror = null;
             e.currentTarget.src =

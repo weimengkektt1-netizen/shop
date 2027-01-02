@@ -1,5 +1,6 @@
 import { assertSupabaseConfigured, isSupabaseConfigured, supabase } from '../lib/supabase.js';
 import { validateMediaUpload } from '../lib/uploadValidation.js';
+import { compressImageForUpload } from '../lib/imageCompression.js';
 
 export const PAYMENT_TX_STATUS_LABELS = {
   pending: '待付款',
@@ -190,12 +191,13 @@ export const deleteCustomBankGatewayAdmin = deletePaymentGatewayAdmin;
 
 export async function uploadPaymentAssetFile(userId, file, prefix = 'slip') {
   const client = assertSupabaseConfigured();
-  const { ext, isVideo } = validateMediaUpload(file);
+  const preparedFile = await compressImageForUpload(file, { maxDimension: 1400, quality: 0.85 });
+  const { ext, isVideo } = validateMediaUpload(preparedFile);
   if (isVideo) throw new Error('仅支持上传 JPG / PNG / WebP / GIF 格式图片');
   const path = `${userId}/${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
   const { error } = await client.storage
     .from('payment-proofs')
-    .upload(path, file, { upsert: true, contentType: file.type });
+    .upload(path, preparedFile, { upsert: true, contentType: preparedFile.type });
   if (error) throw error;
   const { data } = client.storage.from('payment-proofs').getPublicUrl(path);
   return data.publicUrl;

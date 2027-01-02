@@ -1,6 +1,7 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
 import { slugify } from '../lib/formatters.js';
 import { validateMediaUpload } from '../lib/uploadValidation.js';
+import { compressImageForUpload } from '../lib/imageCompression.js';
 import { sanitizeMerchantOrderShipping } from '../lib/merchantOrderPrivacy.js';
 
 export { sanitizeMerchantOrderShipping };
@@ -175,11 +176,12 @@ export async function saveMerchantProduct(merchantId, productPayload, imageUrls 
 
 export async function uploadProductMediaFile(userId, file, { allowVideo = false } = {}) {
   const client = assertSupabaseConfigured();
-  const { ext } = validateMediaUpload(file, { allowVideo });
+  const preparedFile = await compressImageForUpload(file, { maxDimension: 1400, quality: 0.82 });
+  const { ext } = validateMediaUpload(preparedFile, { allowVideo });
   const filePath = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error: uploadErr } = await client.storage
     .from('marketplace-media')
-    .upload(filePath, file, { upsert: false, contentType: file.type });
+    .upload(filePath, preparedFile, { upsert: false, contentType: preparedFile.type });
   if (uploadErr) throw uploadErr;
 
   const { data } = client.storage.from('marketplace-media').getPublicUrl(filePath);

@@ -4,6 +4,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { getCategoryLabel } from '../../lib/categoryUtils.js';
 import { fetchActiveCategories, fetchProducts } from '../../services/catalogService.js';
+import { readStorefrontCache, writeStorefrontCache } from '../../lib/storefrontCache.js';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
@@ -11,16 +12,28 @@ import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.j
 export default function ProductListPage() {
   const { t, categoryName } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [categories, setCategories] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [limit, setLimit] = useState(60);
-
   const selectedCategory = searchParams.get('category') || '';
   const sort = searchParams.get('sort') || 'popular';
   const minPrice = searchParams.get('min') || '';
   const maxPrice = searchParams.get('max') || '';
   const minRating = searchParams.get('rating') || '';
+  const isDefaultUnfiltered = !selectedCategory && sort === 'popular' && !minPrice && !maxPrice;
+
+  const [categories, setCategories] = useState(() => {
+    const cached = readStorefrontCache('active_categories');
+    return Array.isArray(cached) ? cached : [];
+  });
+  const [products, setProducts] = useState(() => {
+    if (!isDefaultUnfiltered) return [];
+    const cached = readStorefrontCache('catalog_popular_v1');
+    return Array.isArray(cached) ? cached : [];
+  });
+  const [loading, setLoading] = useState(() => {
+    if (!isDefaultUnfiltered) return true;
+    const cached = readStorefrontCache('catalog_popular_v1');
+    return !(Array.isArray(cached) && cached.length > 0);
+  });
+  const [limit, setLimit] = useState(60);
   const [draftMin, setDraftMin] = useState(minPrice);
   const [draftMax, setDraftMax] = useState(maxPrice);
 
@@ -34,12 +47,24 @@ export default function ProductListPage() {
   }, [selectedCategory, sort, minPrice, maxPrice]);
 
   useEffect(() => {
-    fetchActiveCategories().then(setCategories).catch(() => {});
+    fetchActiveCategories()
+      .then((cats) => {
+        setCategories(cats);
+        writeStorefrontCache('active_categories', cats);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    const cacheable = !selectedCategory && sort === 'popular' && !minPrice && !maxPrice && limit === 60;
+    const cachedDefault = cacheable ? readStorefrontCache('catalog_popular_v1') : null;
+    if (Array.isArray(cachedDefault) && cachedDefault.length > 0) {
+      setProducts(cachedDefault);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     fetchProducts({
       categorySlug: selectedCategory,
       sort,
@@ -48,10 +73,17 @@ export default function ProductListPage() {
       limit,
     })
       .then((data) => {
-        if (active) setProducts(data);
+        if (active) {
+          setProducts(data);
+          if (cacheable) {
+            writeStorefrontCache('catalog_popular_v1', data);
+          }
+        }
       })
       .catch(() => {
-        if (active) setProducts([]);
+        if (active && !(Array.isArray(cachedDefault) && cachedDefault.length > 0)) {
+          setProducts([]);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);

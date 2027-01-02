@@ -1,14 +1,16 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
 import { validateMediaUpload } from '../lib/uploadValidation.js';
+import { compressImageForUpload } from '../lib/imageCompression.js';
 
 export async function uploadBuyerAvatar(userId, file) {
   const client = assertSupabaseConfigured();
-  const { ext, isVideo } = validateMediaUpload(file, { allowVideo: false });
+  const preparedFile = await compressImageForUpload(file, { maxDimension: 512, quality: 0.82 });
+  const { ext, isVideo } = validateMediaUpload(preparedFile, { allowVideo: false });
   if (isVideo) throw new Error('头像仅支持 JPG/PNG/WebP/GIF 图片');
   const path = `${userId}/avatars/avatar-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await client.storage
     .from('payment-proofs')
-    .upload(path, file, { upsert: true, contentType: file.type });
+    .upload(path, preparedFile, { upsert: true, contentType: preparedFile.type });
   if (error) throw error;
   const { data } = client.storage.from('payment-proofs').getPublicUrl(path);
   return data.publicUrl;

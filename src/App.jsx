@@ -36,6 +36,7 @@ import DashboardLayout from './components/layout/DashboardLayout.jsx';
 import RoleGuard from './components/guards/RoleGuard.jsx';
 import ErrorBoundary from './components/common/ErrorBoundary.jsx';
 import NativeAppBridge from './components/common/NativeAppBridge.jsx';
+import ScrollRestorationManager from './components/common/ScrollRestorationManager.jsx';
 import RealtimeNotificationHost from './components/notifications/RealtimeNotificationHost.jsx';
 import HomePage from './pages/public/HomePage.jsx';
 
@@ -195,6 +196,7 @@ export default function App() {
           <WishlistProvider>
           <ErrorBoundary>
           <NativeAppBridge />
+          <ScrollRestorationManager />
           <RealtimeNotificationHost />
           <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>

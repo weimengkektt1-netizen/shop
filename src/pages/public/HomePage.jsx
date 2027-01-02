@@ -34,6 +34,7 @@ import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { ROLES } from '../../lib/constants.js';
 import { openSupportChatWidget } from '../../components/support/SupportChatWidget.jsx';
+import { readStorefrontCache, writeStorefrontCache } from '../../lib/storefrontCache.js';
 import ProductCard from '../../components/storefront/ProductCard.jsx';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
@@ -90,9 +91,21 @@ export default function HomePage() {
       imageCaption: t('heroCaption3'),
     },
   ];
-  const [categories, setCategories] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [heroProducts, setHeroProducts] = useState([]);
+  const [initialCache] = useState(() => readStorefrontCache('home_snapshot'));
+  const hasWarmCache = Boolean(
+    initialCache &&
+      ((Array.isArray(initialCache.products) && initialCache.products.length > 0) ||
+        (Array.isArray(initialCache.categories) && initialCache.categories.length > 0))
+  );
+  const [categories, setCategories] = useState(() =>
+    Array.isArray(initialCache?.categories) ? initialCache.categories : []
+  );
+  const [products, setProducts] = useState(() =>
+    Array.isArray(initialCache?.products) ? initialCache.products : []
+  );
+  const [heroProducts, setHeroProducts] = useState(() =>
+    Array.isArray(initialCache?.heroProducts) ? initialCache.heroProducts : []
+  );
   const [recentViewed] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('myyoupin_recent_viewed_v1') || '[]').slice(0, 4);
@@ -100,11 +113,17 @@ export default function HomePage() {
       return [];
     }
   });
-  const [merchants, setMerchants] = useState([]);
-  const [vouchers, setVouchers] = useState([]);
-  const [flashSales, setFlashSales] = useState([]);
+  const [merchants, setMerchants] = useState(() =>
+    Array.isArray(initialCache?.merchants) ? initialCache.merchants : []
+  );
+  const [vouchers, setVouchers] = useState(() =>
+    Array.isArray(initialCache?.vouchers) ? initialCache.vouchers : []
+  );
+  const [flashSales, setFlashSales] = useState(() =>
+    Array.isArray(initialCache?.flashSales) ? initialCache.flashSales : []
+  );
   const [copiedCode, setCopiedCode] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!hasWarmCache);
   const [slideIdx, setSlideIdx] = useState(0);
   const [activeSort, setActiveSort] = useState('popular');
   const [productsLoading, setProductsLoading] = useState(false);
@@ -121,13 +140,29 @@ export default function HomePage() {
           fetchActiveFlashSales().catch(() => []),
         ]);
         if (!active) return;
+        const featuredProducts = prods.slice(0, 8);
+        const pickedHero = pickRandomHeroProducts(prods, 3);
         setCategories(cats);
-        setProducts(prods.slice(0, 8));
-        setHeroProducts(pickRandomHeroProducts(prods, 3));
-        setSlideIdx(0);
+        setProducts(featuredProducts);
+        setHeroProducts(pickedHero);
+        if (!Array.isArray(initialCache?.heroProducts) || initialCache.heroProducts.length === 0) {
+          setSlideIdx(0);
+        }
         setMerchants(merch);
         setVouchers(vList);
         setFlashSales(fList);
+
+        writeStorefrontCache('home_snapshot', {
+          categories: cats,
+          products: featuredProducts,
+          heroProducts: pickedHero,
+          merchants: merch,
+          vouchers: vList,
+          flashSales: fList,
+        });
+        writeStorefrontCache('active_categories', cats);
+      } catch {
+        // Preserve warm SWR cache on temporary network/offline failure
       } finally {
         if (active) setLoading(false);
       }
@@ -290,6 +325,8 @@ export default function HomePage() {
                   <img
                     src={currentSlide.image}
                     alt={currentSlide.title}
+                    fetchPriority="high"
+                    decoding="async"
                     onError={(e) => {
                       e.currentTarget.onerror = null;
                       e.currentTarget.src =
@@ -306,6 +343,8 @@ export default function HomePage() {
                   <img
                     src={currentSlide.image}
                     alt={currentSlide.title}
+                    fetchPriority="high"
+                    decoding="async"
                     className="w-full h-full object-cover transition-transform duration-700 hover:scale-105"
                   />
                   <div className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-white/90 backdrop-blur text-[11px] font-semibold text-slate-800 shadow-sm text-center">
@@ -445,6 +484,8 @@ export default function HomePage() {
                   <img
                     src={getPrimaryProductImage(spotlightProduct)}
                     alt={spotlightProduct.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 </div>
@@ -702,6 +743,8 @@ export default function HomePage() {
                   <img
                     src={cat.image_url}
                     alt={categoryName(cat)}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
@@ -758,6 +801,7 @@ export default function HomePage() {
                       src={getPrimaryProductImage(item.products)}
                       alt={item.products.name}
                       loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         e.currentTarget.onerror = null;
                         e.currentTarget.src =
@@ -889,6 +933,8 @@ export default function HomePage() {
                   <img
                     src={merchant.banner_url}
                     alt={merchant.store_name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 )}
@@ -899,6 +945,8 @@ export default function HomePage() {
                     <img
                       src={merchant.logo_url}
                       alt={merchant.store_name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover"
                     />
                   ) : (

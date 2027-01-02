@@ -1,5 +1,6 @@
 import { assertSupabaseConfigured, isSupabaseConfigured, supabase } from '../lib/supabase.js';
 import { validateMediaUpload } from '../lib/uploadValidation.js';
+import { compressImageForUpload } from '../lib/imageCompression.js';
 
 export async function fetchProductReviews(productId) {
   if (!isSupabaseConfigured || !supabase || !productId) return [];
@@ -44,11 +45,12 @@ export async function fetchBuyerReviewableOrdersForProduct(buyerId, productId) {
 
 export async function uploadReviewMedia(userId, file) {
   const client = assertSupabaseConfigured();
-  const { ext, isVideo } = validateMediaUpload(file, { allowVideo: true });
+  const preparedFile = await compressImageForUpload(file, { maxDimension: 1280, quality: 0.82 });
+  const { ext, isVideo } = validateMediaUpload(preparedFile, { allowVideo: true });
   const path = `${userId}/reviews/review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await client.storage
     .from('payment-proofs')
-    .upload(path, file, { upsert: true, contentType: file.type });
+    .upload(path, preparedFile, { upsert: true, contentType: preparedFile.type });
   if (error) throw error;
   const { data } = client.storage.from('payment-proofs').getPublicUrl(path);
   return { url: data.publicUrl, type: isVideo ? 'video' : 'image' };

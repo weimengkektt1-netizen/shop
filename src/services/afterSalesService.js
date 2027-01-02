@@ -1,5 +1,6 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
 import { validateMediaUpload } from '../lib/uploadValidation.js';
+import { compressImageForUpload } from '../lib/imageCompression.js';
 
 export const AFTER_SALES_TYPE_LABELS = {
   refund_only: '仅退款（未收到货 / 协商退款）',
@@ -29,12 +30,13 @@ export const AFTER_SALES_REASONS = [
 
 export async function uploadAfterSalesEvidence(userId, file) {
   const client = assertSupabaseConfigured();
-  const { ext, isVideo } = validateMediaUpload(file);
+  const preparedFile = await compressImageForUpload(file, { maxDimension: 1280, quality: 0.82 });
+  const { ext, isVideo } = validateMediaUpload(preparedFile);
   if (isVideo) throw new Error('售后凭证图片请上传 JPG/PNG/WebP/GIF 格式');
   const path = `${userId}/after-sales/rma-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await client.storage
     .from('payment-proofs')
-    .upload(path, file, { upsert: true, contentType: file.type });
+    .upload(path, preparedFile, { upsert: true, contentType: preparedFile.type });
   if (error) throw error;
   const { data } = client.storage.from('payment-proofs').getPublicUrl(path);
   return data.publicUrl;

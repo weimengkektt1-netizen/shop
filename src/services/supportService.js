@@ -1,5 +1,6 @@
 import { assertSupabaseConfigured } from '../lib/supabase.js';
 import { validateMediaUpload } from '../lib/uploadValidation.js';
+import { compressImageForUpload } from '../lib/imageCompression.js';
 import { buildProductInquiryMessage } from '../lib/chatProductCard.js';
 
 export const SUPPORT_TOPICS = [
@@ -179,12 +180,13 @@ export async function fetchConversationMessages(conversationId) {
 
 export async function uploadSupportAttachment(userId, file) {
   const client = assertSupabaseConfigured();
-  const { ext, isVideo } = validateMediaUpload(file);
+  const preparedFile = await compressImageForUpload(file, { maxDimension: 1280, quality: 0.82 });
+  const { ext, isVideo } = validateMediaUpload(preparedFile);
   if (isVideo) throw new Error('客服聊天暂仅支持发送图片附件（JPG/PNG/WebP/GIF）');
   const path = `${userId}/support/chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await client.storage
     .from('payment-proofs')
-    .upload(path, file, { upsert: true, contentType: file.type });
+    .upload(path, preparedFile, { upsert: true, contentType: preparedFile.type });
   if (error) throw error;
   const { data } = client.storage.from('payment-proofs').getPublicUrl(path);
   return data.publicUrl;

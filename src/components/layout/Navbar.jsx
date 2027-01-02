@@ -25,12 +25,17 @@ import { fetchSourcingCartCountForUser } from '../../services/sourcingCartServic
 import { SOURCING_CART_UPDATED_EVENT } from '../../lib/sourcingCart.js';
 import { supabase } from '../../lib/supabase.js';
 import { openSupportChatWidget } from '../support/SupportChatWidget.jsx';
+import { readStorefrontCache, writeStorefrontCache } from '../../lib/storefrontCache.js';
 import SellerBadge from '../common/SellerBadge.jsx';
 
 export default function Navbar() {
   const [searchTerm, setSearchTerm] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
+  const [settings, setSettings] = useState(
+    () =>
+      readStorefrontCache('platform_settings', { maxAgeMs: 24 * 60 * 60 * 1000 }) ||
+      DEFAULT_PLATFORM_SETTINGS
+  );
   const [unreadNotif, setUnreadNotif] = useState(0);
   const [sourcingCartCount, setSourcingCartCount] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -59,6 +64,7 @@ export default function Navbar() {
     fetchPlatformSettings()
       .then((s) => {
         setSettings(s);
+        writeStorefrontCache('platform_settings', s);
         if (s?.seo_title) {
           document.title = s.seo_title;
         }
