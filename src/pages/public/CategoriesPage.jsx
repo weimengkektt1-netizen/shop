@@ -3,17 +3,35 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext.jsx';
 import { fetchActiveCategories } from '../../services/catalogService.js';
+import { readStorefrontCache, writeStorefrontCache } from '../../lib/storefrontCache.js';
 import SupabaseNoticeBanner from '../../components/common/SupabaseNoticeBanner.jsx';
 
 export default function CategoriesPage() {
   const { t, categoryName } = useLanguage();
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [initialCategories] = useState(() => {
+    const cached = readStorefrontCache('active_categories');
+    return Array.isArray(cached) ? cached : [];
+  });
+  const [categories, setCategories] = useState(initialCategories);
+  const [loading, setLoading] = useState(initialCategories.length === 0);
 
   useEffect(() => {
+    let active = true;
     fetchActiveCategories()
-      .then(setCategories)
-      .finally(() => setLoading(false));
+      .then((cats) => {
+        if (!active) return;
+        setCategories(cats);
+        writeStorefrontCache('active_categories', cats);
+      })
+      .catch(() => {
+        // Keep warm cached categories if offline
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const topCategories = useMemo(
@@ -53,6 +71,8 @@ export default function CategoriesPage() {
                       <img
                         src={cat.image_url}
                         alt={cat.name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     ) : (

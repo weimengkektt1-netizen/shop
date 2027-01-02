@@ -59,6 +59,7 @@ export default function ProductCard({ product }) {
   return (
     <Link
       to={`/products/${product.slug || product.id}`}
+      state={{ prefetchedProduct: product }}
       className="group bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover hover:-translate-y-0.5 active:scale-[0.985] transition-all duration-200 flex flex-col"
     >
       <div className="relative aspect-square bg-slate-100 overflow-hidden">

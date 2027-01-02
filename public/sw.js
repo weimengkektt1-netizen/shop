@@ -1,6 +1,9 @@
 /* 大马优品 MYYouPin · PWA Service Worker (Web Push + Weak-Network Static Asset Cache) */
 
 const STATIC_CACHE = 'myyoupin-static-v2';
+const MEDIA_CACHE = 'myyoupin-media-v1';
+const MAX_MEDIA_CACHE_ENTRIES = 160;
+const CACHEABLE_IMAGE_EXT_RE = /\.(webp|jpe?g|png|gif|avif)$/i;
 
 function isCacheableStaticAsset(url) {
   if (url.origin !== self.location.origin) return false;
@@ -11,6 +14,32 @@ function isCacheableStaticAsset(url) {
     url.pathname === '/favicon.svg' ||
     url.pathname === '/manifest.webmanifest'
   );
+}
+
+/**
+ * Matches immutable public product/storefront images hosted on Supabase Storage
+ * (filenames are timestamped + random, so Cache-First yields ~2ms repeat loads).
+ * Never caches /rest/v1/, /auth/v1/, /functions/v1/, signed URLs, or video files.
+ */
+function isCacheableProductImage(url, req) {
+  if (url.protocol !== 'https:') return false;
+  if (!url.hostname.endsWith('.supabase.co')) return false;
+  if (!url.pathname.startsWith('/storage/v1/object/public/')) return false;
+  if (req && req.destination && req.destination !== '' && req.destination !== 'image') {
+    return false;
+  }
+  return CACHEABLE_IMAGE_EXT_RE.test(url.pathname);
+}
+
+async function trimMediaCache(cache) {
+  try {
+    const keys = await cache.keys();
+    if (keys.length <= MAX_MEDIA_CACHE_ENTRIES) return;
+    const excess = keys.length - MAX_MEDIA_CACHE_ENTRIES;
+    await Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
+  } catch {
+    // ignore cache trim errors
+  }
 }
 
 self.addEventListener('install', (event) => {
@@ -24,7 +53,11 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith('myyoupin-static-') && k !== STATIC_CACHE)
+            .filter(
+              (k) =>
+                (k.startsWith('myyoupin-static-') && k !== STATIC_CACHE) ||
+                (k.startsWith('myyoupin-media-') && k !== MEDIA_CACHE)
+            )
             .map((k) => caches.delete(k))
         )
       )
@@ -37,6 +70,27 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // Immutable Supabase public product images: Cache-First with bounded LRU eviction
+  if (isCacheableProductImage(url, req)) {
+    event.respondWith(
+      caches.open(MEDIA_CACHE).then(async (cache) => {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        try {
+          const res = await fetch(req);
+          if (res && (res.status === 200 || res.type === 'opaque')) {
+            cache.put(req, res.clone()).then(() => trimMediaCache(cache)).catch(() => {});
+          }
+          return res;
+        } catch (err) {
+          if (cached) return cached;
+          throw err;
+        }
+      })
+    );
+    return;
+  }
 
   // Never intercept Supabase APIs, auth, or third-party payment endpoints
   if (url.origin !== self.location.origin) return;

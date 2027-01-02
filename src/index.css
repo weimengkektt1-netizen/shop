@@ -43,6 +43,7 @@ html.native-android-app {
 }
 
 html.android-keyboard-open .mobile-bottom-nav,
+html.android-keyboard-open .mobile-product-buy-bar,
 html.android-keyboard-open .support-chat-fab {
   display: none !important;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ShoppingCart,
@@ -10,6 +10,8 @@ import {
   Plus,
   Check,
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   MessageCircle,
   MessageSquare,
@@ -22,6 +24,7 @@ import {
   Package,
   ShieldAlert,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { fetchProductBySlugOrId, fetchProducts } from '../../services/catalogService.js';
 import { fetchActivePromoPricesMap } from '../../services/promotionLoyaltyService.js';
@@ -35,6 +38,11 @@ import {
 } from '../../services/catalogExtrasService.js';
 import { getSalesDisplayInfo } from '../../lib/salesCounter.js';
 import { nativeHaptic, nativeShareContent } from '../../lib/nativeApp.js';
+import {
+  detectHorizontalSwipeDirection,
+  matchPrefetchedProduct,
+  resolveNextGalleryIndex,
+} from '../../lib/mobileNavUtils.js';
 import {
   fetchBuyerReviewableOrdersForProduct,
   fetchProductReviews,
@@ -55,6 +63,17 @@ import EmptyState from '../../components/common/EmptyState.jsx';
 import StarRating from '../../components/common/StarRating.jsx';
 import ProductQnaSection from '../../components/storefront/ProductQnaSection.jsx';
 
+const FALLBACK_PRODUCT_IMAGE =
+  'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80';
+
+function pickPrimaryImageUrl(prod) {
+  const imgs = [...(prod?.product_images || [])].sort(
+    (a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99)
+  );
+  const primary = imgs.find((i) => i.is_primary) || imgs[0];
+  return primary?.image_url || FALLBACK_PRODUCT_IMAGE;
+}
+
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -64,23 +83,28 @@ export default function ProductDetailPage() {
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { t, categoryName } = useLanguage();
 
-  const [product, setProduct] = useState(null);
+  const prefetchedMatch = matchPrefetchedProduct(location.state?.prefetchedProduct, slug);
+  const [product, setProduct] = useState(() => prefetchedMatch);
   const [variants, setVariants] = useState([]);
   const [selectedVariant, setSelectedVariant] = useState(null);
   const [activePromo, setActivePromo] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [followingStore, setFollowingStore] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [reviews, setReviews] = useState([]);
   const [reviewFilter, setReviewFilter] = useState('all');
   const [reviewableOrders, setReviewableOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [activeImage, setActiveImage] = useState('');
+  const [loading, setLoading] = useState(() => !prefetchedMatch);
+  const [activeImage, setActiveImage] = useState(() =>
+    prefetchedMatch ? pickPrimaryImageUrl(prefetchedMatch) : ''
+  );
   const [qty, setQty] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [inquiring, setInquiring] = useState(false);
   const [actionError, setActionError] = useState('');
+  const touchStartRef = useRef({ x: 0, y: 0 });
 
   // Review form state
   const [selectedOrderId, setSelectedOrderId] = useState('');
@@ -112,7 +136,16 @@ export default function ProductDetailPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    const warmProduct = matchPrefetchedProduct(location.state?.prefetchedProduct, slug);
+    if (warmProduct) {
+      setProduct(warmProduct);
+      setActiveImage(pickPrimaryImageUrl(warmProduct));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setLightboxOpen(false);
+    setShowVideo(false);
     setQty(1);
     setVariants([]);
     setSelectedVariant(null);
@@ -123,14 +156,7 @@ export default function ProductDetailPage() {
       .then((data) => {
         if (!active) return;
         setProduct(data);
-        const imgs = [...(data?.product_images || [])].sort(
-          (a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99)
-        );
-        const primary = imgs.find((i) => i.is_primary) || imgs[0];
-        setActiveImage(
-          primary?.image_url ||
-            'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80'
-        );
+        setActiveImage(pickPrimaryImageUrl(data));
         setShowVideo(false);
         if (data?.id) {
           trackProductView(data.id);
@@ -168,7 +194,7 @@ export default function ProductDetailPage() {
         }
       })
       .catch(() => {
-        if (active) setProduct(null);
+        if (active && !warmProduct) setProduct(null);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -206,6 +232,15 @@ export default function ProductDetailPage() {
         : Number(product?.rating_avg || 0);
     return { counts, avg, total: reviews.length };
   }, [reviews, product?.rating_avg]);
+
+  useEffect(() => {
+    if (!lightboxOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxOpen]);
 
   if (loading) {
     return (
@@ -266,6 +301,7 @@ export default function ProductDetailPage() {
     setActionError('');
     try {
       await addToCart(product, qty, selectedVariant);
+      nativeHaptic('success');
       setAddedFeedback(true);
       setTimeout(() => setAddedFeedback(false), 1800);
     } catch (err) {
@@ -277,6 +313,7 @@ export default function ProductDetailPage() {
     if (outOfStock) return;
     setActionError('');
     try {
+      nativeHaptic('medium');
       const rowKey = await addToCart(product, qty, selectedVariant);
       if (rowKey) selectOnlyItem(rowKey);
       navigate('/checkout');
@@ -448,8 +485,44 @@ export default function ProductDetailPage() {
     }
   };
 
+  const galleryUrls = Array.from(
+    new Set(
+      [
+        ...images.map((img) => img.image_url).filter(Boolean),
+        activeImage || FALLBACK_PRODUCT_IMAGE,
+      ].filter(Boolean)
+    )
+  );
+  const activeGalleryIndex = Math.max(0, galleryUrls.indexOf(activeImage));
+  const hasMultipleImages = galleryUrls.length > 1;
+
+  const stepGallery = (delta) => {
+    if (!hasMultipleImages) return;
+    const nextIdx = resolveNextGalleryIndex(activeGalleryIndex, delta, galleryUrls.length);
+    setShowVideo(false);
+    setActiveImage(galleryUrls[nextIdx]);
+    nativeHaptic('light');
+  };
+
+  const handleGalleryTouchStart = (e) => {
+    const touch = e.touches?.[0];
+    if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleGalleryTouchEnd = (e) => {
+    const touch = e.changedTouches?.[0];
+    if (!touch || !hasMultipleImages) return;
+    const dx = touch.clientX - touchStartRef.current.x;
+    const dy = touch.clientY - touchStartRef.current.y;
+    const dir = detectHorizontalSwipeDirection(dx, dy);
+    if (dir !== 0) {
+      stepGallery(dir);
+    }
+  };
+
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 py-6 pb-20 md:pb-6 space-y-6">
       <div className="flex items-center gap-2 text-xs text-slate-500">
         <Link to="/" className="hover:text-slate-900 inline-flex items-center gap-1">
           <ArrowLeft className="w-3.5 h-3.5" /> 首页
@@ -472,7 +545,11 @@ export default function ProductDetailPage() {
       <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 shadow-card grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Image & Video Gallery */}
         <div className="lg:col-span-5 space-y-3">
-          <div className="aspect-square rounded-2xl bg-slate-100 overflow-hidden border border-slate-200 relative">
+          <div
+            onTouchStart={!showVideo ? handleGalleryTouchStart : undefined}
+            onTouchEnd={!showVideo ? handleGalleryTouchEnd : undefined}
+            className="aspect-square rounded-2xl bg-slate-100 overflow-hidden border border-slate-200 relative group select-none"
+          >
             {showVideo && product.video_url ? (
               <video
                 src={product.video_url}
@@ -480,10 +557,54 @@ export default function ProductDetailPage() {
                 className="w-full h-full object-contain bg-black"
               />
             ) : (
-              <img src={activeImage} alt={product.name} className="w-full h-full object-cover" />
+              <>
+                <img
+                  src={activeImage || FALLBACK_PRODUCT_IMAGE}
+                  alt={product.name}
+                  fetchPriority="high"
+                  decoding="async"
+                  onClick={() => setLightboxOpen(true)}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                  }}
+                  className="w-full h-full object-cover cursor-zoom-in"
+                />
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  aria-label="放大查看商品大图"
+                  className="absolute top-3 right-3 p-2 rounded-full bg-slate-900/55 hover:bg-slate-900/75 text-white backdrop-blur transition"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                {hasMultipleImages && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => stepGallery(-1)}
+                      aria-label="上一张图片"
+                      className="hidden sm:flex items-center justify-center absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/85 hover:bg-white text-slate-700 shadow-sm opacity-0 group-hover:opacity-100 transition"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepGallery(1)}
+                      aria-label="下一张图片"
+                      className="hidden sm:flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/85 hover:bg-white text-slate-700 shadow-sm opacity-0 group-hover:opacity-100 transition"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-slate-900/65 text-white text-[11px] font-semibold tabular-nums backdrop-blur">
+                      {activeGalleryIndex + 1} / {galleryUrls.length}
+                    </span>
+                  </>
+                )}
+              </>
             )}
           </div>
-          <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+          <div className="flex items-center gap-2.5 overflow-x-auto pb-1 scrollbar-hide">
             {product.video_url && (
               <button
                 type="button"
@@ -511,7 +632,13 @@ export default function ProductDetailPage() {
                     : 'border-slate-200 opacity-75 hover:opacity-100'
                 }`}
               >
-                <img src={img.image_url} alt="" className="w-full h-full object-cover" />
+                <img
+                  src={img.image_url}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover"
+                />
               </button>
             ))}
           </div>
@@ -1101,6 +1228,141 @@ export default function ProductDetailPage() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Fullscreen Image Lightbox */}
+      {lightboxOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="商品大图预览"
+          onClick={() => setLightboxOpen(false)}
+          onTouchStart={handleGalleryTouchStart}
+          onTouchEnd={handleGalleryTouchEnd}
+          className="fixed inset-0 z-[70] bg-slate-950/95 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+        >
+          <div className="absolute top-4 inset-x-4 pt-safe flex items-center justify-between text-white">
+            <span className="px-3 py-1 rounded-full bg-white/15 text-xs font-semibold tabular-nums">
+              {activeGalleryIndex + 1} / {galleryUrls.length}
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxOpen(false);
+              }}
+              aria-label="关闭大图预览"
+              className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <img
+            src={activeImage || FALLBACK_PRODUCT_IMAGE}
+            alt={product.name}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[82vh] object-contain rounded-xl shadow-2xl select-none"
+          />
+
+          {hasMultipleImages && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  stepGallery(-1);
+                }}
+                aria-label="上一张"
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  stepGallery(1);
+                }}
+                aria-label="下一张"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Shopee / Taobao-style Fixed Mobile Purchase Bar */}
+      {!isMerchantAccount && (
+        <div
+          aria-label="商品快捷购买栏"
+          className="mobile-product-buy-bar md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe shadow-[0_-6px_20px_rgba(15,23,42,0.08)]"
+        >
+          <div className="h-14 px-2.5 flex items-center gap-2">
+            <div className="flex items-center shrink-0">
+              {merchant?.slug && (
+                <Link
+                  to={`/stores/${merchant.slug}`}
+                  onClick={() => nativeHaptic('light')}
+                  className="w-11 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-600 active:text-brand-600"
+                >
+                  <Store className="w-4 h-4" />
+                  <span>店铺</span>
+                </Link>
+              )}
+              {!isOwnMerchantProduct && (
+                <button
+                  type="button"
+                  disabled={inquiring}
+                  onClick={handleInquireProduct}
+                  className="w-11 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-600 active:text-brand-600 disabled:opacity-50"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>{inquiring ? '发送中' : '聊聊'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleToggleWishlist}
+                className={`w-11 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
+                  wishlisted ? 'text-rose-600' : 'text-slate-600'
+                }`}
+              >
+                <Heart className={`w-4 h-4 ${wishlisted ? 'fill-rose-500 text-rose-500' : ''}`} />
+                <span>{wishlisted ? '已收藏' : '收藏'}</span>
+              </button>
+            </div>
+
+            <div className="flex-1 flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                disabled={outOfStock}
+                onClick={handleAdd}
+                className="flex-1 h-10 px-2.5 rounded-full border border-brand-500 bg-brand-50 text-brand-700 active:scale-[0.97] text-xs font-bold inline-flex items-center justify-center gap-1 transition disabled:opacity-45 truncate"
+              >
+                {addedFeedback ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 shrink-0" /> 已加购
+                  </>
+                ) : (
+                  <>
+                    <ShoppingCart className="w-3.5 h-3.5 shrink-0" /> {t('addToCart')}
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={outOfStock}
+                onClick={handleBuyNow}
+                className="flex-1 h-10 px-3 rounded-full bg-gradient-to-r from-brand-500 to-orange-500 text-white active:scale-[0.97] text-xs font-bold shadow-sm inline-flex items-center justify-center transition disabled:opacity-45 truncate"
+              >
+                {outOfStock ? t('outOfStock') : t('buyNow')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
