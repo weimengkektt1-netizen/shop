@@ -1,5 +1,10 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
-import { getNativeAppVersion, isNativeAndroidApp, parseDeepLinkPath } from '../lib/nativeApp.js';
+import {
+  getNativeAppVersion,
+  isAndroidFcmConfigured,
+  isNativeAndroidApp,
+  parseDeepLinkPath,
+} from '../lib/nativeApp.js';
 
 let initializedForUserId = null;
 let listenerCleanups = [];
@@ -7,11 +12,18 @@ let listenerCleanups = [];
 /**
  * Registers Firebase Cloud Messaging (FCM) push notifications when running inside
  * the MYYouPin Android app and syncs the device token to Supabase `android_push_tokens`.
- * Safe no-op if google-services.json has not yet been bundled into the APK.
+ *
+ * CRITICAL GUARD: `@capacitor/push-notifications` calls `FirebaseMessaging.getInstance()`
+ * without a try/catch on Android, which throws an uncaught IllegalStateException if
+ * `google-services.json` was not bundled into the APK. We MUST verify `isAndroidFcmConfigured()`
+ * before ever invoking `PushNotifications.register()`.
  */
 export async function syncAndroidFcmPush(userId, onNavigate) {
   if (!isNativeAndroidApp() || !isSupabaseConfigured || !supabase || !userId) {
     return { registered: false, reason: 'not_applicable' };
+  }
+  if (!isAndroidFcmConfigured()) {
+    return { registered: false, reason: 'fcm_not_configured' };
   }
   if (initializedForUserId === userId) {
     return { registered: true, reason: 'already_registered' };
@@ -20,7 +32,6 @@ export async function syncAndroidFcmPush(userId, onNavigate) {
   try {
     const { PushNotifications } = await import('@capacitor/push-notifications');
 
-    // Clean previous listeners if switching accounts
     for (const cleanup of listenerCleanups) {
       try {
         await cleanup?.remove?.();
@@ -45,7 +56,7 @@ export async function syncAndroidFcmPush(userId, onNavigate) {
         await supabase.rpc('upsert_android_push_token', {
           p_token: fcmToken,
           p_device_label: 'MYYouPin Android App',
-          p_app_version: getNativeAppVersion() || '1.2.0',
+          p_app_version: getNativeAppVersion() || '1.2.1',
         });
         initializedForUserId = userId;
       } catch {
@@ -55,7 +66,7 @@ export async function syncAndroidFcmPush(userId, onNavigate) {
     listenerCleanups.push(regHandle);
 
     const errHandle = await PushNotifications.addListener('registrationError', () => {
-      // Expected gracefully when Firebase google-services.json is not yet configured
+      // Non-blocking registration error
     });
     listenerCleanups.push(errHandle);
 

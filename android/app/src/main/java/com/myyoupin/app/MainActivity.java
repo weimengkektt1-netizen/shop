@@ -513,6 +513,12 @@ public class MainActivity extends BridgeActivity {
     private void captureNotificationRoute(Intent intent) {
         if (intent == null) return;
         String route = intent.getStringExtra(EXTRA_NOTIFICATION_ROUTE);
+        if (route == null || route.trim().isEmpty()) {
+            route = intent.getStringExtra("link_url");
+        }
+        if (route == null || route.trim().isEmpty()) {
+            route = intent.getStringExtra("url");
+        }
         if (route != null && !route.trim().isEmpty()) {
             pendingNotificationRoute = route.trim();
             dispatchPendingNotificationRoute();
@@ -994,6 +1000,22 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean areNotificationsEnabled() {
             return hasNotificationPermission();
+        }
+
+        @JavascriptInterface
+        public boolean isFcmConfigured() {
+            try {
+                int appIdRes = getResources().getIdentifier(
+                    "google_app_id",
+                    "string",
+                    getPackageName()
+                );
+                if (appIdRes == 0) return false;
+                String appId = getString(appIdRes);
+                return appId != null && !appId.trim().isEmpty();
+            } catch (Exception e) {
+                return false;
+            }
         }
 
         @JavascriptInterface

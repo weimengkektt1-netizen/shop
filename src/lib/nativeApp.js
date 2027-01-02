@@ -393,6 +393,20 @@ export function areNativeNotificationsEnabled(
   return false;
 }
 
+export function isAndroidFcmConfigured(
+  win = typeof window !== 'undefined' ? window : undefined
+) {
+  const bridge = getNativeAndroidBridge(win);
+  if (bridge && typeof bridge.isFcmConfigured === 'function') {
+    try {
+      return Boolean(bridge.isFcmConfigured());
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export function requestNativeNotificationPermission(
   win = typeof window !== 'undefined' ? window : undefined
 ) {

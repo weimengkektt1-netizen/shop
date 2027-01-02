@@ -316,14 +316,23 @@ test('v1.2.0 flagship upgrades: QR gallery save, native share, haptics, barcode 
   assert.match(read('public/sw.js'), /addEventListener\('fetch'/);
   assert.match(read('public/.well-known/assetlinks.json'), /com\.myyoupin\.app/);
   const verMeta = JSON.parse(read('public/android-version.json'));
-  assert.equal(verMeta.versionName, '1.2.0');
-  assert.equal(verMeta.versionCode, 4);
+  assert.equal(verMeta.versionName, '1.2.1');
+  assert.equal(verMeta.versionCode, 5);
   assert.match(read('supabase/migrations/053_android_fcm_push_tokens.sql'), /android_push_tokens/);
   assert.match(read('supabase/functions/send-web-push/index.ts'), /fcm\.googleapis\.com/);
   assert.match(read('android/app/src/main/AndroidManifest.xml'), /android:autoVerify="true"/);
+  assert.match(read('android/app/src/main/AndroidManifest.xml'), /default_notification_channel_id/);
   assert.match(read('android/app/src/main/java/com/myyoupin/app/MainActivity.java'), /saveImageUrlToGallery/);
   assert.match(read('android/app/src/main/java/com/myyoupin/app/MainActivity.java'), /GmsBarcodeScanning/);
+  assert.match(read('android/app/src/main/java/com/myyoupin/app/MainActivity.java'), /public boolean isFcmConfigured/);
+  assert.match(read('src/services/nativePushService.js'), /if \(!isAndroidFcmConfigured\(\)\)/);
   assert.match(read('.github/workflows/build-android-apk.yml'), /gh release/);
+
+  // Guard regression: isAndroidFcmConfigured must default to false when bridge lacks isFcmConfigured or returns false
+  const { isAndroidFcmConfigured } = await import('../src/lib/nativeApp.js');
+  assert.equal(isAndroidFcmConfigured({ MyYouPinNative: {} }), false);
+  assert.equal(isAndroidFcmConfigured({ MyYouPinNative: { isFcmConfigured: () => false } }), false);
+  assert.equal(isAndroidFcmConfigured({ MyYouPinNative: { isFcmConfigured: () => true } }), true);
 });
 
 
