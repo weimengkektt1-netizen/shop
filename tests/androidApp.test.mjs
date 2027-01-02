@@ -316,8 +316,21 @@ test('v1.2.0 flagship upgrades: QR gallery save, native share, haptics, barcode 
   assert.match(read('public/sw.js'), /addEventListener\('fetch'/);
   assert.match(read('public/.well-known/assetlinks.json'), /com\.myyoupin\.app/);
   const verMeta = JSON.parse(read('public/android-version.json'));
-  assert.equal(verMeta.versionName, '1.3.0');
-  assert.equal(verMeta.versionCode, 6);
+  assert.equal(verMeta.versionName, '1.3.1');
+  assert.equal(verMeta.versionCode, 7);
+  assert.equal(
+    fs.existsSync(path.join(ROOT, 'android/app/src/main/res/drawable-nodpi/launch_brand_logo.png')),
+    true
+  );
+  assert.match(read('android/app/src/main/res/values/strings.xml'), /优选好物，品质生活/);
+  assert.match(
+    read('android/app/src/main/res/drawable/ic_launcher_background.xml'),
+    /#FE6D02/
+  );
+  assert.match(
+    read('android/app/src/main/java/com/myyoupin/app/MainActivity.java'),
+    /installBrandedLaunchOverlay/
+  );
   assert.match(read('supabase/migrations/053_android_fcm_push_tokens.sql'), /android_push_tokens/);
   assert.match(read('supabase/functions/send-web-push/index.ts'), /fcm\.googleapis\.com/);
   assert.match(read('android/app/src/main/AndroidManifest.xml'), /android:autoVerify="true"/);

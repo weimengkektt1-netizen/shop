@@ -1,6 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">大马优品</string>
+    <string name="app_slogan">优选好物，品质生活</string>
+    <string name="app_loading_hint">正在为您加载精选好物...</string>
     <string name="title_activity_main">大马优品</string>
     <string name="package_name">com.myyoupin.app</string>
     <string name="custom_url_scheme">myyoupin</string>

@@ -14,6 +14,7 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -24,6 +25,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
@@ -33,6 +35,7 @@ import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -47,7 +50,10 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
@@ -88,6 +94,7 @@ public class MainActivity extends BridgeActivity {
     private static final String EXTRA_NOTIFICATION_ROUTE = "myyoupin_route";
     private static final int REQ_POST_NOTIFICATIONS = 4102;
     private static final long REFRESH_SAFETY_TIMEOUT_MS = 6500L;
+    private static final long MIN_LAUNCH_OVERLAY_MS = 1000L;
     private static final int MAX_IMAGE_DOWNLOAD_BYTES = 12 * 1024 * 1024;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -96,6 +103,8 @@ public class MainActivity extends BridgeActivity {
 
     private SwipeRefreshLayout swipeRefreshLayout;
     private ProgressBar topProgressBar;
+    private View launchOverlay;
+    private long launchOverlayShownAtMs = 0L;
     private volatile boolean pullToRefreshAllowed = true;
     private volatile boolean trustedOriginActive = true;
     private volatile String pendingNotificationRoute = null;
@@ -341,15 +350,131 @@ public class MainActivity extends BridgeActivity {
         });
 
         // Safety fallback so WebView always becomes visible even on unusual slow redirects
-        mainHandler.postDelayed(() -> revealWebViewSmoothly(webView), 2400L);
+        mainHandler.postDelayed(() -> revealWebViewSmoothly(webView), 3500L);
     }
 
     private void revealWebViewSmoothly(WebView webView) {
         if (firstPaintFadedIn || webView == null) return;
         firstPaintFadedIn = true;
-        mainHandler.post(() ->
-            webView.animate().alpha(1f).setDuration(220L).start()
+        long elapsed = SystemClock.elapsedRealtime() - launchOverlayShownAtMs;
+        long delayMs = launchOverlay != null ? Math.max(0L, MIN_LAUNCH_OVERLAY_MS - elapsed) : 0L;
+        mainHandler.postDelayed(() -> {
+            webView.setAlpha(1f);
+            if (launchOverlay != null && launchOverlay.getVisibility() == View.VISIBLE) {
+                launchOverlay
+                    .animate()
+                    .alpha(0f)
+                    .setDuration(280L)
+                    .withEndAction(() -> {
+                        if (launchOverlay != null) {
+                            launchOverlay.setVisibility(View.GONE);
+                        }
+                    })
+                    .start();
+            } else {
+                webView.animate().alpha(1f).setDuration(220L).start();
+            }
+        }, delayMs);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void installBrandedLaunchOverlay(FrameLayout container) {
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(Color.WHITE);
+        overlay.setClickable(true);
+        overlay.setFocusable(true);
+        overlay.setElevation(dp(12));
+
+        // Centered brand logo + name + slogan ("优选好物，品质生活")
+        LinearLayout centerGroup = new LinearLayout(this);
+        centerGroup.setOrientation(LinearLayout.VERTICAL);
+        centerGroup.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        ImageView logoView = new ImageView(this);
+        logoView.setImageResource(R.drawable.launch_brand_logo);
+        logoView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logoView.setContentDescription(getString(R.string.app_name));
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(92), dp(92));
+        centerGroup.addView(logoView, logoParams);
+
+        TextView titleView = new TextView(this);
+        titleView.setText(R.string.app_name);
+        titleView.setTextColor(Color.parseColor("#0F172A"));
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setLetterSpacing(0.08f);
+        titleView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         );
+        titleParams.topMargin = dp(18);
+        centerGroup.addView(titleView, titleParams);
+
+        TextView sloganView = new TextView(this);
+        sloganView.setText(R.string.app_slogan);
+        sloganView.setTextColor(Color.parseColor("#EE4D2D"));
+        sloganView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        sloganView.setLetterSpacing(0.16f);
+        sloganView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sloganParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        sloganParams.topMargin = dp(10);
+        centerGroup.addView(sloganView, sloganParams);
+
+        FrameLayout.LayoutParams centerParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        );
+        centerParams.bottomMargin = dp(36);
+        overlay.addView(centerGroup, centerParams);
+
+        // Subtle loading indicator pinned cleanly near bottom
+        LinearLayout bottomRow = new LinearLayout(this);
+        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+        bottomRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        ProgressBar spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+        spinner.setIndeterminate(true);
+        if (spinner.getIndeterminateDrawable() != null) {
+            spinner.getIndeterminateDrawable().setTint(Color.parseColor("#EE4D2D"));
+        }
+        bottomRow.addView(spinner, new LinearLayout.LayoutParams(dp(18), dp(18)));
+
+        TextView hintView = new TextView(this);
+        hintView.setText(R.string.app_loading_hint);
+        hintView.setTextColor(Color.parseColor("#94A3B8"));
+        hintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        hintParams.setMarginStart(dp(8));
+        bottomRow.addView(hintView, hintParams);
+
+        FrameLayout.LayoutParams bottomParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
+        );
+        bottomParams.bottomMargin = dp(44);
+        overlay.addView(bottomRow, bottomParams);
+
+        container.addView(
+            overlay,
+            new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        );
+        launchOverlay = overlay;
+        launchOverlayShownAtMs = SystemClock.elapsedRealtime();
     }
 
     private void installRefreshAndProgressOverlay(WebView webView) {
@@ -425,6 +550,9 @@ public class MainActivity extends BridgeActivity {
             Gravity.TOP
         );
         container.addView(topProgressBar, barParams);
+
+        // Native branded launch screen with logo + "优选好物，品质生活" slogan
+        installBrandedLaunchOverlay(container);
 
         parent.addView(container, index);
     }

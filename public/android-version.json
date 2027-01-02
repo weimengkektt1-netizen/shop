@@ -1,6 +1,6 @@
 {
-  "versionName": "1.3.0",
-  "versionCode": 6,
+  "versionName": "1.3.1",
+  "versionCode": 7,
   "downloadUrl": "https://github.com/weimengkektt1-netizen/shop/releases/latest/download/MYYouPin-Android.apk",
-  "releaseNotes": "正式接入 Firebase 云推送（FCM）：App 彻底划掉后台或锁屏也能实时收到新订单与客服通知；同步上线商品图 WebP 自动压缩、首页秒开缓存、商详吸底购买栏与大图灯箱预览。"
+  "releaseNotes": "换上全新大马优品品牌 Logo 图标（支持安卓自适应图标与圆形图标），新增品牌启动加载页展示「优选好物，品质生活」Slogan，并保留 Firebase 杀后台推送能力。"
 }
